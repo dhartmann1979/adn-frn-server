@@ -205,3 +205,25 @@ $('newsList').addEventListener('keydown', e => { const c = e.target.closest('.ne
 window.addEventListener('n8:lang', () => load(false));
 load(false); loadLinks();
 setInterval(() => { if (!location.pathname.startsWith('/news/') && !document.hidden && P.offset === 0) load(false); }, 30000);
+
+// 🖼️ 2.34: pictures in the text open large (lightbox) – arrows/keys walk through the pictures of the article
+document.addEventListener('click', e => {
+    const a = e.target.closest('a[data-md-img]');
+    if (!a || e.ctrlKey || e.metaKey || e.button) return;
+    e.preventDefault();
+    const all = [...(a.closest('.md') || document).querySelectorAll('a[data-md-img]')];
+    let i = all.indexOf(a);
+    const box = document.createElement('div');
+    box.className = 'md-lightbox';
+    const show = () => {
+        const img = all[i].querySelector('img');
+        box.innerHTML = `<div><img src="${esc(all[i].href)}" alt="${esc(img.alt)}">${img.alt ? `<div class="cap">${esc(img.alt)}</div>` : ''}</div>`
+            + (all.length > 1 ? '<button class="nav prev" aria-label="◀">‹</button><button class="nav next" aria-label="▶">›</button>' : '');
+    };
+    const close = () => { box.remove(); document.removeEventListener('keydown', key); };
+    const step = d => { i = (i + d + all.length) % all.length; show(); };
+    const key = ev => { if (ev.key === 'Escape') close(); else if (ev.key === 'ArrowRight') step(1); else if (ev.key === 'ArrowLeft') step(-1); };
+    box.addEventListener('click', ev => { const n = ev.target.closest('.nav'); if (n) { ev.stopPropagation(); step(n.classList.contains('next') ? 1 : -1); } else close(); });
+    document.addEventListener('keydown', key);
+    show(); document.body.appendChild(box);
+});

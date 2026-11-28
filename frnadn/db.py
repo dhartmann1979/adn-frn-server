@@ -9,6 +9,10 @@ One SQLite database (WAL mode) holds everything – the FRN server and the dashb
 * samples     – number of stations per room, once a minute (for "online" charts)
 * chat        – text messages in the rooms
 * news        – news of the portal page (only admins write and publish)
+* news_images – pictures in the text of the news (2.34)
+
+Encryption (2.34, n8_dbcrypt.py): with a key the file is a SQLCipher database (AES-256) – see the assistant under
+Admin → System → 🔐 Database encryption.
 * talk_daily  – roll-up per day/room/station, kept up to date on every talk;
 * online_daily – highest number of stations online per day (for long ranges)
                 long ranges (90 days, 1 year) are read from here instead of
@@ -19,7 +23,9 @@ from __future__ import annotations
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any, Iterable, List
+from typing import Any, Iterable, List, Optional
+
+from . import n8_dbcrypt
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -187,6 +193,19 @@ CREATE TABLE IF NOT EXISTS news (               -- portal page: news written by 
     updated_by   TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS news_pub ON news(published, pinned, published_at);
+CREATE TABLE IF NOT EXISTS news_images (        -- 2.34: pictures in the text of a news item (portal.py) – ![text](bild:ID)
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    news_id    INTEGER,                         -- NULL while the news item is not saved yet (cleaned up after a day)
+    mime       TEXT NOT NULL,
+    data       TEXT NOT NULL,                   -- base64 (TEXT like news.image, so Master & Backup can sync it as JSON)
+    alt        TEXT NOT NULL DEFAULT '',
+    width      INTEGER NOT NULL DEFAULT 0,
+    height     INTEGER NOT NULL DEFAULT 0,
+    bytes      INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    created_by TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS news_images_news ON news_images(news_id);
 CREATE TABLE IF NOT EXISTS portal_widgets (     -- portal page: widgets at the side (widgets.py), cache of the live data of other N8 systems
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,                         -- frn_today | frn_rooms | frn_connect | hblink4 | crosslink | hotspot | gateway
@@ -248,12 +267,16 @@ MIGRATIONS = [
 
 
 class DB:
-    def __init__(self, path: Path):
+    """key: 64 hex characters of the SQLCipher key (n8_dbcrypt) – the database is then encrypted (a new file is created
+    encrypted). Without a key a plain SQLite file is opened with the standard library."""
+
+    def __init__(self, path: Path, key: Optional[str] = None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
-        self.conn = sqlite3.connect(str(self.path), check_same_thread=False, isolation_level=None, timeout=10)
-        self.conn.row_factory = sqlite3.Row
+        self.conn, mod = n8_dbcrypt.connect(self.path, key, check_same_thread=False, isolation_level=None, timeout=10)
+        self.encrypted = mod is not sqlite3
+        self.conn.row_factory = mod.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.execute("PRAGMA synchronous = NORMAL")

@@ -26,6 +26,8 @@
 #    FRNADN_RESTORE=/pfad/x.frnbak          statt Einrichtung ein Backup einspielen (ohne Fragen)
 #    FRNADN_RESTORE_PASSWORD_FILE=/pfad     Passwort des Backups (erste Zeile)
 #    FRNADN_BEHIND_PROXY=1                  eigenes HTTPS aus (ein Reverse-Proxy wie nginx übernimmt Port 80/443 und die Domain)
+#    FRNADN_DB_ENCRYPT=0                    Datenbank NICHT verschlüsseln (Vorgabe: verschlüsseln, SQLCipher)
+#    FRNADN_DBSALT_FILE=/pfad               Salz für die Verschlüsselung (erste Zeile) statt Frage/Erzeugen
 # =============================================================================
 set -euo pipefail
 
@@ -42,7 +44,7 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG=/var/log/frnadn-install.log
 YES="${FRNADN_YES:-0}"
 DL_URL="https://freeradionetwork.de/assets/files/FRN_Server.zip"
-STEPS=8
+STEPS=9
 
 C='\033[0;36m'; G='\033[0;32m'; Y='\033[1;33m'; R='\033[0;31m'; B='\033[1m'; D='\033[2m'; N='\033[0m'
 step()  { echo; echo -e "${C}━━ Schritt $1/${STEPS}: $2${N}"; }
@@ -174,6 +176,79 @@ for f in "$DATA"/frnadn.db*; do [ -e "$f" ] && chmod 600 "$f"; done
 ok "Benutzer ${SVC_USER} · Daten in ${DATA} (SQLite) · Konfiguration des FRN-Servers in ${FRN_HOME}"
 
 
+# ---------------------------------------------------------------------------
+step 5 "Datenbank verschlüsseln (SQLCipher)"
+# 🔐 N8 DB-Crypt: neue Installationen bekommen eine verschlüsselte SQLite-Datenbank (AES-256). Aus einem Salz, das nur du
+# kennst, wird der Schlüssel abgeleitet (scrypt); der Dienst bewahrt nur den Schlüssel auf ($DATA/.dbkey, 600).
+sc_ok() { "$DIR/venv/bin/python" -c 'from sqlcipher3 import dbapi2' >/dev/null 2>&1; }
+if ! sc_ok; then
+    "$DIR/venv/bin/pip" install -q --prefer-binary sqlcipher3-binary >/dev/null 2>&1 || true
+fi
+if ! sc_ok; then
+    info "Kein fertiges Paket für $(uname -m) – SQLCipher wird gegen libsqlcipher gebaut (dauert einige Minuten) …"
+    apt-get install -y -q --no-install-recommends libsqlcipher-dev build-essential python3-dev >/dev/null 2>&1 || true
+    "$DIR/venv/bin/pip" install -q --no-binary sqlcipher3 sqlcipher3 >/dev/null 2>&1 || true
+fi
+DB_ENC="${FRNADN_DB_ENCRYPT:-1}"
+SALT=""
+norm_salt() { local x; x="$(printf '%s' "$1" | tr -d '[:space:]_-' | tr '[:lower:]' '[:upper:]')"
+    if [ ${#x} -eq 40 ] && [[ "$x" =~ ^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]+$ ]]; then echo "$x"; else printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; fi; }
+if ! sc_ok; then
+    warn "SQLCipher ließ sich nicht installieren – die Datenbank bleibt vorerst unverschlüsselt."
+    info "Später: sudo $DIR/scripts/n8-admin.sh fix-perms, dann Admin → System → 🔐 Datenbank-Verschlüsselung"
+    DB_ENC=0
+elif [ "$DB_ENC" = 1 ]; then
+    info "Die SQLite-Datenbank enthält alles: Einstellungen, Benutzer, FRN-Konten, Statistik, News."
+    info "Verschlüsselt ist eine Kopie der Datei ohne den Schlüssel nicht lesbar (Snapshots, ausgebaute Platte, Weitergabe)."
+    interactive && { yesno "Datenbank verschlüsseln? (empfohlen)" j || DB_ENC=0; }
+fi
+if [ "$DB_ENC" = 1 ]; then
+    if [ -n "${FRNADN_DBSALT_FILE:-}" ]; then
+        [ -f "$FRNADN_DBSALT_FILE" ] || fail "FRNADN_DBSALT_FILE nicht gefunden: $FRNADN_DBSALT_FILE"
+        SALT="$(head -n1 "$FRNADN_DBSALT_FILE")"
+    elif interactive; then
+        info "Das Salz ist dein Wiederherstellungsschlüssel – es wird nirgends gespeichert. Schreib es auf!"
+        info "  1 = Salz erzeugen lassen (empfohlen, 40 Zeichen in 8 Gruppen, ohne 0/O und 1/I)"
+        info "  2 = eigene Phrase (mindestens 20 Zeichen, zählt genau so, wie du sie tippst)"
+        ask SMODE "Salz (1/2)" 1
+        if [ "$SMODE" = 2 ]; then
+            while :; do
+                ask_secret SALT "Eigenes Salz (min. 20 Zeichen)"
+                [ ${#SALT} -ge 20 ] || { warn "zu kurz"; continue; }
+                ask_secret SALT2 "Salz wiederholen"
+                [ "$SALT" = "$SALT2" ] && break
+                warn "Die Eingaben sind verschieden."
+            done
+        else
+            SALT="$(cd "$DIR" && sudo -u "$SVC_USER" env FRNADN_DATA="$DATA" "$DIR/venv/bin/python" -m frnadn db-salt)"
+            echo
+            echo -e "   ${B}┌─────────────────────────────────────────────────────┐${N}"
+            echo -e "   ${B}│${N}   ${Y}${SALT}${N}   ${B}│${N}"
+            echo -e "   ${B}└─────────────────────────────────────────────────────┘${N}"
+            info "Jetzt aufschreiben (Passwort-Safe oder Papier an einem sicheren Ort)."
+            while :; do
+                ask_secret SALT2 "Zur Kontrolle das Salz von deiner Notiz abtippen (Groß/klein, Leerzeichen, Striche egal)"
+                [ "$(norm_salt "$SALT2")" = "$(norm_salt "$SALT")" ] && break
+                warn "Stimmt nicht – bitte noch einmal von der Notiz abtippen."
+            done
+        fi
+        unset SALT2
+    else
+        # ohne Eingabe (FRNADN_YES=1): Salz erzeugen und nur für root lesbar ablegen
+        SALT="$(cd "$DIR" && sudo -u "$SVC_USER" env FRNADN_DATA="$DATA" "$DIR/venv/bin/python" -m frnadn db-salt)"
+        ( umask 077; printf 'adn-frn-server – Salz der Datenbank (N8 DB-Crypt)\n%s\nWiederherstellen: sudo frnadn db-key-recover\n' "$SALT" > /root/adn-frn-server-salz.txt )
+        warn "Salz erzeugt und in /root/adn-frn-server-salz.txt abgelegt – an einen sicheren Ort übertragen und die Datei dann löschen!"
+    fi
+    if (cd "$DIR" && sudo -u "$SVC_USER" env FRNADN_DATA="$DATA" FRNADN_DBSALT="$SALT" "$DIR/venv/bin/python" -m frnadn db-encrypt); then
+        ok "SQLite-Datenbank wird verschlüsselt angelegt (SQLCipher, AES-256) – Schlüssel in ${DATA}/.dbkey (600)"
+    else
+        warn "Verschlüsselung nicht eingerichtet – später im Adminbereich: System → 🔐 Datenbank-Verschlüsselung"
+    fi
+    unset SALT
+else
+    ok "Datenbank bleibt unverschlüsselt – jederzeit nachholen: Admin → System → 🔐 Datenbank-Verschlüsselung"
+fi
+
 cat > /usr/local/bin/frnadn <<EOF
 #!/bin/sh
 # frn_adn command line: frnadn set-superadmin NAME | reset-password NAME | add-account EMAIL CALL | show-settings | write-config
@@ -207,13 +282,13 @@ if [ "${FRNADN_BEHIND_PROXY:-0}" = 1 ]; then
 fi
 
 if [ "$RESTORED" = 1 ]; then
-step 5 "Superadmin für das Admin-Portal"; ok "aus dem Backup übernommen – Anmeldung mit den Konten des alten Servers"
-step 6 "FRN-Server einrichten"; run_app write-config >/dev/null && ok "server.properties und Zugriffslisten aus dem Backup geschrieben"
+step 6 "Superadmin für das Admin-Portal"; ok "aus dem Backup übernommen – Anmeldung mit den Konten des alten Servers"
+step 7 "FRN-Server einrichten"; run_app write-config >/dev/null && ok "server.properties und Zugriffslisten aus dem Backup geschrieben"
 CUR="$(run_app show-settings 2>/dev/null || echo '{}')"
 FPORT="$(cdef frn.port 10024)"
 else
 # ---------------------------------------------------------------------------
-step 5 "Superadmin für das Admin-Portal"
+step 6 "Superadmin für das Admin-Portal"
 SA_USER=""; SA_PASS=""; SA_NEW=1
 if [ "$(cget _superadmin)" = "True" ]; then
     ok "Ein Superadmin ist schon angelegt."
@@ -244,7 +319,7 @@ if [ "$SA_NEW" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-step 6 "FRN-Server einrichten"
+step 7 "FRN-Server einrichten"
 CONFIGURE=1
 if [ -n "$(cget _rooms)" ] && interactive; then
     ok "Vorhanden: $(cget frn.address):$(cget frn.port) · Räume $(cget _rooms) · $( [ "$(cget frn.standalone)" = True ] && echo Stand-alone || echo "SystemManager $(cget sysman.host)")"
@@ -314,7 +389,7 @@ FPORT="$(cdef frn.port 10024)"
 fi   # neu einrichten
 
 # ---------------------------------------------------------------------------
-step 7 "Dienste frn-server und frnadn"
+step 8 "Dienste frn-server und frnadn"
 if [ -z "${FRNADN_PORT:-}" ] && [ -z "$OLD_PORT" ]; then
     ask PORT "Web-Port des Dashboards (HTTP)" "$PORT"
 fi
@@ -340,7 +415,7 @@ if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active
 fi
 
 # ---------------------------------------------------------------------------
-step 8 "Prüfen"
+step 9 "Prüfen"
 SLOG="$FRN_HOME/logs/server.log"
 RESULT=""
 for _ in $(seq 1 30); do

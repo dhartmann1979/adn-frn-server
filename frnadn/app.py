@@ -44,6 +44,7 @@ from . import mailcfg
 from . import webmail as fwebmail
 from . import cluster, n8feed, widgets as fwidgets
 from . import frn_errorlog
+from . import n8_dbcrypt
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
 from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
@@ -71,7 +72,8 @@ EMAIL_RE = re.compile(r"[^@\s<>,]+@[^@\s<>,]+")
 class Ctx:
     def __init__(self):
         DATA.mkdir(parents=True, exist_ok=True)
-        self.db = DB(DATA / "frnadn.db")
+        # 🔐 N8 DB-Crypt: with a key file (.dbkey) the database is a SQLCipher file (encrypted); new installations start so
+        self.db = DB(DATA / "frnadn.db", n8_dbcrypt.load_key(DATA))
         self.auth = Auth(self.db)
         self.settings = Settings(self.db)
         self.store = Store(self.db, self.settings)
@@ -265,7 +267,8 @@ def info_for(u) -> Dict[str, Any]:
             "mail": ({"webmail": True, "address": _mail_address(u)} if u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u) else None),
             # 📰 portal page (news) – the tab in the menu leads there
             "portal": ({"url": next((_url_of(d) for d, t in web_hosts(s) if t == "portal"), "/portal")}
-                       if s["portal.enabled"] else None)}
+                       if s["portal.enabled"] else None),
+            "start": "portal" if s["portal.enabled"] and s.get("portal.start") != "live" else "live"}
 
 
 def refresh_sockets() -> None:
@@ -310,9 +313,27 @@ def _hosts_changes(hosts: List[Tuple[str, str]]) -> Dict[str, Any]:
     return {"web.hosts": "\n".join(f"{d}={t}" for d, t in hosts), "portal.domain": first_portal}
 
 
-def host_target(host: str) -> Optional[str]:
+def auto_target(host: str) -> Optional[str]:
+    """2.34: what a name shows by its form – www.… and the bare domain (two labels) the portal page, frn….  the live dashboard."""
     h = (host or "").split(":")[0].strip().lower().rstrip(".")
-    return dict(web_hosts()).get(h)
+    if not _HOST_RE.fullmatch(h):
+        return None                                      # IP address, localhost …
+    first = h.split(".")[0]
+    if first == "www" or h.count(".") == 1:
+        return "portal"
+    if first.startswith("frn"):
+        return "live"
+    return None
+
+
+def host_target(host: str, s: Optional[Dict[str, Any]] = None) -> str:
+    """What / shows on this host: its own setting (🔒 Domains & HTTPS), else by its form (www/frn), else the start page
+    (📰 Portal → ⚙️ Portal page → Start page, default: portal). Without the portal page always the live dashboard."""
+    s = s or ctx.settings.all()
+    if not s.get("portal.enabled"):
+        return "live"
+    h = (host or "").split(":")[0].strip().lower().rstrip(".")
+    return dict(web_hosts(s)).get(h) or auto_target(h) or ("live" if s.get("portal.start") == "live" else "portal")
 
 
 def _url_of(d: str) -> str:
@@ -325,8 +346,9 @@ def _url_of(d: str) -> str:
 
 @app.get("/")
 async def index(request: Request):
-    # every domain shows what it is set to under 🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS (Live dashboard or 📰 portal)
-    if ctx.settings.get("portal.enabled") and host_target(request.headers.get("host", "")) == "portal":
+    # every domain shows what it is set to under 🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS (Live dashboard or 📰 portal);
+    # 2.34: otherwise www.… the portal, frn…. the live dashboard, everything else the start page (default: 📰 portal)
+    if host_target(request.headers.get("host", "")) == "portal":
         return _page("portal.html")
     return _page("index.html")
 
@@ -353,10 +375,14 @@ async def portal_news_page(nid: int):
 def _portal_info(request: Request) -> Dict[str, Any]:
     s = ctx.settings.all()
     u = user_of(request)
+    host = (request.headers.get("host", "") or "").split(":")[0].strip().lower().rstrip(".")
     live = next((d for d, t in web_hosts(s) if t == "live"), "")
-    dash = _url_of(live) if live else "/dashboard"
-    if host_target(request.headers.get("host", "")) != "portal":
-        dash = "/"
+    if host_target(host, s) == "live":
+        dash = "/"                                      # /portal on a live address: the dashboard is /
+    elif live and live != host and (host in dict(web_hosts(s)) or auto_target(host)):
+        dash = _url_of(live)                            # www.example.org → https://frn.example.org/
+    else:
+        dash = "/dashboard"                             # IP address or no live domain: the same address, /dashboard
     return {"title": s["portal.title"] or s["dashboard.title"], "subtitle": s["portal.subtitle"] or s["dashboard.subtitle"],
             "intro": s["portal.intro"], "dashboard_url": dash, "address": f"{s['frn.address']}:{s['frn.port']}" if s["frn.address"] else "",
             "website": s["frn.website"], "owner": s["frn.owner_callsign"], "role": s["cluster.role"], "version": __version__,
@@ -915,6 +941,46 @@ async def api_portal_news_image(nid: int, request: Request):
         raise HTTPError(404, "No image.")
     return Response(img[1], media_type=img[0], headers={"Cache-Control": "public, max-age=604800",
                                                         "Content-Security-Policy": "default-src 'none'"})
+
+
+@app.get("/api/portal/images/{iid}")
+async def api_portal_body_image(iid: int, request: Request):
+    """🖼️ A picture in the text of a news item – visitors only of published news, admins also of drafts."""
+    admin = is_admin(user_of(request))
+    img = await asyncio.to_thread(fportal.get_body_image, ctx.db, iid, not admin)
+    if not img:
+        raise HTTPError(404, "No such picture.")
+    return Response(img[1], media_type=img[0], headers={"Cache-Control": "private, no-cache" if admin else "public, max-age=86400",
+                                                        "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/api/admin/news/{nid}/images")
+async def admin_news_images(nid: int, request: Request):
+    need_admin(request)
+    return {"images": await asyncio.to_thread(fportal.list_images, ctx.db, nid), "max": fportal.MAX_IMAGES}
+
+
+@app.post("/api/admin/news/images")
+async def admin_news_image_add(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    nid = b.get("news_id")
+    try:
+        img = await asyncio.to_thread(fportal.add_image, ctx.db, b.get("image"), str(b.get("alt") or ""), u,
+                                      int(nid) if nid else None, int(b.get("width") or 0), int(b.get("height") or 0))
+    except (fportal.PortalError, ValueError) as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("news_image_added", u["username"], f"#{img['id']} ({img['bytes'] // 1024} KB)" + (f" → news #{nid}" if nid else ""), ip_of(request))
+    return {"ok": True, "image": img}
+
+
+@app.delete("/api/admin/news/images/{iid}")
+async def admin_news_image_delete(iid: int, request: Request):
+    u = need_admin(request)
+    if not await asyncio.to_thread(fportal.delete_image, ctx.db, iid):
+        raise HTTPError(404, "No such picture.")
+    ctx.auth.audit("news_image_deleted", u["username"], f"#{iid}", ip_of(request))
+    return {"ok": True}
 
 
 @app.get("/api/portal/news/{nid}")
@@ -2557,7 +2623,8 @@ async def system(request: Request):
             "jar": ctx.java.jar_version(), "jar_path": str(FRN_JAR), "frn_home": str(FRN_HOME),
             "counts": counts, "since": first, "db_size": db_size, "data_dir": str(DATA), "online": ctx.live.online(),
             "cache": {"hits": ctx.stats.hits, "misses": ctx.stats.misses}, "sockets": len(ctx.sockets),
-            "uptime": time.time() - ctx.system.started, "restart_needed": ctx.restart_needed}
+            "uptime": time.time() - ctx.system.started, "restart_needed": ctx.restart_needed,
+            "dbcrypt": {"encrypted": ctx.db.encrypted, "fingerprint": n8_dbcrypt.key_info(DATA).get("fingerprint") if ctx.db.encrypted else None}}
 
 
 # ---------------------------------------------------------------- backup & restore (superadmin, never with an API token)
@@ -2566,6 +2633,71 @@ def need_superadmin(request: Request) -> Dict[str, Any]:
     if u["role"] != "superadmin":
         raise HTTPError(403, "Backups contain all access data – superadmin only.")
     return u
+
+
+# ---------------------------------------------------------------- 🔐 database encryption (N8 DB-Crypt, assistant)
+DBCRYPT_APP = "adn-frn-server"
+
+
+def _dbcrypt_status() -> Dict[str, Any]:
+    st = n8_dbcrypt.status(DATA, "frnadn.db")
+    try:
+        until = float(ctx.db.kv_get("dbcrypt.banner_until") or 0)
+    except ValueError:
+        until = 0.0
+    st["banner"] = bool(not st["encrypted"] and not st["pending"] and time.time() >= until)
+    st["banner_until"] = until
+    st["db_size"] = sum(p.stat().st_size for p in DATA.glob("frnadn.db*") if p.exists())
+    return st
+
+
+@app.get("/api/admin/dbcrypt")
+async def dbcrypt_status(request: Request):
+    need_admin(request)
+    return await asyncio.to_thread(_dbcrypt_status)
+
+
+@app.post("/api/admin/dbcrypt/salt")
+async def dbcrypt_salt(request: Request):
+    need_superadmin(request)
+    return {"salt": n8_dbcrypt.new_salt()}           # shown once in the assistant, stored nowhere
+
+
+@app.post("/api/admin/dbcrypt/check")
+async def dbcrypt_check(request: Request):
+    need_superadmin(request)
+    b = await body(request)
+    try:
+        salt = n8_dbcrypt.check_salt(str(b.get("salt") or ""))
+    except n8_dbcrypt.CryptError as e:
+        raise HTTPError(400, str(e))
+    key = await asyncio.to_thread(n8_dbcrypt.derive, salt, DBCRYPT_APP)
+    return {"ok": True, "kind": n8_dbcrypt.kind_of(salt), "salt": salt, "fingerprint": n8_dbcrypt.fingerprint(key)}
+
+
+@app.post("/api/admin/dbcrypt/start")
+async def dbcrypt_start(request: Request):
+    """Last step of the assistant: the salt typed in again must match – then the service restarts and encrypts the database."""
+    u = need_superadmin(request)
+    b = await body(request)
+    salt, again = str(b.get("salt") or ""), str(b.get("confirm") or "")
+    if n8_dbcrypt.normalize(salt) != n8_dbcrypt.normalize(again):
+        raise HTTPError(400, "The salt typed in again does not match – please check what you wrote down.")
+    try:
+        job = await asyncio.to_thread(n8_dbcrypt.prepare, DATA, salt, DBCRYPT_APP, u["username"])
+    except n8_dbcrypt.CryptError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("dbcrypt_" + job["mode"], u["username"], f"Fingerprint {job['fingerprint']}", ip_of(request))
+    _restart_soon("Datenbank verschlüsseln" if job["mode"] == "encrypt" else "Datenbank-Schlüssel wechseln")
+    return {"ok": True, **job}
+
+
+@app.post("/api/admin/dbcrypt/later")
+async def dbcrypt_later(request: Request):
+    u = need_admin(request)
+    ctx.db.kv_set("dbcrypt.banner_until", str(time.time() + 7 * 86400))
+    ctx.auth.audit("dbcrypt_later", u["username"], "Hinweis für 7 Tage ausgeblendet", ip_of(request))
+    return {"ok": True}
 
 
 BACKUPS = DATA / "backups"
@@ -2820,10 +2952,12 @@ async def admin_domains(request: Request):
            "placeholder": "news.example.org" if dom else "frn.example.org", "targets": targets, "target": "portal" if has_live else "live",
            "button": "Domain eintragen & Zertifikat holen",
            "reason": ("Jede Domain oder Subdomain zeigt, was du unter „Zeigt“ wählst: 🎙️ das Live-Dashboard oder 📰 die Portal-Seite mit den "
-                      "News – jederzeit umstellbar. Alle Domains kommen auf ein Let's-Encrypt-Zertifikat; die DNS-Einträge müssen auf diesen "
-                      "Server zeigen.")}
+                      "News – jederzeit umstellbar. Vorschlag nach dem Namen: www.… und die Hauptdomain → 📰 Portal, frn…. → 🎙️ Live. "
+                      "Alle Domains kommen auf ein Let's-Encrypt-Zertifikat; die DNS-Einträge müssen auf diesen Server zeigen.")}
     return {"intro": "Eigene Domains und Subdomains mit kostenlosem Zertifikat von Let's Encrypt – je Domain wählbar, ob sie das 🎙️ Live-Dashboard "
-                     "oder die 📰 Portal-Seite zeigt. Das Dashboard macht HTTPS selbst (certbot, ohne nginx). Voraussetzung: die Domains "
+                     "oder die 📰 Portal-Seite zeigt. Die 📰 Portal-Seite ist die Startseite: Namen ohne eigenen Eintrag zeigen bei www.… und "
+                     "der Hauptdomain das Portal, bei frn…. das Live-Dashboard, sonst (z. B. IP-Adresse) die Startseite aus 📰 Portal → ⚙️ "
+                     "Portal-Seite; das Live-Dashboard gibt es immer auch unter /dashboard. Das Dashboard macht HTTPS selbst (certbot, ohne nginx). Voraussetzung: die Domains "
                      "zeigen per DNS auf diesen Server und der HTTP-Port (Let's Encrypt prüft immer auf 80) und der HTTPS-Port sind aus dem "
                      "Internet erreichbar (siehe 🔌 Ports).",
             "hint": hint, "sites": sites, "renew_auto": True if (on and _tls_manager is not None) else None,
@@ -2845,7 +2979,7 @@ async def admin_domains_add(request: Request):
     if not _HOST_RE.fullmatch(dom):
         raise HTTPError(400, "Keine gültige Domain")
     hosts = web_hosts()
-    target = str(b.get("target") or ("portal" if any(t == "live" for _, t in hosts) else "live"))
+    target = str(b.get("target") or auto_target(dom) or ("portal" if any(t == "live" for _, t in hosts) else "live"))
     if target not in dict(HOST_TARGETS):
         raise HTTPError(400, "Unbekanntes Ziel")
     if dom in dict(hosts) or dom in mailcfg.cert_names(ctx.settings.all()):
@@ -3352,6 +3486,9 @@ async def _serve(host: str, port: int) -> None:
         if res:
             _RESTORED.update(res)
             log.warning("Backup restored: %s", "ok" if res.get("ok") else res.get("error"))
+        res = n8_dbcrypt.apply_pending(DATA, "frnadn.db")   # 🔐 assistant: encrypt the database before it is opened
+        if res:
+            log.warning("Database encryption: %s", "ok" if res.get("ok") else res.get("error"))
         ctx = Ctx()
     https_cfg = {
         "enabled": ctx.settings.get("https.enabled"),

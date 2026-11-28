@@ -58,6 +58,8 @@
     <div class="banner warn hidden" id="setupBanner">
         <span>🧭 <b>No superadmin yet.</b> Finish the guided installation on the server: <code>sudo ./scripts/install.sh</code> – or create one with <code>sudo frnadn set-superadmin NAME</code>.</span>
     </div>
+    <!-- 🔐 N8 DB-Crypt: admins, as long as the database is not encrypted (after the update to 2.34) -->
+    <div class="banner warn hidden" id="dbcryptBanner"></div>
     <div class="banner info hidden" id="restartBanner">
         <span>⚙️ <b>Server settings or ACLs saved.</b> Restart the FRN server to apply the changes (connected stations reconnect by themselves).</span>
         <button class="btn primary" onclick="restartServer(this)">Restart now</button>
@@ -176,6 +178,7 @@
         <div id="admin-maildmarc" class="hidden"></div>
         <div id="admin-maildns" class="hidden"></div>
         <div id="admin-maildomains" class="hidden"></div>
+        <div id="admin-dbcrypt" class="hidden"></div>
         </div></div>
     </section>
 
@@ -192,6 +195,7 @@
 <script src="/static/extras.js?v={{V}}"></script>
 <script src="/static/portal-md.js?v={{V}}"></script>
 <script src="/static/portal-admin.js?v={{V}}"></script>
+<script src="/static/dbcrypt.js?v={{V}}"></script>
 <script src="/static/mail-admin.js?v={{V}}"></script>
 <script src="/static/webmail.js?v={{V}}"></script>
 <link rel="stylesheet" href="/static/mail.css?v={{V}}">

@@ -22,7 +22,7 @@ function renderNewsAdmin() {
     const row = x => `<tr class="${x.published ? '' : 'news-draft'}">
         <td class="news-tt">${x.image_url ? `<img class="news-thumb" src="${esc(x.image_url)}" alt="">` : ''}<b translate="no">${x.icon ? esc(x.icon) + ' ' : ''}${esc(x.title)}</b>${x.teaser ? `<div class="dim" translate="no">${esc(x.teaser.slice(0, 140))}${x.teaser.length > 140 ? ' …' : ''}</div>` : ''}</td>
         <td><span class="nc-cat ${esc(x.category)}">${esc(catLabel(x.category))}</span></td>
-        <td>${x.published ? '<span class="badge ok">Published</span>' : '<span class="badge warn">Draft</span>'}${x.pinned ? ' <span class="badge">📌 Pinned</span>' : ''}</td>
+        <td>${x.published ? '<span class="badge ok">Published</span>' : '<span class="badge warn">Draft</span>'}${x.pinned ? ' <span class="badge">📌 Pinned</span>' : ''}${x.images ? ` <span class="badge">🖼️ ${x.images}</span>` : ''}</td>
         <td class="nowrap">${esc(fmtDate(x.published_at || x.created_at))}<div class="dim">✍️ ${esc(x.author_name || x.author)}${x.updated_by && x.updated_by !== x.author ? ` · ✏️ ${esc(x.updated_by)}` : ''}</div></td>
         <td class="nowrap news-act">
             <button class="btn small" data-news-edit="${x.id}">✏️ Edit</button>
@@ -62,8 +62,14 @@ function newsEditor(x) {
             <div class="row"><label for="nf_teaser">Teaser <span class="dim">(short summary on the card, optional)</span></label><input type="text" id="nf_teaser" maxlength="400" value="${esc(x.teaser)}" translate="no"></div>
             <div class="news-split">
                 <div class="row"><label for="nf_body">Text</label><textarea id="nf_body" maxlength="20000" spellcheck="true" translate="no">${esc(x.body)}</textarea>
-                    <div class="help">**bold** · *italic* · \`code\` · [link](https://…) · # heading · - list · 1. list · &gt; quote · --- line</div></div>
+                    <div class="help">**bold** · *italic* · \`code\` · [link](https://…) · # heading · - list · 1. list · &gt; quote · --- line · ![description](bild:ID)</div></div>
                 <div class="row"><label>Preview</label><div class="md news-preview" id="nf_prev" translate="no"></div></div>
+            </div>
+            <div class="news-pics" id="nf_pics">
+                <div class="news-pics-h"><div><b>🖼️ <span>Pictures in the text</span></b> <span class="dim" id="nf_pcount"></span>
+                    <div class="help"><span>„＋ Insert“ puts the picture at the cursor – or drag pictures into the text or paste them (Ctrl+V). Several pictures in one line become a gallery; after the number optionally</span> <code>links</code> · <code>rechts</code> · <code>klein</code>. <span>Pictures not used in the text are removed when saving.</span></div></div>
+                    <label class="btn">📤 Add pictures<input type="file" id="nf_pfile" accept="image/jpeg,image/png,image/webp" multiple hidden></label></div>
+                <div class="news-pics-list" id="nf_plist"></div>
             </div>
             <div class="news-flags"><label class="switch-row"><label class="switch"><input type="checkbox" id="nf_pin" ${x.pinned ? 'checked' : ''}><span></span></label> 📌 Pin to the top</label>
                 <label class="switch-row"><label class="switch"><input type="checkbox" id="nf_pub" ${x.published ? 'checked' : ''}><span></span></label> 🚀 Published</label></div>
@@ -82,6 +88,55 @@ function newsEditor(x) {
         e.target.value = '';
     };
     $('nf_imgdel').onclick = () => { image = ''; $('nf_img').innerHTML = '<span>🖼️<br>Topic image</span>'; $('nf_imgdel').hidden = true; };
+    // 🖼️ pictures in the text (2.34): uploaded at once into SQLite (news_images), the text refers to them as ![…](bild:ID)
+    let pics = [];
+    const ta = $('nf_body'), bodyIds = () => [...ta.value.matchAll(/!\[[^\]\n]*\]\((?:bild|img):(\d+)/g)].map(m => +m[1]);
+    const drawPics = () => {
+        const used = new Set(bodyIds());
+        $('nf_pcount').textContent = pics.length ? `· ${pics.length}` : '';
+        $('nf_plist').innerHTML = pics.map(p => `<div class="news-pic"><img src="${esc(p.url)}" alt="${esc(p.alt)}" title="${esc(p.alt)}">
+            <div class="b"><button type="button" class="btn small" data-pic-ins="${p.id}">＋ Insert</button><button type="button" class="btn small danger" data-pic-del="${p.id}" title="Delete">🗑</button>
+            ${used.has(p.id) ? '<span class="used">✓</span>' : '<span class="unused">–</span>'}</div></div>`).join('') || '<span class="dim">No pictures yet.</span>';
+    };
+    const insertMd = md => {
+        const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+        const before = ta.value.slice(0, a), nl = before && !before.endsWith('\n') ? '\n' : '';
+        ta.setRangeText(`${nl}${md}\n`, a, b, 'end'); ta.focus(); ta.dispatchEvent(new Event('input'));
+    };
+    const dims = url => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.onerror = () => r([0, 0]); i.src = url; });
+    const upload = async files => {
+        for (const f of [...files].filter(f => /^image\//.test(f.type))) {
+            const ph = document.createElement('div'); ph.className = 'news-pic up'; ph.textContent = '⏳ ' + f.name.slice(0, 18); $('nf_plist').appendChild(ph);
+            try {
+                const url = await newsShrink(f), [w, h] = await dims(url);
+                const r = await api('POST', '/api/admin/news/images', { image: url, alt: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 120), news_id: x.id || null, width: w, height: h });
+                pics.push(r.image); insertMd(r.image.md);
+            } catch (e) { toast(`${f.name}: ${e.message}`, true); }
+            ph.remove(); drawPics();
+        }
+    };
+    if (x.id) api('GET', `/api/admin/news/${x.id}/images`).then(r => { pics = r.images || []; drawPics(); }).catch(() => drawPics()); else drawPics();
+    $('nf_pfile').onchange = e => { upload(e.target.files); e.target.value = ''; };
+    $('nf_plist').addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const id = +(b.dataset.picIns || b.dataset.picDel), p = pics.find(q => q.id === id); if (!p) return;
+        if (b.dataset.picIns) return insertMd(p.md);
+        try {
+            await api('DELETE', `/api/admin/news/images/${id}`);
+            pics = pics.filter(q => q.id !== id);
+            ta.value = ta.value.replace(new RegExp(`\\n?!\\[[^\\]\\n]*\\]\\((?:bild|img):${id}(?:\\s+\\w+)?\\)`, 'g'), ''); ta.dispatchEvent(new Event('input'));
+            toast('🗑 Picture deleted');
+        } catch (err) { toast(err.message, true); }
+    });
+    ['nf_body', 'nf_pics'].forEach(id => {
+        const el = $(id);
+        el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('nf_pics').classList.add('drag'); } });
+        el.addEventListener('dragleave', () => $('nf_pics').classList.remove('drag'));
+        el.addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); $('nf_pics').classList.remove('drag'); upload(e.dataTransfer.files); });
+    });
+    ta.addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []]; if (f.length) { e.preventDefault(); upload(f); } });
+    let pT = null;
+    ta.addEventListener('input', () => { clearTimeout(pT); pT = setTimeout(drawPics, 250); });
     $('nf_body').addEventListener('input', prev); prev();
     const save = async publish => {
         const b = { id: x.id, title: $('nf_title').value, teaser: $('nf_teaser').value, body: $('nf_body').value, icon: $('nf_icon').value,

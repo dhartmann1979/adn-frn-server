@@ -9,6 +9,10 @@ FRN account:        python -m frnadn add-account EMAIL CALLSIGN     (stand-alone
 Behind the portal:  python -m frnadn behind-proxy                   (own HTTPS off; prints domain/e-mail as JSON)
 Backup:             python -m frnadn backup [DIR]                   (encrypted .frnbak; asks for a password, min. 10)
 Restore:            python -m frnadn restore FILE.frnbak            (stop frnadn first; asks for the backup password)
+DB encryption:      python -m frnadn db-status                      (JSON: encrypted, fingerprint, library)
+                    python -m frnadn db-salt                        (prints a new generated salt)
+                    python -m frnadn db-encrypt                     (stop frnadn first; salt from FRNADN_DBSALT or asked)
+                    python -m frnadn db-key-recover                 (key file lost: create it again from the salt)
 
 Passwords can also come from the environment variable FRNADN_PASSWORD (scripts).
 """
@@ -69,6 +73,42 @@ def apply_setup(path: str) -> int:
     c.java.write_config()
     print(f"   {G}✓{N} {c.java.home / 'server.properties'} geschrieben")
     return 0
+
+
+def dbcrypt_cli(cmd: str) -> int:
+    """🔐 N8 DB-Crypt on the console – used by scripts/install.sh (new installations are encrypted by default)."""
+    from pathlib import Path
+    from . import n8_dbcrypt as dc
+    data = Path(os.environ.get("FRNADN_DATA", Path(__file__).resolve().parent.parent / "data"))
+    app_name = "adn-frn-server"
+    if cmd == "db-status":
+        print(json.dumps(dc.status(data, "frnadn.db"), ensure_ascii=False, indent=1))
+        return 0
+    if cmd == "db-salt":
+        print(dc.new_salt())
+        return 0
+    salt = os.environ.get("FRNADN_DBSALT")
+    if salt is None:
+        salt = getpass.getpass("Salt: ")
+    try:
+        if cmd == "db-key-recover":
+            fp = dc.recover(data, "frnadn.db", salt, app_name)
+            print(f"{G}✓{N} Key file {data / dc.KEYFILE} created again – fingerprint {fp}. Start the dashboard: systemctl start frnadn")
+            return 0
+        if not dc.available():
+            print(f"{R}✗{N} SQLCipher (python package sqlcipher3) is missing.", file=sys.stderr)
+            return 3
+        data.mkdir(parents=True, exist_ok=True)
+        job = dc.prepare(data, salt, app_name, os.environ.get("SUDO_USER") or "console")
+        res = dc.apply_pending(data, "frnadn.db") or {}
+        if not res.get("ok"):
+            print(f"{R}✗{N} {res.get('error')}", file=sys.stderr)
+            return 2
+        print(f"{G}✓{N} Database encrypted (SQLCipher, AES-256) – fingerprint {job['fingerprint']}")
+        return 0
+    except dc.CryptError as e:
+        print(f"{R}✗{N} {e}", file=sys.stderr)
+        return 2
 
 
 def main() -> int:
@@ -133,6 +173,8 @@ def main() -> int:
         except bk.BackupError as e:
             print(f"{R}✗{N} {e}", file=sys.stderr)
             return 2
+    if cmd in ("db-status", "db-salt", "db-encrypt", "db-key-recover"):
+        return dbcrypt_cli(cmd)
     if cmd == "behind-proxy":
         # Behind a reverse proxy (FRNADN_BEHIND_PROXY=1 in install.sh): nginx takes ports 80/443 and the domain.
         c = _ctx()

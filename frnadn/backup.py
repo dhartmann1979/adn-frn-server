@@ -9,7 +9,11 @@ HMAC-SHA-256, standard library only – see n8mig.py; HBlink4-FreeRadioID uses t
     data/branding/…          logo, site icon, link menu
     frn/…                    configuration of the Java FRN server: server.properties, log4j.xml, acl/ (no logs)
 
-Not included: Let's Encrypt certificates (fetched again), logs, update state, older backups.
+Not included: Let's Encrypt certificates (fetched again), logs, update state, older backups, the database key (.dbkey).
+
+Database encryption (2.34): the database goes into the backup as a plain SQLite file – the backup itself is encrypted
+with its password – so it can be restored on any machine. On restore it is encrypted again with the key of the machine
+it is restored on (if that machine encrypts its database).
 
 Restore
     • web:     Admin → System → Backup & restore – the upload is checked, then the dashboard restarts and applies it
@@ -29,7 +33,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import __version__, n8mig
+from . import __version__, n8_dbcrypt, n8mig
 
 FORMAT = "adn-frn-server-backup"
 SCHEMA = 1
@@ -40,7 +44,7 @@ MAX_FILES = 20000
 MAX_BYTES = 4 * 1024 ** 3
 KEEP = 5
 SKIP_DATA = {"backups", "letsencrypt", "frn", "update.pending", "update.pending.tmp", "update.result", PENDING, DONE,
-             "frnadn.db", "frnadn.db-wal", "frnadn.db-shm", "restore-upload.frnbak"}
+             "frnadn.db", "frnadn.db-wal", "frnadn.db-shm", "restore-upload.frnbak", n8_dbcrypt.RESULT}
 
 
 class BackupError(Exception):
@@ -81,13 +85,10 @@ def create(data: Path, frn_home: Path, password: str, actor: str, out_dir: Optio
     os.chmod(out_dir, 0o700)
     with tempfile.TemporaryDirectory(prefix="frnadn-backup-", dir=out_dir) as tmp:
         snap = Path(tmp) / "frnadn.db"
-        src = sqlite3.connect(str(data / "frnadn.db"))
-        dst = sqlite3.connect(str(snap))
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-            src.close()
+        try:                     # consistent plaintext copy, also of an encrypted database (SQLCipher export)
+            n8_dbcrypt.export_plain(data / "frnadn.db", n8_dbcrypt.load_key(data), snap)
+        except n8_dbcrypt.CryptError as e:
+            raise BackupError(str(e)) from None
         counts = _counts(snap)
         title = counts.pop("_title", "")
         manifest = {"app": "adn-frn-server", "format": FORMAT, "schema": SCHEMA, "version": __version__, "created": time.time(),
@@ -240,6 +241,8 @@ def _extract(tar_path: Path, data: Path, frn_home: Path) -> None:
                 shutil.copyfileobj(src, out)
             os.chmod(target, 0o640 if target.suffix != ".db" else 0o600)
     (frn_home / "logs").mkdir(exist_ok=True)
+    if n8_dbcrypt.is_encrypted_file(data / "frnadn.db"):
+        raise BackupError("The database in the backup is encrypted – this backup was not made by adn-frn-server.")
     con = sqlite3.connect(str(data / "frnadn.db"))
     try:
         ok = con.execute("PRAGMA integrity_check").fetchone()[0]
@@ -249,6 +252,12 @@ def _extract(tar_path: Path, data: Path, frn_home: Path) -> None:
         con.close()
     if ok != "ok":
         raise BackupError(f"Database in the backup is damaged: {ok}")
+    key = n8_dbcrypt.load_key(data)         # this machine encrypts its database: encrypt the restored one with its key
+    if key:
+        try:
+            n8_dbcrypt.encrypt_file(data / "frnadn.db", key)
+        except n8_dbcrypt.CryptError as e:
+            raise BackupError(f"The database could not be encrypted again: {e}") from None
 
 
 def apply_pending(data: Path, frn_home: Path) -> Optional[Dict[str, Any]]:

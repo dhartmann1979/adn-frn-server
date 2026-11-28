@@ -255,7 +255,7 @@ async function checkCrashes(force) {
 }
 function renderUser() {
     const el = $('userArea');
-    if (isAdmin() && !S.crashChecked) { S.crashChecked = true; setTimeout(() => checkCrashes(), 900); }
+    if (isAdmin() && !S.crashChecked) { S.crashChecked = true; setTimeout(() => checkCrashes(), 900); setTimeout(() => window.checkDbcrypt && checkDbcrypt(), 1200); }
     if (!S.me) S.crashChecked = false;
     // N8 Kit 1.6: 🔐 Login, or avatar + name ▾ (my account, admin, mail, log out) – the same in every N8 system
     const ROLE = { superadmin: 'Superadmin', admin: 'Admin', user: 'User' };
@@ -780,7 +780,7 @@ $('chatFilter').addEventListener('click', e => { const b = e.target.closest('but
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'portalcfg', 'widgets', 'mailsrv', 'mailboxes', 'maildmarc', 'maildns', 'maildomains'];
+const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'portalcfg', 'widgets', 'mailsrv', 'mailboxes', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
 function adminGroups() {
     const G = N8Kit.nav.GROUPS;
     return [
@@ -796,7 +796,8 @@ function adminGroups() {
             { id: 'maildmarc', label: '🛡️ DMARC & BIMI' }, { id: 'maildns', label: '🧾 DNS templates' }] },
         { id: 'netz', label: G.netz, items: [{ id: 'ports', label: '🔌 Ports' }, { id: 'domains', label: '🔒 Domains & HTTPS' }, { id: 'maildomains', label: '✉️ Mail domains' }] },
         { id: 'system', label: G.system, items: [{ id: 'system', label: '🖥️ Server & data' }, ...N8Kit.nav.SYS_ITEMS.map(([id, label]) => ({ id, label, ...(id === 'sys-crashes' && S.crashNew ? { badge: String(S.crashNew), badgeClass: 'bad' } : {}) })),
-            { id: 'backup', label: '💾 Backup', hidden: !(S.me && S.me.role === 'superadmin') }] },
+            { id: 'backup', label: '💾 Backup', hidden: !(S.me && S.me.role === 'superadmin') },
+            { id: 'dbcrypt', label: '🔐 Database encryption', ...(S.dbcOff ? { badge: '!', badgeClass: 'warn' } : {}) }] },
     ];
 }
 function showAdmin(a) {
@@ -820,7 +821,7 @@ function showAdmin(a) {
     else ({ settings: loadSettings, rooms: loadRoomsAdmin, lists: loadLists, accounts: loadAccounts, users: loadUsers,
        system: loadSystem, theme: loadThemeAdmin, links: loadLinksAdmin, import: loadImportAdmin, logs: loadLogs, audit: loadAudit,
        news: loadNewsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, maildmarc: loadMailDmarc,
-       maildns: loadMailDns, maildomains: loadMailDomains })[pane]()
+       maildns: loadMailDns, maildomains: loadMailDomains, dbcrypt: loadDbcryptAdmin })[pane]()
        .then(() => {
            if (pane === 'system') {             // 💾 Backup has its own entry like in the other N8 systems
                [...$('admin-system').children].forEach(c => { c.hidden = base === 'backup' ? c.id !== 'backupTiles' : c.id === 'backupTiles'; });
@@ -1371,6 +1372,7 @@ async function loadSystem() {
             <div class="k">Logins</div><div class="v">${num(d.counts.visits)}</div><div class="k">Stations</div><div class="v">${num(d.counts.stations)}</div>
             <div class="k">Chat messages</div><div class="v">${num(d.counts.chat)}</div>
             <div class="k">Database</div><div class="v">${fmtBytes(d.db_size)} <span class="dim mono" style="font-size:11px">${esc(d.data_dir)}</span></div>
+            <div class="k">Encryption</div><div class="v">${d.dbcrypt && d.dbcrypt.encrypted ? `🔐 SQLCipher · <span class="mono">${esc(d.dbcrypt.fingerprint || '')}</span>` : `<span class="cl-bad">🔓 <span>not encrypted</span></span> <button class="btn small" onclick="showAdmin('dbcrypt')">🧭 <span>Assistant</span></button>`}</div>
             <div class="k">Statistics cache</div><div class="v">${num(d.cache.hits)} hits · ${num(d.cache.misses)} computed</div></div></div>
         <div class="tile"><h3>🖥️ Machine</h3><div class="kv" style="margin-top:10px">
             <div class="k">Host</div><div class="v">${esc(i.hostname)} · ${esc((i.ips || []).join(', '))}</div><div class="k">System</div><div class="v">${esc(i.os)}</div>

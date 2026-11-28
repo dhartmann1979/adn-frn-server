@@ -3,6 +3,10 @@
 Only admins (role ``admin`` or ``superadmin``) write, edit, publish and delete news – there are no other authors.
 Visitors see published news only. The text is stored as written (a small Markdown subset) and rendered in the browser
 with everything escaped first, so no HTML or script of an author ever reaches a visitor.
+
+2.34: pictures in the text. The editor uploads them (made small in the browser) into the table ``news_images``; the text
+refers to them as ``![description](bild:ID)`` – optionally ``bild:ID links|rechts|klein``; several in one line become a
+gallery. Pictures of a draft are visible to admins only; pictures not used in the text are removed when the news is saved.
 """
 from __future__ import annotations
 
@@ -15,7 +19,7 @@ CATEGORIES = [("info", "ℹ️ Info"), ("important", "⚠️ Important"), ("tech
 CAT_IDS = {c for c, _ in CATEGORIES}
 LIMITS = {"title": 140, "teaser": 400, "body": 20000, "icon": 8}
 COLS = ("id, title, teaser, body, category, icon, author, author_name, published, pinned, created_at, updated_at, published_at, updated_by, "
-        "image_alt, (image != '') AS has_image")
+        "image_alt, (image != '') AS has_image, (SELECT COUNT(*) FROM news_images i WHERE i.news_id = news.id) AS images")
 IMAGE_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
 IMAGE_MAX = 1_500_000            # bytes after decoding – the browser makes the picture small (max. 1600 px) before uploading
 MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",), "image/webp": (b"RIFF",)}
@@ -91,20 +95,20 @@ def _clean(b: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def check_image(data_url: str) -> str:
+def check_image(data_url: str, label: str = "Topic image") -> str:
     """Only JPEG, PNG or WebP as data URL, at most 1.5 MB, and the bytes must really be that format."""
     import base64
     m = IMAGE_RE.fullmatch(data_url.strip())
     if not m:
-        raise PortalError("Topic image: JPEG, PNG or WebP only.")
+        raise PortalError(f"{label}: JPEG, PNG or WebP only.")
     try:
         raw = base64.b64decode(m.group(2), validate=True)
     except ValueError:
-        raise PortalError("Topic image: damaged file.")
+        raise PortalError(f"{label}: damaged file.")
     if len(raw) > IMAGE_MAX:
-        raise PortalError("Topic image: at most 1.5 MB.")
+        raise PortalError(f"{label}: at most 1.5 MB.")
     if not any(raw.startswith(x) for x in MAGIC[m.group(1)]) or (m.group(1) == "image/webp" and raw[8:12] != b"WEBP"):
-        raise PortalError("Topic image: the file is not what it claims to be.")
+        raise PortalError(f"{label}: the file is not what it claims to be.")
     return data_url.strip()
 
 
@@ -135,11 +139,13 @@ def save(db, b: Dict[str, Any], user: Dict[str, Any]) -> Dict[str, Any]:
               user.get("username", ""), c["image_alt"], int(nid)))
         if c["image"] is not None:
             db.x("UPDATE news SET image=? WHERE id=?", (c["image"], int(nid)))
+        _sync_images(db, int(nid), c["body"])
         return get(db, int(nid))
     cur = db.x("INSERT INTO news (title, teaser, body, category, icon, author, author_name, published, pinned, created_at, updated_at, "
                "published_at, updated_by, image, image_alt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (c["title"], c["teaser"], c["body"], c["category"], c["icon"], user.get("username", ""), name, c["published"],
                 c["pinned"], now, now, now if c["published"] else None, user.get("username", ""), c["image"] or "", c["image_alt"] or ""))
+    _sync_images(db, cur.lastrowid, c["body"])
     return get(db, cur.lastrowid)
 
 
@@ -155,7 +161,72 @@ def set_published(db, nid: int, published: bool, user: Dict[str, Any]) -> Dict[s
 
 
 def delete(db, nid: int) -> bool:
+    db.x("DELETE FROM news_images WHERE news_id = ?", (int(nid),))
     return db.x("DELETE FROM news WHERE id = ?", (int(nid),)).rowcount > 0
+
+
+# ---------------------------------------------------------------- 🖼️ pictures in the text (2.34)
+BODY_IMG_RE = re.compile(r"!\[[^\]\n]*\]\((?:bild|img):(\d+)")
+MAX_IMAGES = 40                  # per news item
+ORPHAN_AGE = 86400               # uploaded for a news item that was never saved
+
+
+def _img(r) -> Dict[str, Any]:
+    return {"id": r["id"], "news_id": r["news_id"], "alt": r["alt"], "width": r["width"], "height": r["height"], "bytes": r["bytes"],
+            "url": f"/api/portal/images/{r['id']}", "md": f"![{r['alt'] or 'Bild'}](bild:{r['id']})", "created_at": r["created_at"]}
+
+
+def body_image_ids(body: str) -> List[int]:
+    return list(dict.fromkeys(int(x) for x in BODY_IMG_RE.findall(body or "")))
+
+
+def add_image(db, data_url: str, alt: str, user: Dict[str, Any], news_id: Optional[int] = None,
+              width: int = 0, height: int = 0) -> Dict[str, Any]:
+    import base64
+    url = check_image(str(data_url or ""), "Picture")
+    m = IMAGE_RE.fullmatch(url)
+    raw_len = len(base64.b64decode(m.group(2)))
+    if news_id is not None:
+        if not get(db, int(news_id)):
+            raise PortalError("This news item does not exist (any more).")
+        if db.q("SELECT COUNT(*) AS n FROM news_images WHERE news_id = ?", (int(news_id),))[0]["n"] >= MAX_IMAGES:
+            raise PortalError(f"At most {MAX_IMAGES} pictures per news item.")
+    now = time.time()
+    db.x("DELETE FROM news_images WHERE news_id IS NULL AND created_at < ?", (now - ORPHAN_AGE,))
+    alt = re.sub(r"[\[\]()\s]+", " ", str(alt or "")).strip()[:200]
+    cur = db.x("INSERT INTO news_images (news_id, mime, data, alt, width, height, bytes, created_at, created_by) VALUES (?,?,?,?,?,?,?,?,?)",
+               (int(news_id) if news_id is not None else None, m.group(1), m.group(2), alt, max(0, min(int(width or 0), 10000)),
+                max(0, min(int(height or 0), 10000)), raw_len, now, user.get("username", "")))
+    return _img(db.q("SELECT * FROM news_images WHERE id = ?", (cur.lastrowid,))[0])
+
+
+def list_images(db, nid: int) -> List[Dict[str, Any]]:
+    return [_img(r) for r in db.q("SELECT id, news_id, alt, width, height, bytes, created_at FROM news_images WHERE news_id = ? ORDER BY id",
+                                  (int(nid),))]
+
+
+def get_body_image(db, iid: int, public: bool = True):
+    """(content type, bytes) – for visitors only pictures of published news."""
+    import base64
+    sql = "SELECT i.mime, i.data FROM news_images i"
+    sql += " JOIN news n ON n.id = i.news_id WHERE i.id = ? AND n.published = 1" if public else " WHERE i.id = ?"
+    r = db.q(sql, (int(iid),))
+    return (r[0]["mime"], base64.b64decode(r[0]["data"])) if r else None
+
+
+def delete_image(db, iid: int) -> bool:
+    return db.x("DELETE FROM news_images WHERE id = ?", (int(iid),)).rowcount > 0
+
+
+def _sync_images(db, nid: int, body: str) -> None:
+    """After saving: pictures used in the text belong to this news item, the others of it are removed."""
+    ids = body_image_ids(body)
+    if ids:
+        q = ",".join("?" * len(ids))
+        db.x(f"UPDATE news_images SET news_id = ? WHERE id IN ({q}) AND (news_id IS NULL OR news_id = ?)", (int(nid), *ids, int(nid)))
+        db.x(f"DELETE FROM news_images WHERE news_id = ? AND id NOT IN ({q})", (int(nid), *ids))
+    else:
+        db.x("DELETE FROM news_images WHERE news_id = ?", (int(nid),))
 
 
 def host_is_portal(host: str, portal_domain: str) -> bool:

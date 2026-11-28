@@ -138,3 +138,58 @@ def test_topic_image(client):
     login(client)
     client.post("/api/admin/news", json={"id": n["id"], "title": "Ohne Bild", "published": True, "image": ""}, headers=H)
     assert client.get(f"/api/portal/news/{n['id']}/image").status_code == 404
+
+
+def test_portal_is_the_start_page(client):
+    """2.34: / shows the portal on IP addresses and unknown names, www.… and the bare domain the portal, frn…. the live dashboard."""
+    page = lambda h: "portal.js" in client.get("/", headers={"host": h}).text
+    assert page("192.168.79.150:8080") and page("www.auf-der-nachtschicht.de") and page("auf-der-nachtschicht.de")
+    assert not page("frn.auf-der-nachtschicht.de") and not page("frn-backup.auf-der-nachtschicht.de")
+    assert "portal.js" not in client.get("/dashboard", headers={"host": "192.168.79.150"}).text
+    assert client.get("/api/portal", headers={"host": "192.168.79.150"}).json()["dashboard_url"] == "/dashboard"
+    assert client.get("/api/portal", headers={"host": "frn.example.org"}).json()["dashboard_url"] == "/"
+    login(client)
+    client.A.ctx.settings.update({"https.domain": "frn.example.org"}, "test")
+    assert client.get("/api/portal", headers={"host": "www.example.org"}).json()["dashboard_url"] == "http://frn.example.org/"
+    # an own setting wins; start page "live" for the rest
+    assert client.post("/api/admin/domains", json={"domain": "www.example.org", "target": "live"}, headers=H).json()["ok"]
+    assert not page("www.example.org")
+    client.post("/api/admin/portal/settings", json={"changes": {"portal.start": "live"}}, headers=H)
+    assert not page("192.168.79.150") and page("example.org")
+    client.post("/api/admin/portal/settings", json={"changes": {"portal.start": "portal", "portal.enabled": False}}, headers=H)
+    assert not page("192.168.79.150") and not page("www2.example.org")
+
+
+def test_pictures_in_the_text(client):
+    import base64
+    login(client)
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\1" * 80).decode()
+    # uploaded before the news exists (new news item), then saved with the reference
+    a = client.post("/api/admin/news/images", json={"image": png, "alt": "Antenne [1]", "width": 800, "height": 600}, headers=H).json()["image"]
+    b = client.post("/api/admin/news/images", json={"image": png, "alt": "Mast"}, headers=H).json()["image"]
+    assert a["md"] == f"![Antenne 1](bild:{a['id']})" and a["news_id"] is None
+    assert client.post("/api/admin/news/images", json={"image": "data:image/svg+xml;base64,PHN2Zz4="}, headers=H).status_code == 400
+    n = client.post("/api/admin/news", json={"title": "Bilder", "body": f"Text\n{a['md']} ![x](bild:{b['id']} links)"}, headers=H).json()["item"]
+    assert n["images"] == 2
+    imgs = client.get(f"/api/admin/news/{n['id']}/images").json()["images"]
+    assert [i["id"] for i in imgs] == [a["id"], b["id"]] and imgs[0]["width"] == 800
+    assert client.get(a["url"]).content.startswith(b"\x89PNG")               # admin sees pictures of a draft
+    client.post("/api/auth/logout", json={}, headers=H)
+    assert client.get(a["url"]).status_code == 404                           # visitors not
+    login(client)
+    client.post(f"/api/admin/news/{n['id']}/publish", json={"published": True}, headers=H)
+    client.post("/api/auth/logout", json={}, headers=H)
+    r = client.get(a["url"])
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png" and "max-age" in r.headers["cache-control"]
+    login(client)
+    # picture b taken out of the text → removed when saving; delete the news → its pictures go too
+    client.post("/api/admin/news", json={"id": n["id"], "title": "Bilder", "body": a["md"], "published": True}, headers=H)
+    assert [i["id"] for i in client.get(f"/api/admin/news/{n['id']}/images").json()["images"]] == [a["id"]]
+    assert client.delete(f"/api/admin/news/{n['id']}", headers=H).json()["ok"]
+    assert client.get(a["url"]).status_code == 404
+    # a foreign news item's picture cannot be taken over
+    n1 = client.post("/api/admin/news", json={"title": "A"}, headers=H).json()["item"]
+    c = client.post("/api/admin/news/images", json={"image": png, "news_id": n1["id"]}, headers=H).json()["image"]
+    client.post("/api/admin/news", json={"id": n1["id"], "title": "A", "body": c["md"]}, headers=H)
+    n2 = client.post("/api/admin/news", json={"title": "B", "body": c["md"]}, headers=H).json()["item"]
+    assert n2["images"] == 0 and client.get(f"/api/admin/news/{n1['id']}/images").json()["images"][0]["id"] == c["id"]

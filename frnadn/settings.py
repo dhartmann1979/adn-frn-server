@@ -114,6 +114,11 @@ FIELDS: List[Field] = [
     # Portal page (portal.py) – own menu group "📰 Portal" in the admin area, not under Settings
     Field("portal.enabled", "portal", "Portal page on", "bool", True,
           "Public page with the news of the operators at /portal (and on the portal domain)"),
+    # 2.34: the portal page is the start page – www.… (and the bare domain) show it, frn….  the live dashboard
+    Field("portal.start", "portal", "Start page", "choice", "portal",
+          "What an address without its own setting shows at / (IP address, unknown names). Always: www.… and the bare domain → "
+          "portal page, frn…. (e.g. frn.example.org, frn-backup.…) → live dashboard; the live dashboard is also at /dashboard",
+          choices=[("portal", "📰 Portal page (news)"), ("live", "🎙️ Live dashboard")]),
     Field("portal.title", "portal", "Title of the portal", "text", "", "Empty = the title of the dashboard"),
     Field("portal.subtitle", "portal", "Subtitle", "text", "", "e.g. „News from the FRN server Auf der NachtSchicht“"),
     Field("portal.intro", "portal", "Welcome text", "longtext", "",
