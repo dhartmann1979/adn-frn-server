@@ -2,6 +2,38 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.35.0 – 2026-11-28
+
+### ✉️ Mailserver: Versand wahlweise direkt oder über den Upstream – auch an Gmail · 🩺 Direktversand prüfen
+
+**Versand wählbar (✉️ E-Mail → 📮 Mailserver → 📤 Versand, TLS & Grenzen)**
+- Neue Einstellung **Versand**: **📤 Direkt** – der Server liefert selbst beim Mailserver des Empfängers ab (Gmail, Outlook, GMX …) –
+  oder **🔁 Über den Upstream** (Smarthost des Anbieters) wie bisher. Die Upstream-Felder erscheinen nur bei „Über den Upstream“ und bleiben
+  beim Umschalten gespeichert. Wirkt sofort beim Speichern (der Mailserver übernimmt automatisch).
+- **Bestehende Installationen**: wer einen Upstream eingetragen hatte, behält „Über den Upstream“; ohne Upstream steht „Direkt“ (einmalige
+  Umstellung beim Start, Protokoll „update 2.35.0“).
+- **Direkt: senden über** – *Nur IPv4 (empfohlen)*, *zuerst IPv4, bei Bedarf IPv6* oder *IPv4 und IPv6*. Gmail lehnt IPv6-Mails ohne
+  passenden Reverse-DNS ab, deshalb ist IPv4 die Vorgabe.
+- **Postfix im Direktbetrieb**: kein `relayhost`, STARTTLS sobald die Gegenseite es anbietet (`smtp_tls_security_level=may`, TLS 1.2+),
+  HELO = `mail.<hauptdomain>` (= PTR), `smtp_address_preference=ipv4`; bei „Nur IPv4“ `inet_protocols=ipv4` nur für den SMTP-Client
+  (`master.cf`) – der Empfang bleibt auf IPv4 und IPv6. DKIM-Signatur wie bisher für jede Domain.
+
+**🩺 Direktversand prüfen (neue Kachel)**
+- Ein Knopf prüft alles, was Gmail & Co. vor der Annahme prüfen, und sagt je Punkt, was zu tun ist:
+  **Port 25 ausgehend** (verbindet sich mit dem MX von gmail.com, sendet nichts), **Reverse-DNS (PTR)** der sendenden Adresse – vorwärts
+  bestätigt und am besten `mail.<hauptdomain>`, **HELO-Name**, **SPF**, **DKIM** (passt der veröffentlichte Schlüssel?) und **DMARC** jeder
+  Mail-Domain, **Spamhaus-Sperrliste** (⚪ wenn der DNS-Resolver keine Antwort bekommt).
+- Die öffentliche Adresse ermittelt der Server selbst (hinter NAT über ipify). Ergebnis bleibt gespeichert; oben im Mailserver steht ein
+  Hinweis, solange etwas fehlt oder noch nicht geprüft wurde. Protokoll: `mail_direct_check`.
+
+**DNS-Vorlagen**
+- SPF im Direktbetrieb mit den **eigenen Adressen** (`v=spf1 mx ip4:… -all`, bei IPv6-Versand auch `ip6:…`) statt des Upstreams;
+  PTR-Vorlage auch für IPv6, wenn darüber gesendet wird. Die Vorlagen nehmen jetzt die **öffentliche** Adresse (auch hinter NAT).
+
+**Sonst**
+- Doku [`docs/de/email.md`](docs/de/email.md): Abschnitt „📤 Direktversand – auch an Gmail“ mit Tabelle aller Prüfungen und neuem Bild.
+- Tests: Direktbetrieb (Postfix, Spec-Prüfung, SPF, IPv4/IPv6) und alle Prüfungen mit nachgestelltem DNS.
+
 ## 2.34.1 – 2026-11-28
 
 ### 🔐 Fix: Assistent für die Datenbank-Verschlüsselung nach dem Update auf 2.34.0

@@ -187,6 +187,12 @@ def check_spec(spec: Dict[str, Any], data: Path) -> Dict[str, Any]:
         if (user or pw) and not (SECRET_RE.fullmatch(user) and PASS_RE.fullmatch(pw)):
             raise Fail("Upstream user or password contains spaces or forbidden characters")
         relay = {"host": host, "port": port, "tls": tls, "user": user, "password": pw}
+    out = str(spec.get("outbound") or ("relay" if relay else "direct"))
+    dip = str(spec.get("direct_ip") or "ipv4")
+    if out not in ("direct", "relay") or dip not in ("ipv4", "prefer4", "any") or (out == "relay" and not relay):
+        raise Fail("Invalid sending mode")
+    if out == "direct":
+        relay = None
     sel = str(spec.get("selector", ""))
     if not SEL_RE.fullmatch(sel):
         raise Fail("Invalid DKIM selector")
@@ -212,7 +218,7 @@ def check_spec(spec: Dict[str, Any], data: Path) -> Dict[str, Any]:
     if pm:
         addr(pm)
     return {"domains": doms, "hostname": doms[0]["host"], "mailboxes": boxes, "aliases": aliases, "senders": senders,
-            "relay": relay, "inbound_tls": bool(spec.get("inbound_tls")), "quota_mb": quota, "max_size_mb": size,
+            "relay": relay, "outbound": out, "direct_ip": dip, "inbound_tls": bool(spec.get("inbound_tls")), "quota_mb": quota, "max_size_mb": size,
             "selector": sel, "spam": {"junk": junk, "reject": reject}, "cert": cert, "webmail_hash": wm["hash"],
             "postmaster": pm or (boxes[0]["address"] if boxes else f"postmaster@{doms[0]['name']}")}
 
@@ -251,8 +257,18 @@ def postfix_main(sp: Dict[str, Any]) -> List[str]:
               f"smtp_sasl_auth_enable={'yes' if r['user'] else 'no'}", f"smtp_sasl_password_maps=hash:{PF_MAPS}/relay_passwd",
               "smtp_sasl_security_options=noanonymous", "smtp_sasl_tls_security_options=noanonymous"]
     else:
-        v += ["relayhost=", "smtp_tls_security_level=may", "smtp_tls_wrappermode=no", "smtp_sasl_auth_enable=no"]
+        # 2.35: direct to the receiver's MX (Gmail, Outlook …): STARTTLS whenever offered, HELO = mail.<domain> (= PTR),
+        # IPv4 only/first – receivers want a matching PTR for every sending address
+        dip = sp.get("direct_ip", "ipv4")
+        v += ["relayhost=", "smtp_tls_security_level=may", "smtp_tls_wrappermode=no", "smtp_sasl_auth_enable=no",
+              "smtp_helo_name=$myhostname", "smtp_tls_note_starttls_offer=yes",
+              f"smtp_address_preference={'ipv4' if dip in ('ipv4', 'prefer4') else 'any'}"]
     return v
+
+
+def smtp_client_protocols(sp: Dict[str, Any]) -> str:
+    """inet_protocols of the smtp client (master.cf): only IPv4 when chosen, otherwise like the server."""
+    return "ipv4" if sp.get("relay") is None and sp.get("direct_ip", "ipv4") == "ipv4" else ""
 
 
 SUBMISSION_OPTS = [
@@ -625,6 +641,12 @@ def master_cf(sp: Dict[str, Any]) -> None:
             opts.append("smtpd_tls_wrappermode=yes")
         for o in opts:
             run(["postconf", "-P", f"{port}/inet/{o}"])
+    # 2.35: outgoing smtp client – IPv4 only for direct sending (when chosen)
+    proto = smtp_client_protocols(sp)
+    if proto:
+        run(["postconf", "-P", f"smtp/unix/inet_protocols={proto}"], check=False)
+    else:
+        run(["postconf", "-PX", "smtp/unix/inet_protocols"], check=False)
 
 
 def checks(ver: Tuple[int, int]) -> List[str]:

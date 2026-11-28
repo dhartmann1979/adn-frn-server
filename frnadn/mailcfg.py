@@ -180,7 +180,7 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
             for role in ROLE_ALIASES:
                 aliases.append([f"{role}@{d}", pm["address"]])
     relay = None
-    if s.get("mail.relay_host"):
+    if outbound(s) == "relay":
         relay = {"host": s["mail.relay_host"].strip().lower(), "port": int(s.get("mail.relay_port") or 587),
                  "tls": s.get("mail.relay_tls") or "starttls", "user": s.get("mail.relay_user") or "",
                  "password": s.get("mail.relay_password") or ""}
@@ -193,6 +193,7 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         "senders": [[b["address"], b["address"]] for b in boxes] + [[a, b["address"]] for b in boxes for a in b["aliases"]],
         "postmaster": pm["address"] if pm else "",
         "relay": relay,
+        "outbound": outbound(s), "direct_ip": s.get("mail.direct_ip") or "ipv4",
         "inbound_tls": bool(s.get("mail.inbound_tls")),
         "quota_mb": int(s.get("mail.quota_mb") or 2048), "max_size_mb": int(s.get("mail.max_size_mb") or 25),
         "selector": s.get("mail.dkim_selector") or "n8mail",
@@ -200,6 +201,11 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         "cert": {"fullchain": cert[0], "privkey": cert[1]} if cert else None,
         "webmail": {"master": WEBMAIL_MASTER, "hash": mail_hash(ws)},
     }
+
+
+def outbound(s: Dict[str, Any]) -> str:
+    """2.35: "relay" only when chosen and an upstream is set – otherwise this server delivers directly."""
+    return "relay" if s.get("mail.outbound") == "relay" and str(s.get("mail.relay_host") or "").strip() else "direct"
 
 
 def write_spec(data: Path, spec: Dict[str, Any]) -> Path:
@@ -281,11 +287,16 @@ def dns_templates(s: Dict[str, Any], state: Dict[str, Any], web_base: str, ips: 
     doms = domains(s)
     if not doms:
         return []
-    ips = ips if ips is not None else _ips()
+    ips = ips if ips is not None else public_ips()
     main = doms[0]
     sel = s.get("mail.dkim_selector") or "n8mail"
     keys = (state.get("dkim") or {})
-    spf_extra = (s.get("mail.relay_spf") or "").strip()
+    direct = outbound(s) == "direct"
+    send6 = direct and (s.get("mail.direct_ip") or "ipv4") != "ipv4"
+    if direct:      # 2.35: the sending addresses of this server (receivers check them, Gmail strictly)
+        spf_extra = " ".join([f"ip4:{ip}" for ip in ips.get("v4", [])] + ([f"ip6:{ip}" for ip in ips.get("v6", [])] if send6 else []))
+    else:
+        spf_extra = (s.get("mail.relay_spf") or "").strip()
     out = []
     for d in doms:
         host = host_of(d)
@@ -298,7 +309,7 @@ def dns_templates(s: Dict[str, Any], state: Dict[str, Any], web_base: str, ips: 
             add("AAAA", host, ip, "IPv6 address of the mail server")
         add("MX", d, f"{host}.", "Mail for the domain goes to this server", prio=10)
         spf = "v=spf1 mx" + (f" {spf_extra}" if spf_extra else "") + " -all"
-        add("TXT", d, spf, "SPF: who may send for the domain (this server" + (" and the upstream" if spf_extra else "") + ")")
+        add("TXT", d, spf, "SPF: who may send for the domain (this server" + ("" if direct else " and the upstream" if spf_extra else "") + ")")
         k = keys.get(d)
         add("TXT", f"{sel}._domainkey.{d}", dkim_record(k) if k else "(appears after „Apply“ – the key is made on the server)",
             "DKIM: the public key of the signature")
@@ -316,6 +327,9 @@ def dns_templates(s: Dict[str, Any], state: Dict[str, Any], web_base: str, ips: 
         add("SRV", f"_imap._tcp.{d}", "0 0 0 .", "No unencrypted IMAP", need=False)
         add("SRV", f"_submission._tcp.{d}", f"0 1 587 {host}.", "SMTP with STARTTLS", need=False)
         add("PTR", (ips.get("v4") or ["<IPv4>"])[0], f"{host_of(main)}.", "Reverse DNS at the hosting provider – very important against spam filters", need=True)
+        if send6:
+            for ip in ips.get("v6", []):
+                add("PTR", ip, f"{host_of(main)}.", "Reverse DNS for IPv6 – Gmail refuses IPv6 mail without it", need=True)
         out.append({"domain": d, "host": host, "records": recs})
     return out
 
@@ -517,3 +531,131 @@ def check_record(r: Dict[str, Any]) -> Dict[str, Any]:
     if any(_norm(f) == want for f in found):
         return {"status": "ok", "found": found}
     return {"status": "diff" if found else "missing", "found": found}
+
+
+# ---------------------------------------------------------------- 🩺 direct sending: what receivers like Gmail check (2.35)
+PROBE_DOMAIN = "gmail.com"
+DNSBL = "zen.spamhaus.org"
+
+
+_PUB: Dict[str, Any] = {}
+
+
+def public_ips(timeout: float = 5.0) -> Dict[str, List[str]]:
+    """The addresses receivers see. Behind NAT the local route shows a private address – then ask outside (ipify).
+    Kept for 10 minutes."""
+    if _PUB.get("t", 0) > time.time() - 600:
+        return _PUB["v"]
+    out = _ips()
+    import urllib.request
+    for fam, url in (("v4", "https://api4.ipify.org"), ("v6", "https://api6.ipify.org")):
+        if out[fam]:
+            continue
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                ip = r.read(64).decode().strip()
+            if ipaddress.ip_address(ip).is_global:
+                out[fam] = [ip]
+        except (OSError, ValueError):
+            pass
+    _PUB.update(t=time.time(), v=out)
+    return out
+
+
+def _smtp_banner(host: str, fam: int, timeout: float = 8.0) -> str:
+    infos = socket.getaddrinfo(host, 25, fam, socket.SOCK_STREAM)
+    with socket.create_connection(infos[0][4][:2], timeout=timeout) as so:
+        so.settimeout(timeout)
+        data = so.recv(512).decode("utf-8", "replace")
+        try:
+            so.sendall(b"QUIT\r\n")
+        except OSError:
+            pass
+    return data.strip()
+
+
+def direct_check(s: Dict[str, Any], state: Dict[str, Any], ips: Optional[Dict[str, List[str]]] = None) -> Dict[str, Any]:
+    """Everything a receiver (Gmail, Outlook, GMX …) checks before it accepts mail sent directly from this server."""
+    doms = domains(s)
+    main = doms[0] if doms else ""
+    host = host_of(main) if main else ""
+    ips = ips if ips is not None else public_ips()
+    mode = s.get("mail.direct_ip") or "ipv4"
+    send = ips.get("v4", [])[:1] + (ips.get("v6", [])[:1] if mode != "ipv4" else [])
+    res: List[Dict[str, Any]] = []
+    add = lambda key, label, status, detail, fix="": res.append({"key": key, "label": label, "status": status, "detail": detail, "fix": fix})  # noqa: E731
+
+    # 1) outgoing port 25 – many providers (home connections, some clouds) block it
+    mx = sorted(dns_query(PROBE_DOMAIN, "MX"), key=lambda x: int(x.split()[0]) if x.split()[0].isdigit() else 99)
+    mxhost = mx[0].split()[1].rstrip(".") if mx else "gmail-smtp-in.l.google.com"
+    for fam, nm in ((socket.AF_INET, "IPv4"),) + (((socket.AF_INET6, "IPv6"),) if mode != "ipv4" and ips.get("v6") else ()):
+        try:
+            b = _smtp_banner(mxhost, fam)
+            ok = b.startswith("220")
+            add(f"port25_{nm}", f"Port 25 ausgehend ({nm})", "ok" if ok else "warn", f"{mxhost}: {b[:90]}")
+        except OSError as e:
+            add(f"port25_{nm}", f"Port 25 ausgehend ({nm})", "bad", f"{mxhost}: {e}",
+                "Dein Anbieter sperrt Port 25 ausgehend – freischalten lassen (oft eine Einstellung im Kundenbereich) oder über einen Upstream senden.")
+    # 2) reverse DNS (PTR) – forward confirmed, ideally mail.<domain>
+    if not send:
+        add("ptr", "Reverse-DNS (PTR)", "bad", "Keine öffentliche Adresse gefunden.", "Für den Direktversand braucht der Server eine öffentliche IPv4-Adresse.")
+    for ip in send:
+        ptr = [p.rstrip(".").lower() for p in dns_query(ip, "PTR")]
+        if not ptr:
+            add(f"ptr_{ip}", f"Reverse-DNS {ip}", "bad", "kein PTR-Eintrag", f"PTR (rDNS) von {ip} beim Hoster auf {host} setzen.")
+            continue
+        fwd = set(dns_query(ptr[0], "AAAA" if ":" in ip else "A"))
+        if ip not in fwd:
+            add(f"ptr_{ip}", f"Reverse-DNS {ip}", "bad", f"{ptr[0]} – zeigt zurück auf {', '.join(sorted(fwd)) or 'nichts'}",
+                f"{ptr[0]} muss auf {ip} zeigen (vorwärts bestätigt) – am besten PTR {host}.")
+        elif ptr[0] != host:
+            add(f"ptr_{ip}", f"Reverse-DNS {ip}", "warn", f"{ptr[0]} (passt, ist aber nicht {host})",
+                f"Geht, Empfänger mögen es aber am liebsten, wenn der PTR der HELO-Name {host} ist.")
+        else:
+            add(f"ptr_{ip}", f"Reverse-DNS {ip}", "ok", f"{ptr[0]} ↔ {ip}")
+    # 3) HELO name resolves to the sending address
+    if host:
+        fwd = set(dns_query(host, "A")) | set(dns_query(host, "AAAA"))
+        miss = [ip for ip in send if ip not in fwd]
+        add("helo", f"HELO-Name {host}", "ok" if fwd and not miss else "bad",
+            ", ".join(sorted(fwd)) or "löst nicht auf", "" if fwd and not miss else f"A/AAAA von {host} → {', '.join(send)} (🧾 DNS-Vorlagen)")
+    # 4) SPF, DKIM, DMARC of every domain
+    sel = s.get("mail.dkim_selector") or "n8mail"
+    keys = state.get("dkim") or {}
+    for d in doms:
+        spf = [t for t in dns_query(d, "TXT") if t.lower().startswith("v=spf1")]
+        if not spf:
+            add(f"spf_{d}", f"SPF {d}", "bad", "kein SPF-Eintrag", "SPF-Eintrag aus 🧾 DNS-Vorlagen veröffentlichen.")
+        else:
+            t = spf[0].lower().split()
+            mxs = {x.split()[1].rstrip(".").lower() for x in dns_query(d, "MX") if len(x.split()) > 1}
+            covered = all(f"ip4:{ip}" in t or f"ip6:{ip}" in t for ip in send) or ("mx" in t and host in mxs) or \
+                ("a" in t and set(send) <= set(dns_query(d, "A")) | set(dns_query(d, "AAAA")))
+            add(f"spf_{d}", f"SPF {d}", "ok" if covered and len(spf) == 1 else "bad", spf[0][:160],
+                "" if covered and len(spf) == 1 else ("Nur ein SPF-Eintrag je Domain." if len(spf) > 1 else
+                                                      f"Der SPF erlaubt {', '.join(send)} nicht – Eintrag aus 🧾 DNS-Vorlagen übernehmen."))
+        dk = [t for t in dns_query(f"{sel}._domainkey.{d}", "TXT") if "p=" in t]
+        want = keys.get(d)
+        if not dk:
+            add(f"dkim_{d}", f"DKIM {d}", "bad", "kein Schlüssel veröffentlicht", f"TXT {sel}._domainkey.{d} aus 🧾 DNS-Vorlagen.")
+        else:
+            okk = not want or want.replace(" ", "") in dk[0].replace(" ", "").replace('"', "")
+            add(f"dkim_{d}", f"DKIM {d}", "ok" if okk else "bad", "Schlüssel veröffentlicht" if okk else "veröffentlichter Schlüssel passt nicht zum Schlüssel des Servers",
+                "" if okk else f"TXT {sel}._domainkey.{d} durch den Wert aus 🧾 DNS-Vorlagen ersetzen.")
+        dm = [t for t in dns_query(f"_dmarc.{d}", "TXT") if t.lower().startswith("v=dmarc1")]
+        add(f"dmarc_{d}", f"DMARC {d}", "ok" if dm else "bad", dm[0][:120] if dm else "kein DMARC-Eintrag",
+            "" if dm else "Gmail verlangt DMARC – aus 🧾 DNS-Vorlagen veröffentlichen.")
+    # 5) blocklist (Spamhaus ZEN) – public resolvers are refused by Spamhaus, then it cannot be checked here
+    for ip in ips.get("v4", [])[:1]:
+        q = ".".join(reversed(ip.split("."))) + "." + DNSBL
+        a = dns_query(q, "A")
+        if not a:
+            add("dnsbl", f"Sperrliste {DNSBL}", "ok", f"{ip} nicht gelistet")
+        elif all(x.startswith("127.255.255.") for x in a):
+            add("dnsbl", f"Sperrliste {DNSBL}", "skip", "über diesen DNS-Resolver nicht prüfbar (Spamhaus lehnt öffentliche Resolver ab)",
+                f"Von Hand prüfen: https://check.spamhaus.org/ ({ip})")
+        else:
+            add("dnsbl", f"Sperrliste {DNSBL}", "bad", f"{ip} gelistet ({', '.join(a)})", f"Eintrag entfernen lassen: https://check.spamhaus.org/ ({ip})")
+    bad = sum(1 for r in res if r["status"] == "bad")
+    return {"time": time.time(), "outbound": outbound(s), "mode": mode, "ips": ips, "send": send, "host": host, "probe": mxhost,
+            "checks": res, "ok": bad == 0, "bad": bad, "warn": sum(1 for r in res if r["status"] == "warn")}

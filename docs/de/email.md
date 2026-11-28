@@ -8,7 +8,7 @@ Seit **2.25.0** bringt der ADN-FRN-Server ein eigenes **Postfachsystem** mit: **
 - **Jeder Dashboard-Benutzer hat ein Postfach** `benutzername@hauptdomain` – mit **demselben Passwort** wie im Dashboard.
 - **Eigene Mail-Domains**, beliebig viele; jede weitere Domain ist ein Alias für dieselben Postfächer.
 - **Ausschließlich TLS** mit dem **Let's-Encrypt-Zertifikat** – `mail.<domain>` jeder Mail-Domain kommt mit auf das Zertifikat des Dashboards.
-- **Versand über einen Upstream** (Smarthost deines Anbieters) ins Internet, immer verschlüsselt.
+- **Versand wahlweise direkt** an den Mailserver des Empfängers (z. B. **Gmail**) **oder über einen Upstream** (Smarthost deines Anbieters) – seit 2.35 mit **🩺 Direktversand prüfen**.
 - **Empfang direkt per MX** auf Port 25.
 - **DKIM, DMARC, BIMI, MTA-STS und TLS-RPT** werden automatisch vorbereitet, auf dem Server umgesetzt und als **DNS-Vorlagen** ausgegeben.
 - **Webmail** im Dashboard (Menüpunkt **✉️ Mail**) und **Mailprogramme** (IMAPS/SMTPS).
@@ -22,7 +22,7 @@ Seit **2.25.0** bringt der ADN-FRN-Server ein eigenes **Postfachsystem** mit: **
 3. **🌐 Netz, Ports & Domains → ✉️ Mail-Domains:** Mail-Domain(s) eintragen – oder automatisch ergänzen lassen (siehe unten). Das Zertifikat wird **ohne Neustart erweitert**, sobald der DNS stimmt,
    um `mail.<domain>` (und `mta-sts.<domain>`, wenn MTA-STS an ist). In *🔒 Domains & HTTPS* stehen diese Namen mit dem Etikett ✉️ Mail.
 4. **✉️ E-Mail → 📮 Mailserver:** **⚙️ Mailserver installieren** (nur Superadmin; installiert `postfix dovecot-imapd dovecot-lmtpd
-   dovecot-sieve rspamd` mit apt), Upstream eintragen, **✅ Übernehmen**.
+   dovecot-sieve rspamd` mit apt), **Versand** wählen (📤 direkt oder 🔁 über den Upstream), **✅ Übernehmen**.
 5. **✉️ E-Mail → 🧾 DNS-Vorlagen:** SPF, DKIM, DMARC, BIMI, MTA-STS, TLS-RPT und SRV beim DNS-Anbieter eintragen, **PTR (Reverse-DNS)**
    beim Hoster auf `mail.<hauptdomain>` setzen. **🔎 DNS jetzt prüfen** vergleicht jeden Eintrag mit dem, was das DNS gerade sagt.
 6. **🔌 Ports:** 25, 465, 587, 993 eingehend in Firewall und Router freigeben (die Ports-Seite listet sie, sobald der Mailserver an ist).
@@ -48,15 +48,17 @@ wieder ergänzt. Jeder Schritt steht im 📜 Protokoll.
 
 - **Status:** Dienste Postfix/Dovecot/Rspamd, Versionen, eingerichtet ja/nein, Mail-Domains, Zertifikat (Tage, Namen), Warteschlange,
   aktive Postfächer und Speicher, zuletzt übernommen. Hinweise oben nennen, was noch fehlt (HTTPS aus, Namen nicht im Zertifikat,
-  kein Upstream, Benutzer ohne Mail-Passwort, BIMI ohne passende DMARC-Richtlinie).
+  Direktversand noch nicht geprüft oder mit offenen Punkten, Benutzer ohne Mail-Passwort, BIMI ohne passende DMARC-Richtlinie).
 - **Knöpfe:** 🔄 Status prüfen · ✅ Übernehmen · ⚙️ Installieren / reparieren (Superadmin) · ⏻ Ausschalten (Superadmin; Dovecot und
   Rspamd stoppen, Postfix bekommt seine Konfiguration von vor N8 Mail zurück; Postfächer und DKIM-Schlüssel bleiben).
-- **Upstream, TLS & Grenzen:**
+- **Versand, TLS & Grenzen:**
 
 | Einstellung | Standard | Wirkung |
 |---|---|---|
 | Mailserver an | aus | schaltet N8 Mail im Dashboard ein (Menüpunkt ✉️ Mail, Zertifikatsnamen) |
-| Upstream (Smarthost) | leer | z. B. `smtp.provider.de` – alle ausgehenden Mails laufen darüber; leer = direkt zustellen (ausgehend Port 25) |
+| **Versand** (seit 2.35) | 📤 Direkt | **📤 Direkt:** dieser Server stellt selbst beim MX des Empfängers zu (Gmail, Outlook, GMX …). **🔁 Über den Upstream:** alles läuft über den Smarthost deines Anbieters. Die Upstream-Felder erscheinen nur bei „Über den Upstream“ und bleiben beim Umschalten erhalten. Wer bis 2.34 einen Upstream eingetragen hatte, behält „Über den Upstream“ |
+| **Direkt: senden über** | Nur IPv4 | Nur IPv4 (empfohlen) · zuerst IPv4, bei Bedarf IPv6 · IPv4 und IPv6. Gmail lehnt IPv6-Mails ohne passenden PTR ab – deshalb ist IPv4 die Vorgabe |
+| Upstream (Smarthost) | leer | nur bei „Über den Upstream“: z. B. `smtp.provider.de` |
 | Upstream-Port / -Verschlüsselung | 587 / STARTTLS | oder 465 / TLS von Anfang an – **immer verschlüsselt**, Zertifikat des Upstreams wird geprüft (`secure`) |
 | Upstream-Benutzer / -Passwort | leer | Zugang beim Anbieter (SASL) |
 | SPF des Upstreams | leer | z. B. `include:_spf.provider.de` – kommt in die SPF-Vorlage |
@@ -74,6 +76,7 @@ wieder ergänzt. Jeder Schritt steht im 📜 Protokoll.
 | 587 | Submission | STARTTLS **Pflicht**, Anmeldung erst nach TLS |
 | 25 | MX (Empfang) | STARTTLS angeboten (oder Pflicht, siehe oben), TLS 1.2+ |
 | → Upstream | Smarthost | immer verschlüsselt, Zertifikat geprüft |
+| → direkt | MX des Empfängers (Port 25) | STARTTLS, sobald die Gegenseite es anbietet (Gmail immer), TLS 1.2+; HELO = `mail.<hauptdomain>` |
 
 Weitere Schutzmaßnahmen: Anmeldung nur über TLS, Benutzer senden nur mit ihrer eigenen Adresse (oder ihren Aliasen; `reject_sender_login_mismatch`),
 kein offenes Relay, Systembenutzer (PAM) können sich an Dovecot nicht anmelden, Dovecot bekommt nur SHA512-CRYPT-Hashes.
@@ -88,6 +91,30 @@ kein offenes Relay, Systembenutzer (PAM) können sich an Dovecot nicht anmelden,
 - Der Begrüßungstext lautet nur `<Hostname> ESMTP` – keine Programm- oder Versionsangabe.
 - **Webmail** sendet höchstens an **200 Empfänger pro Stunde und Benutzer**; darüber kommt eine Meldung. Ein übernommenes Konto kann so
   keine Spam-Welle über den Relay schicken. Die Anmeldung am Webmail läuft über die Dashboard-Anmeldung und ihre Login-Sperre.
+
+### 📤 Direktversand – auch an Gmail (seit 2.35)
+
+Mit **Versand: 📤 Direkt** liefert der Server selbst beim Mailserver des Empfängers ab – ohne Smarthost. Gmail, Outlook & Co. nehmen
+solche Mails nur an, wenn **alles** passt. Die Kachel **🩺 Direktversand** prüft es auf Knopfdruck und sagt bei jedem Punkt, was zu tun ist:
+
+<p align="center"><img src="../images/admin-mail-direktversand.png" alt="Direktversand prüfen" width="95%"></p>
+
+| Prüfung | Warum | Was tun |
+|---|---|---|
+| **Port 25 ausgehend** | verbindet sich mit dem MX von gmail.com und liest die Begrüßung (sendet nichts) | viele Anschlüsse/Clouds sperren Port 25 ausgehend – beim Anbieter freischalten lassen, sonst über einen Upstream senden |
+| **Reverse-DNS (PTR)** | die sendende IPv4 (bzw. IPv6) braucht einen PTR, der **vorwärts bestätigt** ist; am besten `mail.<hauptdomain>` | im Kundenmenü des Hosters (rDNS) setzen |
+| **HELO-Name** | `mail.<hauptdomain>` muss auf die sendende Adresse zeigen | A/AAAA aus 🧾 DNS-Vorlagen |
+| **SPF** je Domain | muss die sendende Adresse erlauben – im Direktbetrieb schreibt die Vorlage `v=spf1 mx ip4:<deine IP> -all` (statt des Upstreams) | SPF aus 🧾 DNS-Vorlagen übernehmen (nur ein SPF je Domain) |
+| **DKIM** je Domain | der veröffentlichte Schlüssel muss zum Schlüssel des Servers passen | TXT `n8mail._domainkey.<domain>` |
+| **DMARC** je Domain | Gmail verlangt DMARC | TXT `_dmarc.<domain>` |
+| **Sperrliste** Spamhaus ZEN | gelistete Adressen werden abgewiesen | bei öffentlichen DNS-Resolvern nicht prüfbar (⚪) – dann von Hand auf check.spamhaus.org |
+
+Die öffentliche Adresse ermittelt der Server selbst (hinter NAT über `api4.ipify.org`); das Ergebnis bleibt gespeichert, oben im Mailserver
+erscheint ein Hinweis, solange etwas fehlt. **Testmail:** im Webmail an deine Gmail-Adresse schreiben, dort *⋮ → Original anzeigen* –
+**SPF, DKIM und DMARC müssen PASS** zeigen.
+
+Technik: `relayhost=` leer, `smtp_tls_security_level=may`, `smtp_helo_name=$myhostname`, `smtp_address_preference=ipv4`; bei „Nur IPv4“
+zusätzlich `inet_protocols=ipv4` nur für den SMTP-Client (`master.cf`, Empfang bleibt auf IPv4 und IPv6).
 
 ### Prüfen mit MXToolbox & Co.
 
@@ -138,7 +165,7 @@ Nameserver des Servers: ✓ gesetzt · ≠ weicht ab (Maus drüber zeigt, was ei
 - Lesen als Text oder **HTML in einem abgeschotteten Rahmen** (keine Skripte, keine Formulare, **Bilder aus dem Internet erst auf Knopfdruck**,
   Links öffnen außerhalb), Anhänge herunterladen, SPF/DKIM/DMARC-Ergebnis und Spam-Hinweis.
 - Schreiben, Antworten, Allen antworten, Weiterleiten, Anhänge (bis 20 MB), Markieren, gelesen/ungelesen, Spam/kein Spam, Löschen
-  (in den Papierkorb, dort endgültig). Gesendetes landet in „Gesendet“, mit DKIM-Signatur über den Upstream.
+  (in den Papierkorb, dort endgültig). Gesendetes landet in „Gesendet“, mit DKIM-Signatur – direkt oder über den Upstream.
 - Das Webmail meldet sich mit einem eigenen Master-Zugang am Dovecot an – das Passwort des Benutzers wird dafür nie gebraucht oder gespeichert.
 - Auf dem Handy: Ordner oben, Liste, Nachricht mit ← Zurück.
 

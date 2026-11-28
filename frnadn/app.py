@@ -622,8 +622,18 @@ def _mail_view(s: Dict[str, Any]) -> Dict[str, Any]:
         if missing and s.get("https.enabled"):
             warn.append("Noch nicht im Zertifikat: " + ", ".join(missing) + " – sobald der DNS-Eintrag auf diesen Server zeigt, "
                         "holt das Dashboard das Zertifikat automatisch (Prüfung alle 30 Minuten oder „🔄 Jetzt prüfen“).")
-        if not s.get("mail.relay_host"):
-            warn.append("Kein Upstream eingetragen – Mails gehen direkt ins Internet (ausgehend Port 25, viele Anbieter sperren ihn).")
+        if s.get("mail.outbound") == "relay" and not str(s.get("mail.relay_host") or "").strip():
+            warn.append("Versand „über den Upstream“ gewählt, aber kein Upstream eingetragen – Mails gehen bis dahin direkt raus.")
+        if mailcfg.outbound(s) == "direct":
+            try:
+                dc = json.loads(ctx.db.kv_get("mail.direct_check") or "null")
+            except ValueError:
+                dc = None
+            if not dc:
+                warn.append("Direktversand: noch nicht geprüft – „🩺 Direktversand prüfen“ zeigt, ob Gmail & Co. deine Mails annehmen "
+                            "(Port 25 ausgehend, PTR, SPF, DKIM, DMARC).")
+            elif dc.get("bad"):
+                warn.append(f"Direktversand: {dc['bad']} Punkt(e) fehlen noch – siehe „🩺 Direktversand prüfen“.")
         if mb["waiting"]:
             warn.append(f"{len(mb['waiting'])} Benutzer haben noch kein Mail-Passwort – es entsteht bei der nächsten Anmeldung im Dashboard.")
         if mailcfg.domains(s):
@@ -719,6 +729,26 @@ async def admin_mail_action(request: Request):
     else:
         r = await _mailctl("status")
     return {**r, "view": await asyncio.to_thread(_mail_view, ctx.settings.all())}
+
+
+@app.get("/api/admin/mail/direct-check")
+async def admin_mail_direct_last(request: Request):
+    need_admin(request)
+    try:
+        last = json.loads(ctx.db.kv_get("mail.direct_check") or "null")
+    except ValueError:
+        last = None
+    return {"last": last, "outbound": mailcfg.outbound(ctx.settings.all())}
+
+
+@app.post("/api/admin/mail/direct-check")
+async def admin_mail_direct_check(request: Request):
+    """🩺 2.35: can this server send directly (Gmail …)? Port 25 outgoing, PTR, HELO, SPF, DKIM, DMARC, blocklist."""
+    u = need_admin(request)
+    r = await asyncio.to_thread(mailcfg.direct_check, ctx.settings.all(), mailcfg.read_state(DATA))
+    ctx.db.kv_set("mail.direct_check", json.dumps(r))
+    ctx.auth.audit("mail_direct_check", u["username"], f"{r['bad']} Fehler, {r['warn']} Hinweise", ip_of(request))
+    return r
 
 
 @app.get("/api/admin/mail/dns")
@@ -3383,6 +3413,11 @@ async def _startup() -> None:
             ctx.settings.update({"frn.client_timeout": 300000}, "update 2.32.0")
             log.info("Client-Zeitlimit: alter Standard 8000 ms → neuer Standard 300000 ms")
         ctx.db.kv_set("migr.client_timeout_300k", "1")
+    if not ctx.db.kv_get("migr.mail_outbound"):           # 2.35: sending mode – who had an upstream keeps it, the others send directly
+        if not ctx.db.q("SELECT 1 FROM settings WHERE key='mail.outbound'"):
+            ctx.settings.update({"mail.outbound": "relay" if str(ctx.settings.get("mail.relay_host") or "").strip() else "direct"},
+                                "update 2.35.0")
+        ctx.db.kv_set("migr.mail_outbound", "1")
     for error in ctx.acls.sync_from_files():
         log.warning("ACL import: %s", error)
     configured_links = linkstore.read(LINKS_FILE)

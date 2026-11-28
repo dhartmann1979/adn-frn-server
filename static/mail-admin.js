@@ -3,7 +3,7 @@
 'use strict';
 
 const MAIL = { view: null, out: '' };
-const MAIL_SRV_KEYS = ['mail.enabled', 'mail.relay_host', 'mail.relay_port', 'mail.relay_tls', 'mail.relay_user', 'mail.relay_password', 'mail.relay_spf',
+const MAIL_SRV_KEYS = ['mail.enabled', 'mail.outbound', 'mail.direct_ip', 'mail.relay_host', 'mail.relay_port', 'mail.relay_tls', 'mail.relay_user', 'mail.relay_password', 'mail.relay_spf',
     'mail.inbound_tls', 'mail.quota_mb', 'mail.max_size_mb', 'mail.postmaster', 'mail.spam_junk', 'mail.spam_reject'];
 const MAIL_DMARC_KEYS = ['mail.dkim_selector', 'mail.dmarc_policy', 'mail.dmarc_alignment', 'mail.dmarc_rua', 'mail.bimi', 'mail.bimi_vmc', 'mail.mta_sts'];
 
@@ -71,11 +71,12 @@ function renderMailSrv() {
         <pre class="log mail-out" id="mailOut" ${MAIL.out ? '' : 'hidden'}>${esc(MAIL.out)}</pre>
       </div>
       <form class="tile" id="mailSrvForm" onsubmit="event.preventDefault(); saveMailForm(this, renderMailSrv)">
-        <h3>🔁 Upstream, TLS & limits</h3>
-        <div class="subt">Outgoing mail goes through the server of your provider (smarthost) – always encrypted. Mail programs only connect with TLS.</div>
+        <h3>📤 Sending, TLS & limits</h3>
+        <div class="subt">Outgoing mail goes either directly to the mail server of the receiver (Gmail, Outlook, GMX …) or through the server of your provider (upstream/smarthost) – always encrypted when the other side can. Mail programs only connect with TLS.</div>
         ${mailFields(MAIL_SRV_KEYS).map(fieldHtml).join('')}
         <div class="actions"><button class="btn primary">Save</button></div>
       </form>
+      <div class="tile" id="mailDirectTile">${mailDirectTile()}</div>
       <div class="tile">
         <h3>📱 Mail programs</h3>
         <div class="subt">Thunderbird, Outlook, Apple Mail, K-9/FairEmail … – user name is the e-mail address (or the dashboard user name), the password the dashboard password.</div>
@@ -90,15 +91,47 @@ function renderMailSrv() {
         <ul class="mail-list">
           <li>Only TLS 1.2+: IMAPS 993, SMTPS 465, submission 587 (STARTTLS required), login only after TLS.</li>
           <li>Port 25: STARTTLS offered${v.fields && (v.fields.find(f => f.key === 'mail.inbound_tls') || {}).value ? ' and <b>required</b>' : ''}; SPF, DKIM and DMARC of incoming mail are checked, spam goes to “Junk”.</li>
-          <li>Outgoing: DKIM signature for every domain, upstream only encrypted with a checked certificate.</li>
+          <li>Outgoing: DKIM signature for every domain; direct: STARTTLS whenever the receiver offers it, HELO = mail.&lt;domain&gt;; upstream only encrypted with a checked certificate.</li>
           <li>Users send only with their own address (or their aliases).</li>
           <li>Passwords: Dovecot only gets a SHA512-CRYPT hash; the webmail uses its own master access, never the user's password.</li>
         </ul>
       </div></div>`;
+    // 2.35: direct sending or upstream – show only the fields of the chosen way
+    const out = $('f_mail.outbound'), relayKeys = ['mail.relay_host', 'mail.relay_port', 'mail.relay_tls', 'mail.relay_user', 'mail.relay_password', 'mail.relay_spf'];
+    const toggle = () => {
+        const direct = out && out.value === 'direct';
+        relayKeys.forEach(k => { const el = $('f_' + k); if (el) el.closest('.row').hidden = direct; });
+        const d = $('f_mail.direct_ip'); if (d) d.closest('.row').hidden = !direct;
+    };
+    if (out) { out.addEventListener('change', toggle); toggle(); }
+    if (!MAIL.direct) api('GET', '/api/admin/mail/direct-check').then(r => { MAIL.direct = r.last || {}; if ($('mailDirectTile')) $('mailDirectTile').innerHTML = mailDirectTile(); }).catch(() => { });
     $('mailStatusBtn').onclick = e => mailAction('status', e.target);
     if ($('mailApplyBtn')) $('mailApplyBtn').onclick = e => mailAction('apply', e.target);
     if ($('mailInstallBtn')) $('mailInstallBtn').onclick = e => mailAction('install', e.target);
     if ($('mailOffBtn')) $('mailOffBtn').onclick = e => mailAction('disable', e.target);
+}
+
+// ---------------------------------------------------------------- 🩺 direct sending (2.35): what Gmail & Co. check
+function mailDirectTile() {
+    const v = MAIL.view || {}, f = (v.fields || []).find(x => x.key === 'mail.outbound'), mode = f ? f.value : 'direct';
+    const r = MAIL.direct && MAIL.direct.checks ? MAIL.direct : null;
+    const icon = { ok: '✅', warn: '🟡', bad: '❌', skip: '⚪' };
+    const rows = r ? r.checks.map(c => `<div class="md-check ${esc(c.status)}"><span class="i">${icon[c.status] || '•'}</span>
+        <div><b>${esc(c.label)}</b> <span class="dim" translate="no">${esc(c.detail)}</span>${c.fix ? `<div class="fix">👉 <span>${esc(c.fix)}</span></div>` : ''}</div></div>`).join('') : '';
+    return `<h3>🩺 Direct sending</h3>
+        <div class="subt">${mode === 'relay' ? 'Sending goes through the upstream right now. The check shows whether this server could also send directly.' : 'This server delivers directly to the mail server of the receiver. Gmail, Outlook & Co. only accept the mail when all of this fits.'}</div>
+        ${r ? `<div class="md-sum ${r.bad ? 'bad' : r.warn ? 'warn' : 'ok'}">${r.bad ? `❌ <b>${r.bad}</b> <span>to fix</span>` : r.warn ? '🟡 <span>works – with hints</span>' : '✅ <span>Ready for Gmail & Co.</span>'}
+            <span class="dim">· ${esc(fmtDate(r.time))} · <span>sends from</span> <span translate="no">${esc((r.send || []).join(', ') || '–')}</span> <span>as</span> <span translate="no">${esc(r.host || '–')}</span></span></div>
+            <div class="md-checks">${rows}</div>` : '<div class="dim" style="margin:10px 0">Not checked yet.</div>'}
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="mailDirectBtn" onclick="mailDirectCheck(this)">🩺 Check direct sending</button>
+            <button class="btn" onclick="showAdmin('maildns')">🧾 DNS templates</button></div>
+        <div class="help">Checks: port 25 outgoing (connects to the MX of gmail.com, sends nothing), reverse DNS (PTR) of the sending address forward-confirmed, HELO name, SPF, DKIM and DMARC of every mail domain, Spamhaus blocklist. Test mail: write from the webmail to your Gmail address and look at „Show original“ – SPF, DKIM and DMARC must say PASS.</div>`;
+}
+async function mailDirectCheck(btn) {
+    btn.disabled = true; btn.textContent = '⏳ …';
+    try { MAIL.direct = await api('POST', '/api/admin/mail/direct-check', {}); toast(MAIL.direct.bad ? `🩺 ${MAIL.direct.bad} ✕` : '🩺 ✅'); }
+    catch (e) { toast(e.message, true); }
+    $('mailDirectTile').innerHTML = mailDirectTile();
 }
 
 // ---------------------------------------------------------------- 📬 Mailboxes

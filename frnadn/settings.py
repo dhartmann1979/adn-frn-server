@@ -145,8 +145,16 @@ FIELDS: List[Field] = [
     Field("mail.auto_domains", "mail", "Add mail domains automatically", "bool", True,
           "Every domain under 🔒 Domains & HTTPS also becomes a mail domain (news.example.org → example.org); mail.<domain> gets on the "
           "Let's Encrypt certificate by itself as soon as its DNS points to this server"),
+    # 2.35: outgoing either through the upstream (smarthost) of the provider or directly to the receiving servers (MX) – e.g. Gmail
+    Field("mail.outbound", "mail", "Sending", "choice", "direct",
+          "Direct: this server delivers to the mail server of the receiver itself (port 25 outgoing, PTR, SPF, DKIM – „🩺 Check direct "
+          "sending“ shows what is missing). Upstream: everything goes through the server of your provider",
+          choices=[("direct", "📤 Direct (to the receiver's MX)"), ("relay", "🔁 Through the upstream (smarthost)")]),
+    Field("mail.direct_ip", "mail", "Direct: send over", "choice", "ipv4",
+          "Gmail and others want a matching reverse DNS (PTR) for every sending address – for IPv6 it is often missing",
+          choices=[("ipv4", "IPv4 only (recommended)"), ("prefer4", "IPv4 first, IPv6 if needed"), ("any", "IPv4 and IPv6")]),
     Field("mail.relay_host", "mail", "Upstream (smarthost)", "text", "",
-          "All outgoing mail goes through this server of your provider, e.g. smtp.provider.de – empty = deliver directly",
+          "Only for „Through the upstream“: the server of your provider, e.g. smtp.provider.de",
           pattern=r"[A-Za-z0-9.\-]+"),
     Field("mail.relay_port", "mail", "Upstream port", "int", 587, "587 = STARTTLS, 465 = TLS from the start", min=1, max=65535),
     Field("mail.relay_tls", "mail", "Upstream encryption", "choice", "starttls", "Always encrypted – never plain text",

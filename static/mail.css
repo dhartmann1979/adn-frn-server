@@ -77,3 +77,15 @@
 #admin-maildomains .news-act { white-space: nowrap; }
 @media (max-width: 1000px) { #admin-maildomains .tiles { grid-template-columns: 1fr; } }
 .mail-auto { margin-top: 12px; border-top: 1px solid rgba(255,255,255,.06); padding-top: 6px; }
+
+/* 🩺 2.35: direct sending check */
+.md-sum { margin: 10px 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); }
+.md-sum.ok { background: rgba(48, 209, 88, .14); border-color: rgba(48, 209, 88, .4); }
+.md-sum.warn { background: rgba(255, 214, 10, .12); border-color: rgba(255, 214, 10, .4); }
+.md-sum.bad { background: rgba(255, 69, 58, .14); border-color: rgba(255, 69, 58, .4); }
+.md-checks { display: grid; gap: 6px; margin: 6px 0 4px; }
+.md-check { display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .035); font-size: 13.5px; }
+.md-check .i { flex: none; }
+.md-check .dim { overflow-wrap: anywhere; }
+.md-check .fix { margin-top: 3px; font-size: 12.5px; color: var(--user-text, #f5f7fb); opacity: .9; }
+.md-check.bad { background: rgba(255, 69, 58, .08); }

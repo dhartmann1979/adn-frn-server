@@ -45,7 +45,7 @@ def _db(tmp_path):
 S = {"mail.enabled": True, "mail.domains": "Example.org, example.net, bad_domain", "mail.relay_host": "smtp.provider.de", "mail.relay_port": 465,
      "mail.relay_tls": "tls", "mail.relay_user": "u@example.org", "mail.relay_password": "p:a$s", "mail.quota_mb": 2048, "mail.max_size_mb": 25,
      "mail.dkim_selector": "n8mail", "mail.spam_junk": 6, "mail.spam_reject": 15, "mail.mta_sts": "testing", "mail.bimi": True,
-     "mail.dmarc_policy": "quarantine", "mail.relay_spf": "include:_spf.provider.de"}
+     "mail.dmarc_policy": "quarantine", "mail.relay_spf": "include:_spf.provider.de", "mail.outbound": "relay"}
 
 
 def test_mailboxes_and_spec(tmp_path):
@@ -220,3 +220,55 @@ def test_mail_domains_and_certificate_automatic(client, monkeypatch):
     client.post("/api/admin/mail/auto", json={}, headers=H)
     assert A.ctx.settings.get("mail.domains") == "example.org"
     assert "mail.other.net" not in cm.extra
+
+
+def test_direct_sending(tmp_path, monkeypatch):
+    """2.35: send directly to the receiver's MX (Gmail …) instead of the upstream – the upstream data stay for later."""
+    db, _ = _db(tmp_path)
+    D = {**S, "mail.outbound": "direct", "mail.direct_ip": "ipv4"}
+    assert mailcfg.outbound(D) == "direct" and mailcfg.outbound(S) == "relay"
+    assert mailcfg.outbound({**S, "mail.relay_host": ""}) == "direct"           # relay chosen, but no upstream
+    spec = json.loads(json.dumps(mailcfg.build_spec(db, D, None, tmp_path)))
+    assert spec["relay"] is None and spec["outbound"] == "direct"
+    sp = mailctl.check_spec(spec, tmp_path)
+    main = "\n".join(mailctl.postfix_main(sp))
+    assert "relayhost=\n" in main + "\n" and "smtp_tls_security_level=may" in main and "smtp_helo_name=$myhostname" in main
+    assert "smtp_address_preference=ipv4" in main and "smtp_sasl_auth_enable=no" in main
+    assert mailctl.smtp_client_protocols(sp) == "ipv4" and mailctl.postfix_maps(sp)["relay_passwd"][0] == ""
+    sp_any = mailctl.check_spec({**spec, "direct_ip": "any"}, tmp_path)
+    assert mailctl.smtp_client_protocols(sp_any) == "" and "smtp_address_preference=any" in "\n".join(mailctl.postfix_main(sp_any))
+    assert mailctl.smtp_client_protocols(mailctl.check_spec(json.loads(json.dumps(mailcfg.build_spec(db, S, None, tmp_path))), tmp_path)) == ""
+    with pytest.raises(mailctl.Fail):
+        mailctl.check_spec({**spec, "outbound": "relay"}, tmp_path)              # relay without upstream
+    with pytest.raises(mailctl.Fail):
+        mailctl.check_spec({**spec, "direct_ip": "ipv9"}, tmp_path)
+    # SPF: the sending addresses of this server instead of the upstream
+    ips = {"v4": ["192.0.2.5"], "v6": ["2001:db8::5"]}
+    r = {(x["type"], x["name"]): x["value"] for x in mailcfg.dns_templates(D, {}, "https://x", ips)[0]["records"]}
+    assert r[("TXT", "example.org")] == "v=spf1 mx ip4:192.0.2.5 -all"
+    t = mailcfg.dns_templates({**D, "mail.direct_ip": "any"}, {}, "https://x", ips)[0]["records"]
+    assert any(x["value"] == "v=spf1 mx ip4:192.0.2.5 ip6:2001:db8::5 -all" for x in t)
+    assert [x["name"] for x in t if x["type"] == "PTR"] == ["192.0.2.5", "2001:db8::5"]
+
+
+def test_direct_check(monkeypatch):
+    zone = {("gmail.com", "MX"): ["5 gmail-smtp-in.l.google.com."], ("192.0.2.5", "PTR"): ["mail.example.org."],
+            ("mail.example.org", "A"): ["192.0.2.5"], ("example.org", "TXT"): ["v=spf1 mx ip4:192.0.2.5 -all"],
+            ("example.org", "MX"): ["10 mail.example.org."], ("n8mail._domainkey.example.org", "TXT"): ["v=DKIM1; k=rsa; p=ABC"],
+            ("_dmarc.example.org", "TXT"): ["v=DMARC1; p=quarantine"], ("5.2.0.192.zen.spamhaus.org", "A"): ["127.255.255.254"]}
+    monkeypatch.setattr(mailcfg, "dns_query", lambda n, t, timeout=3.0: zone.get((n, t), []))
+    monkeypatch.setattr(mailcfg, "_smtp_banner", lambda h, fam, timeout=8.0: "220 mx.google.com ESMTP")
+    D = {**S, "mail.domains": "example.org", "mail.outbound": "direct", "mail.direct_ip": "ipv4"}
+    r = mailcfg.direct_check(D, {"dkim": {"example.org": "ABC"}}, {"v4": ["192.0.2.5"], "v6": ["2001:db8::5"]})
+    st = {c["key"]: c["status"] for c in r["checks"]}
+    assert r["ok"] and r["send"] == ["192.0.2.5"] and st["port25_IPv4"] == "ok" and st["ptr_192.0.2.5"] == "ok"
+    assert st["spf_example.org"] == st["dkim_example.org"] == st["dmarc_example.org"] == st["helo"] == "ok" and st["dnsbl"] == "skip"
+    # port 25 blocked, no PTR, SPF without this address
+    def blocked(h, fam, timeout=8.0):
+        raise OSError("timed out")
+    monkeypatch.setattr(mailcfg, "_smtp_banner", blocked)
+    zone[("example.org", "TXT")] = ["v=spf1 include:_spf.provider.de -all"]
+    del zone[("192.0.2.5", "PTR")]
+    r = mailcfg.direct_check(D, {"dkim": {"example.org": "XYZ"}}, {"v4": ["192.0.2.5"], "v6": []})
+    st = {c["key"]: c["status"] for c in r["checks"]}
+    assert not r["ok"] and st["port25_IPv4"] == st["ptr_192.0.2.5"] == st["spf_example.org"] == st["dkim_example.org"] == "bad"
