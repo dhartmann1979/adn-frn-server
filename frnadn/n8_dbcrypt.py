@@ -49,10 +49,30 @@ MIN_OWN = 20
 PLAIN_MAGIC = b"SQLite format 3\x00"
 _GEN_RE = re.compile(rf"^[{ALPHABET}]{{{GROUP_LEN}}}(-[{ALPHABET}]{{{GROUP_LEN}}}){{{GROUPS - 1}}}$")
 
-try:                                              # SQLCipher binding – optional: without it the database stays as it is
-    from sqlcipher3 import dbapi2 as _sc          # type: ignore
-except Exception:                                 # noqa: BLE001 – ImportError, or a broken shared library
-    _sc = None
+_sc = None
+
+
+def _load():
+    """The SQLCipher binding – optional: without it the database stays as it is. Imported again when it was missing, so a
+    package installed while the service runs (update, „Fix“) is found without a restart."""
+    global _sc
+    if _sc is None:
+        try:
+            import importlib
+            import site
+            import sys
+            importlib.invalidate_caches()
+            for d in site.getsitepackages() if hasattr(site, "getsitepackages") else []:
+                if d not in sys.path:
+                    sys.path.append(d)
+            from sqlcipher3 import dbapi2 as mod  # type: ignore
+            _sc = mod
+        except Exception:                         # noqa: BLE001 – ImportError, or a broken shared library
+            _sc = None
+    return _sc
+
+
+_load()
 
 
 class CryptError(Exception):
@@ -61,11 +81,11 @@ class CryptError(Exception):
 
 # ---------------------------------------------------------------- library and files
 def available() -> bool:
-    return _sc is not None
+    return _load() is not None
 
 
 def library() -> str:
-    if _sc is None:
+    if _load() is None:
         return ""
     try:
         c = _sc.connect(":memory:")
@@ -79,7 +99,7 @@ def library() -> str:
 def driver(encrypted: bool):
     """The DB-API module to use: sqlcipher3 for an encrypted database, else the standard sqlite3."""
     if encrypted:
-        if _sc is None:
+        if _load() is None:
             raise CryptError("The database is encrypted, but SQLCipher (python package sqlcipher3) is missing – run the update or "
                              "„Fix“ under Permissions & sudo, it installs it.")
         return _sc
@@ -218,7 +238,7 @@ def _wipe(p: Path) -> None:
 
 def encrypt_file(db_path: Path, key: str) -> Dict[str, int]:
     """Plain SQLite file → encrypted in place (checked; the plaintext is overwritten). Returns the row counts."""
-    if _sc is None:
+    if _load() is None:
         raise CryptError("SQLCipher (python package sqlcipher3) is missing.")
     db_path = Path(db_path)
     tmp = db_path.with_name(db_path.name + ".enc-tmp")
@@ -293,8 +313,8 @@ def export_plain(db_path: Path, key: Optional[str], out_path: Path) -> None:
 # ---------------------------------------------------------------- assistant: prepare, apply at start, status
 def prepare(data_dir: Path, salt: str, app: str, actor: str) -> Dict[str, Any]:
     """Step „encrypt“ of the assistant: derive the key and leave it for the next start (the service restarts)."""
-    if _sc is None:
-        raise CryptError("SQLCipher (python package sqlcipher3) is missing – run the update or „Fix“ under Permissions & sudo first.")
+    if _load() is None:
+        raise CryptError("SQLCipher (python package sqlcipher3) is missing – press „🔧 Install SQLCipher now“ or run „Fix“ under Permissions & sudo first.")
     key = derive(salt, app)
     data_dir = Path(data_dir)
     old = load_key(data_dir)

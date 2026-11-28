@@ -152,7 +152,7 @@ class N8Admin:
             return False, "Noch nicht eingerichtet – einmal auf der Konsole: sudo <Programm>/scripts/n8-admin.sh fix-perms"
         if self.demo:
             return True, "Demo – nichts zu korrigieren"
-        rc, out = await self._sudo(c["self"], "fix-perms", timeout=300)
+        rc, out = await self._sudo(c["self"], "fix-perms", timeout=1500)   # 2.34.1: may build SQLCipher (ARM)
         return rc == 0, _plain(out)[-4000:]
 
     # ------------------------------------------------------------ Update

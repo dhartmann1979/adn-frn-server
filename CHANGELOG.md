@@ -2,6 +2,27 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.34.1 – 2026-11-28
+
+### 🔐 Fix: Assistent für die Datenbank-Verschlüsselung nach dem Update auf 2.34.0
+
+**Was nicht ging**
+- Nach „Update jetzt“ auf 2.34.0 meldete der Assistent *Bibliothek fehlt* und ließ sich nicht starten: Das Update-Skript
+  (`scripts/n8-admin.sh`) hatte die Projektdaten `n8-admin.conf` noch **vor** dem Vorspulen gelesen – also die alten Nacharbeiten ohne
+  „SQLCipher installieren“. SQLCipher wäre erst beim **übernächsten** Update gekommen.
+- Wer danach *Korrigieren* drückte, bekam SQLCipher zwar installiert, das laufende Dashboard sah es aber erst nach einem Neustart.
+
+**Was jetzt passiert**
+- **Dieses Update (2.34.1) installiert SQLCipher** (das Update-Skript von 2.34.0 hat die Nacharbeit schon). Danach geht der Assistent
+  sofort.
+- `n8-admin.sh update` liest nach dem Vorspulen die `n8-admin.conf` der **neuen** Version ein – neue Nacharbeiten laufen künftig gleich
+  beim ersten Update (gilt für alle N8-Systeme mit dem N8 Admin-Kit).
+- **Im Assistenten neu: 🔧 SQLCipher jetzt installieren** – führt *Korrigieren* aus, zeigt den Fortschritt und bei einem Fehler die
+  passenden Zeilen des Protokolls. **Kein Neustart nötig:** `n8_dbcrypt` sucht das Paket erneut, sobald es fehlt.
+- *Korrigieren* aus dem Webinterface darf jetzt bis zu 25 Minuten laufen (auf dem Raspberry Pi wird SQLCipher gebaut).
+- Hinweisbalken: „SQLCipher wird zuerst installiert – ein Klick im Assistenten“.
+- Doku [`docs/de/sicherheit.md`](docs/de/sicherheit.md) ergänzt (mit Bild), Test für das Nachladen ohne Neustart.
+
 ## 2.34.0 – 2026-11-28
 
 ### 🏠 Portal-Seite ist die Startseite · 🖼️ Bilder im News-Text · 🔐 verschlüsselte SQLite-Datenbank mit Assistent

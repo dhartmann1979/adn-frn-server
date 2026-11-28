@@ -725,6 +725,14 @@ N8Kit.i18n.add({
         'New key active': 'Neuer Schlüssel aktiv', 'Database encrypted': 'Datenbank verschlüsselt', 'fingerprint': 'Fingerabdruck',
         'Keep the salt safe – it is stored nowhere': 'Bewahre das Salz sicher auf – es ist nirgends gespeichert',
         'The dashboard does not answer yet – reload the page in a minute or look at the log (journalctl -u frnadn)': 'Das Dashboard antwortet noch nicht – lade die Seite in einer Minute neu oder sieh ins Protokoll (journalctl -u frnadn)',
+        'Anyone who gets a copy of the database file can read it.': 'Wer eine Kopie der Datenbankdatei bekommt, kann sie lesen.',
+        // 2.34.1: install SQLCipher from the assistant
+        'SQLCipher is not installed on this server yet. „Install now“ runs „Fix“ (Permissions & sudo) – it installs SQLCipher; on a Raspberry Pi it is built and takes a few minutes. No restart needed': 'SQLCipher ist auf diesem Server noch nicht installiert. „Jetzt installieren“ führt „Korrigieren“ (Berechtigungen & sudo) aus – es installiert SQLCipher; auf einem Raspberry Pi wird es gebaut und dauert ein paar Minuten. Kein Neustart nötig',
+        'Install SQLCipher now': 'SQLCipher jetzt installieren', 'Permissions & sudo': 'Berechtigungen & sudo',
+        'Installing SQLCipher – this can take a few minutes': 'SQLCipher wird installiert – das kann ein paar Minuten dauern', 'installed': 'installiert',
+        'SQLCipher could not be installed': 'SQLCipher ließ sich nicht installieren', 'On the console': 'Auf der Konsole',
+        '(SQLCipher is installed first – one click in the assistant': '(SQLCipher wird zuerst installiert – ein Klick im Assistenten',
+        'SQLCipher (python package sqlcipher3) is missing – press „🔧 Install SQLCipher now“ or run „Fix“ under Permissions & sudo first': 'SQLCipher (Python-Paket sqlcipher3) fehlt – erst „🔧 SQLCipher jetzt installieren“ drücken oder „Korrigieren“ unter Berechtigungen & sudo ausführen',
         // server messages
         'The salt typed in again does not match – please check what you wrote down': 'Das erneut eingegebene Salz stimmt nicht – bitte prüfe deine Notiz',
         'An own salt needs at least 20 characters – or let the assistant generate one': 'Ein eigenes Salz braucht mindestens 20 Zeichen – oder lass den Assistenten eines erzeugen',

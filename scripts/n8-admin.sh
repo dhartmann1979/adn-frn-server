@@ -706,6 +706,12 @@ do_update() {
   git_ merge -q --ff-only FETCH_HEAD || { result false "$old_ver" "?" "kein Vorspulen möglich (eigene Commits?)"; fail "Kein Vorspulen möglich – lokale Commits?"; }
   new="$(git_ rev-parse HEAD)"; new_ver="$(version_of)"
   info "Version: $old_ver → $new_ver"
+  # 2.34.1: die Projektdaten (n8-admin.conf) der NEUEN Version lesen – sonst liefen Nacharbeiten, die erst mit dieser Version
+  # kommen (z. B. SQLCipher installieren), erst beim übernächsten Update
+  if [[ "$old" != "$new" && -f "$CONF" ]]; then
+    # shellcheck source=/dev/null
+    . "$CONF"; n8_layout
+  fi
   n8_post_update "$old" "$new" || warn "Nacharbeiten mit Fehler"
   fix_perms; setup_units >/dev/null; sudo_setup >/dev/null
   check_perms; grep -q "NoNewPrivileges=yes" <<<"${CK[*]}" && web_unit_dropin

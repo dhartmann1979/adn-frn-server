@@ -136,3 +136,9 @@ def test_banner_later_and_only_superadmin(client):
     assert client.post("/api/admin/dbcrypt/salt", json={}, headers=H).status_code == 403
     assert client.post("/api/admin/dbcrypt/later", json={}, headers=H).json()["ok"]
     assert not client.get("/api/admin/dbcrypt").json()["banner"]
+
+
+def test_library_found_after_install_without_restart(monkeypatch):
+    """2.34.1: SQLCipher installed while the service runs („Fix“) is found without a restart."""
+    monkeypatch.setattr(dc, "_sc", None)
+    assert dc.available() and dc.library().startswith("SQLCipher")

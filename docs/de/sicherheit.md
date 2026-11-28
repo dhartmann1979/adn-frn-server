@@ -97,6 +97,11 @@ Statistik, Chat, News. Seit **2.34.0** wird sie mit **SQLCipher** verschlüsselt
 **Konsole**: `sudo frnadn db-status` (JSON) · `sudo frnadn db-salt` (neues Salz) · `sudo frnadn db-encrypt` (Dienst gestoppt; Salz aus
 `FRNADN_DBSALT` oder Abfrage) · `sudo frnadn db-key-recover`.
 
+**SQLCipher fehlt?** Dann zeigt der Assistent **🔧 SQLCipher jetzt installieren** – das führt *Korrigieren* (Berechtigungen & sudo) aus und
+installiert SQLCipher; ein Neustart ist nicht nötig, danach geht es direkt mit dem Assistenten weiter.
+
+<p align="center"><img src="../images/admin-dbcrypt-installieren.png" alt="SQLCipher aus dem Assistenten installieren" width="90%"></p>
+
 **SQLCipher** installieren Installer, `update.sh`, „Update jetzt“ und *🔐 Berechtigungen & sudo → Korrigieren*: zuerst das fertige Paket
 `sqlcipher3-binary` (x86_64), sonst wird `sqlcipher3` gegen `libsqlcipher-dev` aus apt gebaut (Raspberry Pi, ARM). Die
 Berechtigungsprüfung meldet: SQLCipher fehlt · Datenbank unverschlüsselt · verschlüsselt, aber `.dbkey` fehlt; `.dbkey` muss 600 sein.

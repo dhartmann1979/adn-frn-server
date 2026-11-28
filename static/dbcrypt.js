@@ -24,7 +24,7 @@ async function checkDbcrypt() {
     if (!d.encrypted !== !!S.dbcOff) { S.dbcOff = !d.encrypted; if (S.tab === 'admin' && S.admin.tab !== 'dbcrypt') showAdmin(S.admin.tab); }
     const bar = $('dbcryptBanner'); if (!bar) return;
     const sa = S.me && S.me.role === 'superadmin';
-    bar.innerHTML = `<span>🔐 <b>The database is not encrypted yet.</b> <span>Since version 2.34 the SQLite database can be encrypted (SQLCipher, AES-256) – an assistant leads you step by step, with a salt only you know.</span>${d.available ? '' : ' <span class="dim">(The SQLCipher library is installed by the update or by „Fix“ under Permissions &amp; sudo.)</span>'}${sa ? '' : ' <span class="dim">Only the superadmin can switch it on.</span>'}</span>
+    bar.innerHTML = `<span>🔐 <b>The database is not encrypted yet.</b> <span>Since version 2.34 the SQLite database can be encrypted (SQLCipher, AES-256) – an assistant leads you step by step, with a salt only you know.</span>${d.available ? '' : ' <span class="dim">(SQLCipher is installed first – one click in the assistant.)</span>'}${sa ? '' : ' <span class="dim">Only the superadmin can switch it on.</span>'}</span>
         <span class="actions" style="margin:0">${sa ? '<button class="btn primary" data-dbc-open>🧭 Start the assistant</button>' : ''}<button class="btn" data-dbc-later>Later (7 days)</button></span>`;
     bar.classList.toggle('hidden', !d.banner);
     const r = d.result;          // just finished: say so once
@@ -64,7 +64,9 @@ function dbcStatusTile(d) {
             <div class="k">Key file</div><div class="v mono" style="font-size:11px">${esc(d.key_path)} (600)</div>` : ''}
             <div class="k">Database</div><div class="v">${fmtBytes(d.db_size)}</div></div>
         ${r && r.ok === false ? `<div class="notice-box cl-alarm" style="margin-top:12px">⚠️ <span>Last attempt failed</span> (${esc(fmtDate(r.time))}): <b>${esc(r.error)}</b> – <span>the database stayed as it was.</span></div>` : ''}
-        ${!d.available ? `<div class="actions" style="justify-content:flex-start"><button class="btn" onclick="showAdmin('sys-perms')">🔐 Permissions &amp; sudo → Fix</button></div>` : ''}
+        ${!d.available ? `<div class="notice-box" style="margin-top:12px">🧩 <span>SQLCipher is not installed on this server yet. „Install now“ runs „Fix“ (Permissions &amp; sudo) – it installs SQLCipher; on a Raspberry Pi it is built and takes a few minutes. No restart needed.</span></div>
+            <div class="actions" style="justify-content:flex-start"><button class="btn primary" data-dbc-install>🔧 Install SQLCipher now</button><button class="btn" onclick="showAdmin('sys-perms')">🔐 Permissions &amp; sudo</button></div>
+            <div id="dbcInst"></div>` : ''}
         ${S.me.role !== 'superadmin' ? '<div class="notice-box">👑 Only the superadmin can switch encryption on or change the salt.</div>'
             : d.available ? `<div class="actions" style="justify-content:flex-start"><button class="btn primary" data-dbc-start>${d.encrypted ? '🔁 Change the salt (new key)' : '🧭 Start the assistant'}</button></div>` : ''}
     </div>`;
@@ -149,6 +151,18 @@ $('admin-dbcrypt').addEventListener('change', e => {
 $('admin-dbcrypt').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     try {
+        if (b.dataset.dbcInstall !== undefined) {
+            b.disabled = true;
+            $('dbcInst').innerHTML = `<ul class="n8-steps"><li class="run">${esc(dbcT('Installing SQLCipher – this can take a few minutes'))}</li></ul>`;
+            let r = {};
+            try { r = await api('POST', '/api/admin/perms/fix', {}); } catch (err) { r = { message: err.message }; }
+            DBC.st = await api('GET', '/api/admin/dbcrypt');
+            if (DBC.st.available) { toast(`🔐 ${DBC.st.library} ${dbcT('installed')}`); checkDbcrypt(); return renderDbcrypt(); }
+            b.disabled = false;
+            $('dbcInst').innerHTML = `<div class="notice-box cl-alarm">⚠️ <span>SQLCipher could not be installed.</span> <span>On the console:</span> <code>sudo /opt/adn-frn-server/scripts/n8-admin.sh fix-perms</code></div>
+                <pre class="mono" style="max-height:220px;overflow:auto;font-size:11px;white-space:pre-wrap">${esc(String(r.message || '').replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(l => /sqlcipher|SQLCipher|apt|pip|fehl|Fehler|error/i.test(l)).slice(-25).join('\n'))}</pre>`;
+            return;
+        }
         if (b.dataset.dbcStart !== undefined) { Object.assign(DBC, { step: 1, mode: 'gen', salt: '', fp: '', written: false }); return renderDbcrypt(); }
         if (b.dataset.dbcBack !== undefined) { DBC.step = DBC.step === 1 ? 0 : DBC.step - 1; if (!DBC.step) DBC.salt = ''; return renderDbcrypt(); }
         if (b.dataset.dbcNew !== undefined) { await dbcNewSalt(); return renderDbcrypt(); }
