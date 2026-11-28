@@ -262,7 +262,10 @@ MIGRATIONS = [
     ("frn_accounts", "password", "TEXT NOT NULL DEFAULT ''"),    # FRNPasswd.xml needs the password itself
     ("users", "mail_hash", "TEXT NOT NULL DEFAULT ''"),
     ("news", "image", "TEXT NOT NULL DEFAULT ''"),               # 2.28: topic image as data URL (JPEG/PNG/WebP, made small in the browser)
-    ("news", "image_alt", "TEXT NOT NULL DEFAULT ''"),           # 2.25: SHA512-CRYPT of the password for the mailbox (mailpw.py)
+    ("news", "image_alt", "TEXT NOT NULL DEFAULT ''"),
+    ("news", "image_layout", "TEXT NOT NULL DEFAULT 'wide'"),    # 2.36: header image – wide | banner | classic | original | left | right | card
+    ("news", "image_size", "TEXT NOT NULL DEFAULT 'm'"),         # s | m | l | xl
+    ("news", "image_focus", "TEXT NOT NULL DEFAULT 'center'"),   # top | center | bottom – which part stays when it is cut           # 2.25: SHA512-CRYPT of the password for the mailbox (mailpw.py)
 ]
 
 

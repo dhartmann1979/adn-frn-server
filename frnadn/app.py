@@ -251,7 +251,7 @@ def _cluster_public(s: Dict[str, Any]) -> Dict[str, Any]:
             "peer_url": (s["cluster.peer_url"] or "").rstrip("/") + "/" if s["cluster.peer_url"] else ""}   # also in the link menu
 
 
-def info_for(u) -> Dict[str, Any]:
+def info_for(u, host: str = "") -> Dict[str, Any]:
     s = ctx.settings.all()
     addr = s["frn.address"]
     if addr:
@@ -266,8 +266,10 @@ def info_for(u) -> Dict[str, Any]:
             # ✉️ N8 Mail: webmail tab for every logged-in user
             "mail": ({"webmail": True, "address": _mail_address(u)} if u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u) else None),
             # 📰 portal page (news) – the tab in the menu leads there
-            "portal": ({"url": next((_url_of(d) for d, t in web_hosts(s) if t == "portal"), "/portal")}
-                       if s["portal.enabled"] else None),
+            # 📰 2.36: on an address whose / is the portal (www…, IP) the News tab leads to / of the same address – menu and
+            # login stay there; on a live address (frn…) to the first portal domain
+            "portal": ({"url": "/" if host and host_target(host, s) == "portal" else
+                        next((_url_of(d) for d, t in web_hosts(s) if t == "portal"), "/portal")} if s["portal.enabled"] else None),
             "start": "portal" if s["portal.enabled"] and s.get("portal.start") != "live" else "live"}
 
 
@@ -376,18 +378,17 @@ def _portal_info(request: Request) -> Dict[str, Any]:
     s = ctx.settings.all()
     u = user_of(request)
     host = (request.headers.get("host", "") or "").split(":")[0].strip().lower().rstrip(".")
-    live = next((d for d, t in web_hosts(s) if t == "live"), "")
-    if host_target(host, s) == "live":
-        dash = "/"                                      # /portal on a live address: the dashboard is /
-    elif live and live != host and (host in dict(web_hosts(s)) or auto_target(host)):
-        dash = _url_of(live)                            # www.example.org → https://frn.example.org/
-    else:
-        dash = "/dashboard"                             # IP address or no live domain: the same address, /dashboard
+    # 2.36: menu and login stay on the address of the portal (www.example.org/dashboard) – no jump to another domain, so the
+    # login (cookie of this address) holds for the portal and the dashboard alike
+    dash = "/" if host_target(host, s) == "live" else "/dashboard"
     return {"title": s["portal.title"] or s["dashboard.title"], "subtitle": s["portal.subtitle"] or s["dashboard.subtitle"],
             "intro": s["portal.intro"], "dashboard_url": dash, "address": f"{s['frn.address']}:{s['frn.port']}" if s["frn.address"] else "",
             "website": s["frn.website"], "owner": s["frn.owner_callsign"], "role": s["cluster.role"], "version": __version__,
             "categories": [{"id": c, "label": l} for c, l in fportal.CATEGORIES], "per_page": s["portal.per_page"],
-            "user": ({"username": u["username"], "admin": is_admin(u)} if u else None),
+            "user": ({"username": u["username"], "display_name": u.get("display_name") or "", "role": u["role"], "admin": is_admin(u)} if u else None),
+            "chat": ctx.chat_allowed(u), "mail": bool(u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u)),
+            "news_url": "/" if host_target(host, s) == "portal" else "/portal",
+            "image_layouts": fportal.IMAGE_LAYOUTS,
             "show_live": bool(s["portal.show_live"]) and (bool(u) or bool(s["dashboard.public"])),
             "show_stats": bool(s["portal.show_stats"]) and (bool(u) or bool(s["dashboard.public"]))}
 
@@ -1032,7 +1033,8 @@ async def admin_portal(request: Request):
     pd = [d for d, t in web_hosts(s) if t == "portal"]
     url = _url_of(pd[0]) if pd else "/portal"
     return {"settings": sec, "news": await asyncio.to_thread(fportal.list_all, ctx.db), "url": url,
-            "domain": ", ".join(pd), "categories": [{"id": c, "label": l} for c, l in fportal.CATEGORIES]}
+            "domain": ", ".join(pd), "categories": [{"id": c, "label": l} for c, l in fportal.CATEGORIES],
+            "image_layouts": fportal.IMAGE_LAYOUTS, "image_sizes": fportal.IMAGE_SIZES, "image_focus": fportal.IMAGE_FOCUS}
 
 
 @app.post("/api/admin/portal/settings")
@@ -1176,7 +1178,7 @@ def build_info() -> Dict[str, Any]:
 @app.get("/api/info")
 async def api_info(request: Request):
     u = user_of(request)
-    i = info_for(u)
+    i = info_for(u, request.headers.get("host", ""))
     if not u and not i["public"]:
         return {"title": i["title"], "public": False, "user": None, "login_required": True, "setup_needed": i["setup_needed"]}
     return {**i, "user": u, "build": build_info()}

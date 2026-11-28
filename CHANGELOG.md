@@ -2,6 +2,40 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.36.0 – 2026-11-28
+
+### 📰 Autorensystem: Bild- und Schriftgrößen, einstellbares Kopfbild · 🧭 Menü und Anmeldung komplett über www
+
+**🖼️ Kopfbild einstellbar (Größe und Layout)**
+- Im News-Editor unter dem Themenbild drei neue Auswahlen:
+  - **Layout**: Breit oben (21:9) · Flaches Banner (4:1) · Klassisch (16:9) · Ganzes Bild, ohne Zuschnitt · Links neben dem Text ·
+    Rechts neben dem Text (Text fließt daneben) · Nur auf der Karte (nicht im Artikel)
+  - **Größe**: Klein · Mittel · Groß · Sehr groß – Höhe bei breiten Layouts (z. B. Banner 140–340 px, breit 220–640 px), Breite 26–62 %
+    neben dem Text; auf dem Handy passt sich alles an
+  - **Ausschnitt beim Zuschnitt**: Oben · Mitte · Unten (`object-position`, gilt auch für die Karte)
+- Gespeichert je News in SQLite (neue Spalten `image_layout`, `image_size`, `image_focus`; bestehende News: breit, mittel, Mitte).
+
+**📏 Unterschiedliche Größen im Text**
+- **Bilder**: hinter der Nummer Größe `klein` · `mittel` · `groß` · `voll` oder ein Prozentwert (`40%`) und Lage `links` · `rechts` · `mitte`,
+  z. B. `![Shack](bild:13 mittel rechts)`. Im Editor je Bild zwei Auswahlen (Größe, Lage) vor **＋ Einfügen**. Ältere Angaben
+  (`links`, `rechts`, `klein`) funktionieren weiter.
+- **Schrift**: `{klein}…{/klein}`, `{groß}…{/groß}`, `{riesig}…{/riesig}`.
+- **Werkzeugleiste** über dem Text: B · I · H2 · H3 · A− · A+ · A++ · Liste · 1. · Zitat · Link · Linie – setzt die Zeichen um die
+  Markierung bzw. an die Cursor-Stelle; die Vorschau zeigt sofort das Ergebnis.
+
+**🧭 Menü und Anmeldung über www (kein Mix mehr)**
+- Die Portal-Seite hat jetzt **dasselbe Menü wie das Dashboard** (📰 News · 🎙️ Live · 📈 Statistik · 📇 Stationen · 💬 Chat · ✉️ Mail ·
+  ⚙️ Admin) – alle Punkte bleiben auf **derselben Adresse** (`www…/dashboard`), statt auf die FRN-Domain zu springen.
+- **Anmelden direkt auf der Portal-Seite** mit dem Anmeldefenster des N8 Kit; danach dasselbe Konto-Menü wie im Dashboard
+  (🔑 Mein Konto · ✉️ Webmail · ⚙️ Admin · ⏻ Abmelden). Die Sitzung gilt für Portal und Dashboard dieser Adresse.
+- Im Dashboard unter `www…/dashboard` führt 📰 News zurück zu `www…/`; „Zurück zu allen News“ ebenso. `/dashboard#account` öffnet
+  „Mein Konto“ direkt. Auf `frn.…` bleibt das Live-Dashboard unter `/`.
+- `/api/portal` liefert dazu Rolle, Chat-/Mail-Freigabe und die News-Adresse; `/api/info` nennt die News-Adresse passend zur Adresse.
+
+**Doku & Tests**
+- [`docs/de/portal.md`](docs/de/portal.md): Kopfbild, Werkzeugleiste und Schriftgrößen, Bildgrößen, „🧭 Menü und Anmeldung über www“
+  mit neuen Bildern. Tests für Kopfbild-Einstellungen, Portal-Anmeldung und Adressen.
+
 ## 2.35.1 – 2026-11-28
 
 ### ✉️ Ports für den Versand: 587 · 465 · 2525 für den Upstream, Port 25 für den Direktversand – übersichtlich und geprüft

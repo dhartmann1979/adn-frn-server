@@ -5,8 +5,9 @@ const esc = PortalMD.esc;
 const t = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
 const P = { offset: 0, category: '', info: null, items: [], total: 0 };
 
-async function api(url) {
-    const r = await fetch(url, { credentials: 'same-origin' });
+async function api(url, method, body) {
+    const r = await fetch(url, method ? { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-N8': '1' },
+        body: JSON.stringify(body || {}) } : { credentials: 'same-origin' });
     let j = {};
     try { j = await r.json(); } catch (e) { }
     if (!r.ok) throw new Error(j.error || r.statusText);
@@ -38,15 +39,38 @@ function renderHeader(i) {
     document.title = `News – ${i.title}`;
     $('title').textContent = i.title + (i.role === 'master' ? ' [Master]' : i.role === 'backup' ? ' [Backup]' : i.role === 'off' ? ' [Standalone]' : '');
     $('subtitle').textContent = i.subtitle || '';
-    const dash = i.dashboard_url || '/';
-    ['tabLive', 'tabStats', 'tabAdmin'].forEach(id => { const a = $(id); a.href = dash.replace(/\/$/, '/') + (a.dataset.hash || ''); });
+    // 2.36: menu and login on this address – Live, Statistics … are /dashboard of the same address (www…), not another domain
+    const dash = i.dashboard_url || '/dashboard', go = h => dash + (h || '');
+    ['tabLive', 'tabStats', 'tabStations', 'tabChat', 'tabMail', 'tabAdmin'].forEach(id => { const a = $(id); if (a) a.href = go(a.dataset.hash); });
+    $('tabNews').href = i.news_url || '/portal';
     $('tabAdmin').classList.toggle('hidden', !(i.user && i.user.admin));
+    $('tabChat').classList.toggle('hidden', !i.chat);
+    $('tabMail').classList.toggle('hidden', !i.mail);
     $('liveBtn').href = dash;
-    $('userArea').innerHTML = i.user
-        ? `<a class="btn" href="${esc(dash)}${i.user.admin ? '#admin' : ''}">👤 ${esc(i.user.username)}</a>`
-        : `<a class="btn" href="${esc(dash)}">🔑 ${esc(t('Login'))}</a>`;
+    const ROLE = { superadmin: 'Superadmin', admin: 'Admin', user: 'User' }, u = i.user;
+    N8Kit.userMenu($('userArea'), u && { name: u.display_name || u.username, role: u.role, sub: u.display_name ? u.username : '' }, {
+        btnClass: u ? 'btn' : 'btn primary', loginLabel: t('Log in'), logoutLabel: t('Log out'), roleLabel: u && (ROLE[u.role] || u.role),
+        onLogin: portalLogin,
+        onLogout: async () => { try { await api('/api/auth/logout', 'POST'); } catch (e) { } location.reload(); },
+        items: [
+            { icon: '🔑', label: t('My account'), onClick: () => { location.href = go('#account'); } },
+            { icon: '✉️', label: t('Webmail'), onClick: () => { location.href = go('#mail'); }, hidden: !i.mail },
+            { icon: '⚙️', label: t('Admin'), onClick: () => { location.href = go('#admin'); }, hidden: !(u && u.admin), sep: true },
+        ],
+    });
     $('ver').textContent = `ADN FRN Server v${i.version}`;
     $('footerYear').textContent = new Date().getFullYear();
+}
+// 2.36: log in right here on the portal (the same window as in the dashboard) – the session then holds for /dashboard too
+function portalLogin() {
+    N8Kit.login.open({
+        logo: '/branding/logo', title: (P.info && P.info.title) || 'Auf der NachtSchicht', subtitle: t('Log in to manage the FRN server.'),
+        remember: t('Stay logged in (30 days)'), closable: true,
+        submit: async v => {
+            await api('/api/auth/login', 'POST', { username: v.username, password: v.password, remember: v.remember });
+            N8Kit.login.close(); location.reload();
+        },
+    });
 }
 function renderHero(i) {
     $('heroTitle').textContent = i.title;
@@ -135,7 +159,7 @@ function renderCats(i) {
 function card(n) {
     const c = catOf(n.category);
     return `<article class="card news-card ${n.pinned ? 'pinned' : ''} ${n.image_url ? 'has-img' : ''} cat-${esc(n.category)}" data-id="${n.id}" tabindex="0">
-        ${n.image_url ? `<div class="nc-img"><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" loading="lazy" translate="no"></div>` : ''}
+        ${n.image_url ? `<div class="nc-img"><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" loading="lazy" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"></div>` : ''}
         <div class="nc-txt"><div class="nc-meta">${n.pinned ? `<span class="nc-pin">📌 ${esc(t('Pinned'))}</span>` : ''}<span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>
             <span>${esc(fmtDate(n.published_at))}</span>${n.author_name ? `<span>· ✍️ ${esc(n.author_name)}</span>` : ''}</div>
         <h3>${n.icon ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h3>
@@ -154,15 +178,19 @@ function renderArticle(n) {
     document.title = `${n.title} – ${P.info.title}`;
     $('newsHead').textContent = t('News');
     $('catFilter').hidden = true; $('moreBtn').hidden = true;
+    // 2.36: the header image as the author set it – layout (wide, banner, 16:9, whole picture, left/right of the text, only on the
+    // card), size and the part that stays when it is cut
+    const lay = n.image_layout || 'wide', side = lay === 'left' || lay === 'right';
+    const img = n.image_url && lay !== 'card' ? `<div class="nf-img hl-${esc(lay)} hs-${esc(n.image_size || 'm')}"><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"></div>` : '';
     $('newsList').innerHTML = `<article class="card news-full">
-        ${n.image_url ? `<div class="nf-img"><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" translate="no"></div>` : ''}
-        <a class="btn small back" href="/portal">← ${esc(t('All news'))}</a>
+        ${side ? '' : img}
+        <a class="btn small back" href="${esc((P.info && P.info.news_url) || '/portal')}">← ${esc(t('All news'))}</a>
         <div class="nc-meta" style="margin-top:10px">${n.pinned ? `<span class="nc-pin">📌 ${esc(t('Pinned'))}</span>` : ''}<span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>
             <span>${esc(fmtDate(n.published_at))}</span>${n.author_name ? `<span>· ✍️ ${esc(n.author_name)}</span>` : ''}
             ${n.updated_at && n.published_at && n.updated_at - n.published_at > 600 ? `<span>· ${esc(t('updated'))} ${esc(fmtDate(n.updated_at))}</span>` : ''}</div>
         <h2>${n.icon ? `<span>${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h2>
         ${n.teaser ? `<div class="teaser" translate="no">${esc(n.teaser)}</div>` : ''}
-        <div class="md" translate="no">${PortalMD.render(n.body)}</div>
+        <div class="md" translate="no">${side ? img : ''}${PortalMD.render(n.body)}</div>
     </article>`;
 }
 async function load(append) {

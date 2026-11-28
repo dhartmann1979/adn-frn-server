@@ -228,7 +228,7 @@ async function boot() {
         connectWS();
         loadToday();
         const h = location.hash.replace('#', '');
-        if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail)) showTab(t); else if (t === 'admin' && isAdmin()) showTab('admin', a); }
+        if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail)) showTab(t); else if (t === 'admin' && isAdmin()) showTab('admin', a); else if (t === 'account' && S.me) { history.replaceState(null, '', location.pathname); openAccount(); } }
     } catch (e) { console.error(e); setTimeout(boot, 3000); }
 }
 function renderHeader() {

@@ -32,10 +32,14 @@
             </div>
         </div>
         <nav class="tabs" id="mainTabs">
+            <!-- 2.36: the same menu as the dashboard – on this address (www…/dashboard), so the login holds for both -->
             <a class="tab-link active" href="/portal" id="tabNews">📰 News</a>
-            <a class="tab-link" href="/" id="tabLive">🎙️ Live</a>
-            <a class="tab-link" href="/" id="tabStats" data-hash="#stats">📈 <span class="t-long">Statistics</span><span class="t-short">Stats</span></a>
-            <a class="tab-link hidden n8-menu-admin" href="/" id="tabAdmin" data-hash="#admin">⚙️ Admin</a>
+            <a class="tab-link" href="/dashboard" id="tabLive">🎙️ Live</a>
+            <a class="tab-link" href="/dashboard" id="tabStats" data-hash="#stats">📈 <span class="t-long">Statistics</span><span class="t-short">Stats</span></a>
+            <a class="tab-link" href="/dashboard" id="tabStations" data-hash="#stations">📇 <span class="t-long">Stations</span><span class="t-short">Stations</span></a>
+            <a class="tab-link hidden" href="/dashboard" id="tabChat" data-hash="#chat">💬 Chat</a>
+            <a class="tab-link hidden" href="/dashboard" id="tabMail" data-hash="#mail">✉️ Mail</a>
+            <a class="tab-link hidden n8-menu-admin" href="/dashboard" id="tabAdmin" data-hash="#admin">⚙️ Admin</a>
         </nav>
         <div class="chips">
             <div class="links-menu" id="linksMenu"><button class="btn links-trigger" type="button" aria-expanded="false"><span class="links-label">🔗 Links</span> <span aria-hidden="true">▾</span></button><div class="links-pop" id="linksPop" role="menu"><div class="links-loading">Loading links …</div></div></div><span id="userArea"></span>

@@ -50,6 +50,23 @@ und links daneben die **Vorschau**. *📌 Oben anheften* und *🚀 Veröffentlic
 
 <p align="center"><img src="../images/admin-news-editor.png" alt="News-Editor mit Vorschau" width="90%"></p>
 
+#### 🖼️ Kopfbild: Layout, Größe, Ausschnitt (seit 2.36)
+
+Unter dem Themenbild stehen drei Auswahlen – sie bestimmen, wie das Bild **im Artikel** erscheint (auf der Karte ist es immer oben):
+
+| Einstellung | Auswahl |
+|---|---|
+| **Layout** | Breit oben (21:9, Standard) · Flaches Banner (4:1) · Klassisch (16:9) · Ganzes Bild, ohne Zuschnitt · Links neben dem Text · Rechts neben dem Text · Nur auf der Karte |
+| **Größe** | Klein · Mittel · Groß · Sehr groß – Höhe bei breiten Layouts, Breite (26–62 %) neben dem Text |
+| **Ausschnitt beim Zuschnitt** | Oben · Mitte · Unten – welcher Teil sichtbar bleibt (auch auf der Karte) |
+
+<p align="center"><img src="../images/admin-news-kopfbild.png" alt="Editor mit Kopfbild-Einstellungen und Werkzeugleiste" width="90%"></p>
+
+#### ✏️ Werkzeugleiste und Schriftgrößen (seit 2.36)
+
+Über dem Text: **B** · *I* · H2 · H3 · **A− · A+ · A++** (Schriftgröße) · Liste · nummerierte Liste · Zitat · Link · Linie – setzt die
+Zeichen um die Markierung bzw. an die Cursor-Stelle. Schriftgrößen im Text: `{klein}…{/klein}`, `{groß}…{/groß}`, `{riesig}…{/riesig}`.
+
 Formatierung im Text (auch im Begrüßungstext):
 
 | Schreiben | ergibt |
@@ -61,7 +78,8 @@ Formatierung im Text (auch im Begrüßungstext):
 | `> Zitat` · `---` | Hinweis-Kasten · Trennlinie |
 | Leerzeile | neuer Absatz |
 
-| `![Beschreibung](bild:12)` | Bild im Text (seit 2.34, siehe unten) |
+| `{klein}…{/klein}` · `{groß}…{/groß}` · `{riesig}…{/riesig}` | kleinere, größere, sehr große Schrift (seit 2.36) |
+| `![Beschreibung](bild:12)` | Bild im Text (seit 2.34, siehe unten) – mit Größe und Lage seit 2.36 |
 
 Alles andere wird **als Text** angezeigt: HTML oder Skripte eines Autors erreichen nie einen Besucher (der Text wird erst vollständig
 maskiert, dann formatiert). Grenzen: Titel 140, Anreißer 400, Text 20 000 Zeichen.
@@ -94,14 +112,15 @@ Seit **2.34.0** kann jede News beliebig viele Bilder im Text haben (höchstens 4
 - Jedes Bild wird **im Browser verkleinert** (höchstens 1600 × 1200 px, WebP/JPEG), sofort in **SQLite** gespeichert (Tabelle
   `news_images`) und an der Cursor-Stelle als `![Beschreibung](bild:12)` eingefügt. Die Beschreibung (aus dem Dateinamen, im Text
   änderbar) ist Alternativtext und Bildunterschrift.
-- **＋ Einfügen** setzt ein vorhandenes Bild erneut an die Cursor-Stelle, **🗑** löscht es (auch aus dem Text). ✓ = steht im Text.
+- Je Bild **Größe** (voll · groß · mittel · klein) und **Lage** (mitte · links · rechts) wählen, dann **＋ Einfügen** – setzt das Bild an die Cursor-Stelle, **🗑** löscht es (auch aus dem Text). ✓ = steht im Text.
 - Darstellung:
 
   | Schreiben | ergibt |
   |---|---|
   | `![Mast](bild:12)` allein in einer Zeile | Bild über die ganze Breite mit Bildunterschrift |
-  | `![Shack](bild:13 rechts)` · `… links` | Bild rechts bzw. links, der Text fließt daneben |
-  | `![Detail](bild:14 klein)` | kleiner, zentriert |
+  | **Größe** (seit 2.36): `klein` · `mittel` · `groß` · `voll` oder `40%` | 35 % · 55 % · 80 % · 100 % bzw. 10–100 % der Breite, zentriert |
+  | **Lage**: `rechts` · `links` · `mitte` | rechts bzw. links mit Textumfluss (Standardbreite 45 %), sonst zentriert |
+  | kombiniert: `![Shack](bild:13 mittel rechts)` · `![Mast](bild:14 klein links)` · `![Feld](bild:15 70%)` | |
   | `![a](bild:15) ![b](bild:16) ![c](bild:17)` in einer Zeile | **Galerie** (2–4 nebeneinander) |
   | `… im Satz ![x](bild:18) …` | kleines Bild in der Zeile |
 
@@ -115,6 +134,8 @@ Seit **2.34.0** kann jede News beliebig viele Bilder im Text haben (höchstens 4
 
 <p align="center"><img src="../images/portal-news-bilder.png" alt="Artikel mit Bildern und Galerie" width="62%"> <img src="../images/portal-bild-gross.png" alt="Bild groß" width="34%"></p>
 
+<p align="center"><img src="../images/portal-news-groessen.png" alt="Artikel mit Banner und Bildern in verschiedenen Größen" width="70%"></p>
+
 ## 🏠 Startseite: www → Portal, frn → Live
 
 Seit **2.34.0** ist die **📰 Portal-Seite die Startseite**. Was eine Adresse unter `/` zeigt, entscheidet in dieser Reihenfolge:
@@ -125,9 +146,22 @@ Seit **2.34.0** ist die **📰 Portal-Seite die Startseite**. Was eine Adresse u
 3. **Sonst** (IP-Adresse, andere Namen): die **Startseite** aus *📰 Portal → ⚙️ Portal-Seite* – Vorgabe **📰 Portal-Seite**,
    umstellbar auf 🎙️ Live-Dashboard.
 
-Das **Live-Dashboard** gibt es auf jeder Adresse immer auch unter **`/dashboard`**, das Portal unter **`/portal`**. Auf der Portal-Seite
-führen 🎙️ Live, 📈 Statistik und Anmelden zur ersten Live-Domain (z. B. von `www.…` zu `https://frn.…/`) bzw. – bei einer IP-Adresse –
-zu `/dashboard` derselben Adresse. Ist die Portal-Seite ausgeschaltet, zeigt jede Adresse das Dashboard wie bisher.
+Das **Live-Dashboard** gibt es auf jeder Adresse immer auch unter **`/dashboard`**, das Portal unter **`/portal`**. Ist die Portal-Seite
+ausgeschaltet, zeigt jede Adresse das Dashboard wie bisher.
+
+### 🧭 Menü und Anmeldung über www (seit 2.36)
+
+Alles läuft über **eine Adresse** – z. B. `https://www.auf-der-nachtschicht.de`, kein Wechsel mehr auf eine andere Domain:
+
+- Die Portal-Seite hat **dasselbe Menü wie das Dashboard**: 📰 News · 🎙️ Live · 📈 Statistik · 📇 Stationen · 💬 Chat (wenn erlaubt) ·
+  ✉️ Mail (mit Postfach) · ⚙️ Admin (Admins). Live, Statistik & Co. öffnen `/dashboard` **derselben Adresse**.
+- **🔐 Anmelden** öffnet das Anmeldefenster **direkt auf der Portal-Seite**; danach das gleiche Konto-Menü wie im Dashboard
+  (🔑 Mein Konto · ✉️ Webmail · ⚙️ Admin · ⏻ Abmelden). Die Anmeldung gilt für Portal und Dashboard dieser Adresse.
+- Im Dashboard unter `www…/dashboard` führt **📰 News** zurück zu `www…/`. Auf `frn.…` (FRN-Server) bleibt das Live-Dashboard unter `/`,
+  📰 News führt dort zur Portal-Domain.
+
+<p align="center"><img src="../images/portal-menue-angemeldet.png" alt="Portal: Menü und Konto-Menü nach der Anmeldung" width="95%"></p>
+<p align="center"><img src="../images/portal-anmelden.png" alt="Anmelden auf der Portal-Seite" width="70%"></p>
 
 <p align="center"><img src="../images/admin-portal-startseite.png" alt="Portal-Seite – Startseite einstellen" width="90%"></p>
 

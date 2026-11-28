@@ -19,7 +19,13 @@ CATEGORIES = [("info", "ℹ️ Info"), ("important", "⚠️ Important"), ("tech
 CAT_IDS = {c for c, _ in CATEGORIES}
 LIMITS = {"title": 140, "teaser": 400, "body": 20000, "icon": 8}
 COLS = ("id, title, teaser, body, category, icon, author, author_name, published, pinned, created_at, updated_at, published_at, updated_by, "
-        "image_alt, (image != '') AS has_image, (SELECT COUNT(*) FROM news_images i WHERE i.news_id = news.id) AS images")
+        "image_alt, image_layout, image_size, image_focus, (image != '') AS has_image, (SELECT COUNT(*) FROM news_images i WHERE i.news_id = news.id) AS images")
+# 2.36: header image – layout, size and the part that stays when the picture is cut
+IMAGE_LAYOUTS = [("wide", "Wide on top (21:9)"), ("banner", "Flat banner (4:1)"), ("classic", "Classic (16:9)"),
+                 ("original", "Whole picture, not cut"), ("left", "Left of the text"), ("right", "Right of the text"),
+                 ("card", "Only on the card, not in the article")]
+IMAGE_SIZES = [("s", "Small"), ("m", "Medium"), ("l", "Large"), ("xl", "Very large")]
+IMAGE_FOCUS = [("top", "Top"), ("center", "Middle"), ("bottom", "Bottom")]
 IMAGE_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
 IMAGE_MAX = 1_500_000            # bytes after decoding – the browser makes the picture small (max. 1600 px) before uploading
 MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",), "image/webp": (b"RIFF",)}
@@ -38,7 +44,7 @@ def _row(r) -> Dict[str, Any]:
 
 def _public(d: Dict[str, Any]) -> Dict[str, Any]:
     return {k: d[k] for k in ("id", "title", "teaser", "body", "category", "icon", "author_name", "pinned", "published_at", "updated_at",
-                              "image_url", "image_alt")}
+                              "image_url", "image_alt", "image_layout", "image_size", "image_focus")}
 
 
 def list_all(db) -> List[Dict[str, Any]]:
@@ -90,6 +96,11 @@ def _clean(b: Dict[str, Any]) -> Dict[str, Any]:
         out["image"] = ""                            # removed
     else:
         out["image"] = check_image(str(img))
+    for key, opts, default in (("image_layout", IMAGE_LAYOUTS, "wide"), ("image_size", IMAGE_SIZES, "m"), ("image_focus", IMAGE_FOCUS, "center")):
+        v = str(b.get(key) or default)
+        if v not in dict(opts):
+            raise PortalError("Unknown setting of the header image.")
+        out[key] = v
     out["pinned"] = 1 if b.get("pinned") else 0
     out["published"] = 1 if b.get("published") else 0
     return out
@@ -134,17 +145,18 @@ def save(db, b: Dict[str, Any], user: Dict[str, Any]) -> Dict[str, Any]:
             raise PortalError("This news item does not exist (any more).")
         pub_at = old["published_at"] if old["published"] and c["published"] else (now if c["published"] else old["published_at"])
         db.x("UPDATE news SET title=?, teaser=?, body=?, category=?, icon=?, published=?, pinned=?, updated_at=?, published_at=?, "
-             "updated_by=?, image_alt=COALESCE(?, image_alt) WHERE id=?",
+             "updated_by=?, image_alt=COALESCE(?, image_alt), image_layout=?, image_size=?, image_focus=? WHERE id=?",
              (c["title"], c["teaser"], c["body"], c["category"], c["icon"], c["published"], c["pinned"], now, pub_at,
-              user.get("username", ""), c["image_alt"], int(nid)))
+              user.get("username", ""), c["image_alt"], c["image_layout"], c["image_size"], c["image_focus"], int(nid)))
         if c["image"] is not None:
             db.x("UPDATE news SET image=? WHERE id=?", (c["image"], int(nid)))
         _sync_images(db, int(nid), c["body"])
         return get(db, int(nid))
     cur = db.x("INSERT INTO news (title, teaser, body, category, icon, author, author_name, published, pinned, created_at, updated_at, "
-               "published_at, updated_by, image, image_alt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+               "published_at, updated_by, image, image_alt, image_layout, image_size, image_focus) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (c["title"], c["teaser"], c["body"], c["category"], c["icon"], user.get("username", ""), name, c["published"],
-                c["pinned"], now, now, now if c["published"] else None, user.get("username", ""), c["image"] or "", c["image_alt"] or ""))
+                c["pinned"], now, now, now if c["published"] else None, user.get("username", ""), c["image"] or "", c["image_alt"] or "",
+                c["image_layout"], c["image_size"], c["image_focus"]))
     _sync_images(db, cur.lastrowid, c["body"])
     return get(db, cur.lastrowid)
 

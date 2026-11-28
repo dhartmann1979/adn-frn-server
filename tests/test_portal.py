@@ -72,7 +72,7 @@ def test_portal_domain_shows_portal(client):
     assert d["add"]["allowed"] and [t["id"] for t in d["add"]["targets"]] == ["live", "portal"]
     assert 'portal.js' in client.get("/", headers={"host": "news.example.org"}).text
     assert 'portal.js' not in client.get("/", headers={"host": "frn.example.org"}).text
-    assert client.get("/api/info").json()["portal"]["url"] == "http://news.example.org/"
+    assert client.get("/api/info", headers={"host": "frn.example.org"}).json()["portal"]["url"] == "http://news.example.org/"
     assert client.delete("/api/admin/domains/news.example.org", headers=H).json()["ok"]
     assert client.A.ctx.settings.get("portal.domain") == ""
 
@@ -93,9 +93,9 @@ def test_choose_what_each_domain_shows(client, monkeypatch):
     assert page("frn.example.org") and not page("www.example.org")
     assert client.post("/api/admin/domains/nope.example.org/target", json={"target": "live"}, headers=H).status_code == 404
     assert client.A.ctx.settings.get("portal.domain") == "frn.example.org"
-    assert client.get("/api/info").json()["portal"]["url"] == "http://frn.example.org/"
-    # the portal links back to the first live domain
-    assert client.get("/api/portal", headers={"host": "frn.example.org"}).json()["dashboard_url"] == "http://www.example.org/"
+    assert client.get("/api/info", headers={"host": "live.example.org"}).json()["portal"]["url"] == "http://frn.example.org/"
+    # 2.36: the portal keeps its menu on its own address
+    assert client.get("/api/portal", headers={"host": "frn.example.org"}).json()["dashboard_url"] == "/dashboard"
     # removing the certificate's main name promotes the next one
     assert client.delete("/api/admin/domains/frn.example.org", headers=H).json()["ok"]
     assert client.A.ctx.settings.get("https.domain") == "www.example.org"
@@ -150,7 +150,9 @@ def test_portal_is_the_start_page(client):
     assert client.get("/api/portal", headers={"host": "frn.example.org"}).json()["dashboard_url"] == "/"
     login(client)
     client.A.ctx.settings.update({"https.domain": "frn.example.org"}, "test")
-    assert client.get("/api/portal", headers={"host": "www.example.org"}).json()["dashboard_url"] == "http://frn.example.org/"
+    # 2.36: menu and login stay on www – the dashboard is www…/dashboard, not another domain
+    assert client.get("/api/portal", headers={"host": "www.example.org"}).json()["dashboard_url"] == "/dashboard"
+    assert client.get("/api/info", headers={"host": "www.example.org"}).json()["portal"]["url"] == "/"
     # an own setting wins; start page "live" for the rest
     assert client.post("/api/admin/domains", json={"domain": "www.example.org", "target": "live"}, headers=H).json()["ok"]
     assert not page("www.example.org")
@@ -193,3 +195,21 @@ def test_pictures_in_the_text(client):
     client.post("/api/admin/news", json={"id": n1["id"], "title": "A", "body": c["md"]}, headers=H)
     n2 = client.post("/api/admin/news", json={"title": "B", "body": c["md"]}, headers=H).json()["item"]
     assert n2["images"] == 0 and client.get(f"/api/admin/news/{n1['id']}/images").json()["images"][0]["id"] == c["id"]
+
+
+def test_header_image_layout_and_login_on_portal(client):
+    """2.36: header image layout/size/focus; the portal logs in on its own address."""
+    import base64
+    login(client)
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\1" * 40).decode()
+    n = client.post("/api/admin/news", json={"title": "Kopf", "image": png, "image_layout": "right", "image_size": "l",
+                                             "image_focus": "top", "published": True}, headers=H).json()["item"]
+    assert (n["image_layout"], n["image_size"], n["image_focus"]) == ("right", "l", "top")
+    assert client.post("/api/admin/news", json={"id": n["id"], "title": "Kopf", "image_layout": "evil"}, headers=H).status_code == 400
+    n2 = client.post("/api/admin/news", json={"id": n["id"], "title": "Kopf", "published": True}, headers=H).json()["item"]
+    assert n2["image_layout"] == "wide" and n2["has_image"]                # defaults, image kept
+    adm = client.get("/api/admin/portal").json()
+    assert ["banner", "Flat banner (4:1)"] in adm["image_layouts"] and adm["image_sizes"][0][0] == "s"
+    p = client.get("/api/portal", headers={"host": "www.example.org"}).json()
+    assert p["user"]["role"] == "superadmin" and p["news_url"] == "/" and "chat" in p and "mail" in p
+    assert client.get(f"/api/portal/news/{n['id']}").json()["item"]["image_focus"] == "center"
