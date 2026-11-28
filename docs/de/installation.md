@@ -41,14 +41,15 @@ Jede Frage hat eine Vorgabe in `[Klammern]`, Enter übernimmt sie.
 | **2 Pakete** | Python, venv, curl, unzip, **Certbot** (für Let's Encrypt) und **Java**. Fehlt später eines, installiert jedes Update es nach |
 | **3 FRN-Server** | lädt `FRN_Server.zip` von **freeradionetwork.de**, entpackt `FRN_Server.jar` nach `/opt/frn-server`. Der Installer lädt das Java-FRN-Paket für die neue Installation herunter. Eine bereits vorhandene JAR wird nicht übernommen; bei erkannter Altinstallation bricht der Installer vorher ab |
 | **4 Dashboard** | kopiert das Dashboard nach `/opt/adn-frn-server`, legt die Python-Umgebung, den Dienstbenutzer `frnadn` und den Befehl `frnadn` an |
-| **5 Superadmin** | Benutzername und Passwort (mind. 10 Zeichen, zweimal) – gespeichert als scrypt-Hash |
-| **6 FRN-Server einrichten** | Betriebsart, Serveradresse, Port, Besitzer, Räume, Titel |
-| **7 Dienste** | fragt den **Web-Port des Dashboards (HTTP, Vorgabe 8080)**, richtet `frn-server.service` und `frnadn.service` ein, startet beide, öffnet die Ports in `ufw` (Dashboard, FRN, 80/443 für HTTPS) |
-| **8 Prüfen** | wartet, bis der FRN-Server lauscht, und zeigt Fehlermeldungen des SystemManagers verständlich an |
+| **5 Datenbank verschlüsseln** | seit 2.34 **Vorgabe**: installiert SQLCipher, dann **Salz erzeugen lassen** (wird groß angezeigt – aufschreiben und zur Kontrolle abtippen) oder **eigene Phrase** (mind. 20 Zeichen, zweimal). Die Datenbank wird verschlüsselt angelegt, der Schlüssel liegt in `…/.dbkey` (600). Siehe [Sicherheit → Verschlüsselte Datenbank](sicherheit.md#-verschlüsselte-datenbank-n8-db-crypt-seit-234) |
+| **6 Superadmin** | Benutzername und Passwort (mind. 10 Zeichen, zweimal) – gespeichert als scrypt-Hash |
+| **7 FRN-Server einrichten** | Betriebsart, Serveradresse, Port, Besitzer, Räume, Titel |
+| **8 Dienste** | fragt den **Web-Port des Dashboards (HTTP, Vorgabe 8080)**, richtet `frn-server.service` und `frnadn.service` ein, startet beide, öffnet die Ports in `ufw` (Dashboard, FRN, 80/443 für HTTPS) |
+| **9 Prüfen** | wartet, bis der FRN-Server lauscht, und zeigt Fehlermeldungen des SystemManagers verständlich an |
 
 <p align="center"><img src="../images/install-2.png" alt="Installation Schritt 5–8" width="85%"></p>
 
-### Schritt 6: Betriebsart
+### Schritt 7: Betriebsart
 
 **1 – am SystemManager (Vorgabe).** Der Server meldet sich bei `sysman.freeradionetwork.de` an, erscheint im FRN-System (FRN-Client, [FRN Browser](https://tools.freeradionetwork.de:43448/FRN_Browser/)) und lässt die Logins der Clients vom SystemManager prüfen. Gefragt werden:
 
@@ -84,7 +85,7 @@ Danach im Admin-Portal unter **Settings** Serveradresse und SystemManager-Konto 
 Hinter einem Reverse-Proxy zusätzlich `FRNADN_PORT=8090 FRNADN_BEHIND_PROXY=1` (eigenes HTTPS aus). Aus einem Backup ohne Fragen:
 `FRNADN_RESTORE=/pfad/x.frnbak FRNADN_RESTORE_PASSWORD_FILE=/pfad/pw`.
 
-Weitere Variablen: `FRNADN_DIR` (Vorgabe `/opt/adn-frn-server`), `FRNADN_DATA` (Vorgabe `/var/lib/frnadn`), `FRNADN_FRN_HOME` (Vorgabe `$FRNADN_DATA/frn`), `FRNADN_PORT` (Web-Port, Vorgabe **8080**; eine vorhandene Installation behält ihren Port), `FRN_DIR` (`/opt/frn-server`), `FRN_ZIP=/pfad/FRN_Server.zip` (vorhandenes Paket statt Download).
+Weitere Variablen: `FRNADN_DIR` (Vorgabe `/opt/adn-frn-server`), `FRNADN_DATA` (Vorgabe `/var/lib/frnadn`), `FRNADN_FRN_HOME` (Vorgabe `$FRNADN_DATA/frn`), `FRNADN_PORT` (Web-Port, Vorgabe **8080**; eine vorhandene Installation behält ihren Port), `FRN_DIR` (`/opt/frn-server`), `FRN_ZIP=/pfad/FRN_Server.zip` (vorhandenes Paket statt Download), `FRNADN_DB_ENCRYPT=0` (Datenbank **nicht** verschlüsseln), `FRNADN_DBSALT_FILE=/pfad` (Salz aus Datei statt erzeugen). Mit `FRNADN_YES=1` erzeugt der Installer ein Salz und legt es nur für root lesbar in `/root/adn-frn-server-salz.txt` ab – an einen sicheren Ort übertragen und die Datei löschen.
 
 ### Web-Port 8080
 

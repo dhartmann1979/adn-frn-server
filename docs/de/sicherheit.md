@@ -48,6 +48,61 @@ Passwort oder eine Sperre wird direkt im Fenster gemeldet. Angemeldet zeigt die 
 Rolle, Konto bzw. Passwort, den Adminbereich und **Abmelden**.
 
 
+### 🔐 Verschlüsselte Datenbank (N8 DB-Crypt, seit 2.34)
+
+Die SQLite-Datenbank `frnadn.db` enthält alles – Einstellungen, Benutzer mit Passwort-Hashes, FRN-Konten und -Passwörter, Zugriffslisten,
+Statistik, Chat, News. Seit **2.34.0** wird sie mit **SQLCipher** verschlüsselt (AES-256 je Seite, HMAC-SHA512, Python-Paket `sqlcipher3`).
+
+- **Neue Installationen**: verschlüsselt ist die **Vorgabe** – `install.sh` führt in **Schritt 5** durch (Salz erzeugen oder eigene
+  Phrase, aufschreiben, zur Kontrolle abtippen), bevor die Datenbank angelegt wird. `FRNADN_DB_ENCRYPT=0` schaltet es ab.
+- **Bestehende Installationen**: nach dem Update erscheint für Admins ein **Hinweisbalken** „🔐 Die Datenbank ist noch nicht
+  verschlüsselt“ mit **🧭 Assistent starten** (nur Superadmin) und **Später (7 Tage)**. Der Assistent steht unter
+  *Admin → System → 🔐 Datenbank-Verschlüsselung*.
+
+<p align="center"><img src="../images/admin-dbcrypt-hinweis.png" alt="Hinweisbalken nach dem Update" width="95%"></p>
+
+**Der Assistent – Schritt für Schritt**
+
+| Schritt | |
+|---|---|
+| **1 Was passiert** | Erklärung; Empfehlung, vorher ein 💾 Backup anzulegen |
+| **2 Salz** | **🎲 Salz erzeugen** (empfohlen: 40 Zeichen in 8 Gruppen, ~200 Bit, ohne 0/O und 1/I) mit 📋 Kopieren und ⬇️ Als Textdatei speichern – oder **✍️ eigene Phrase** (mind. 20 Zeichen, zählt genau wie getippt) |
+| **3 Aufschreiben** | Salz und **Fingerabdruck** des Schlüssels; Bestätigung „Ich habe das Salz aufgeschrieben“ |
+| **4 Erneut eingeben** | Salz von der Notiz abtippen (beim erzeugten Salz sind Groß/klein, Leerzeichen und Striche egal; Einfügen ist gesperrt) |
+| **5 Verschlüsseln** | Zusammenfassung → **🔐 Jetzt verschlüsseln**: das Dashboard startet neu, verschlüsselt die Datenbank **bevor es sie öffnet**, prüft Integrität und Zeilenzahl jeder Tabelle, tauscht die Datei und überschreibt die unverschlüsselte. Der Java-FRN-Server läuft weiter – Stationen bleiben verbunden |
+
+<p align="center"><img src="../images/admin-dbcrypt-2.png" alt="Schritt 2: Salz" width="48%"> <img src="../images/admin-dbcrypt-3.png" alt="Schritt 3: Aufschreiben" width="48%"></p>
+<p align="center"><img src="../images/admin-dbcrypt-4.png" alt="Schritt 4: erneut eingeben" width="48%"> <img src="../images/admin-dbcrypt-fertig.png" alt="Verschlüsselt" width="48%"></p>
+
+**Salz und Schlüssel**
+- Aus dem Salz wird der 256-Bit-Schlüssel abgeleitet: `scrypt(Salz, "N8schicht/SQLCipher/v1/adn-frn-server", N=2¹⁵, r=8, p=1)`.
+  Jedes N8-System hat ein eigenes Etikett – **dasselbe Salz ergibt in jedem System einen anderen Schlüssel**.
+- Gespeichert wird **nur der Schlüssel**, in `/var/lib/frnadn/.dbkey` (JSON, 600, Dienstbenutzer), damit der Dienst unbeaufsichtigt startet.
+  **Das Salz steht nirgends** – es ist dein Wiederherstellungsschlüssel.
+- **Schlüsseldatei verloren** (z. B. nur die Datenbank auf eine neue Maschine kopiert): `sudo frnadn db-key-recover` fragt das Salz und
+  legt `.dbkey` neu an (ein falsches Salz passt nicht zur Datenbank). Ohne Salz und ohne `.dbkey` ist die Datenbank **nicht mehr lesbar**
+  – dann hilft nur ein 💾 Backup.
+- **🔁 Salz wechseln (neuer Schlüssel)**: derselbe Assistent, danach `PRAGMA rekey`.
+- Der **Fingerabdruck** (`XXXX-XXXX`) steht unter *🔐 Datenbank-Verschlüsselung* und *🖥️ Server & Daten* – damit lässt sich ein Salz prüfen.
+
+**Was es schützt – und was nicht**
+- Die Datei für sich – Kopien, Snapshots, eine ausgebaute Platte, eine versehentlich weitergegebene `frnadn.db` – ist ohne Schlüssel
+  nicht lesbar (`file is not a database`).
+- **Nicht** gegen root auf der laufenden Maschine (der Schlüssel liegt dort, der Dienst braucht ihn).
+- **Backups** (`.frnbak`) enthalten die Datenbank weiter **unverschlüsselt im Inneren** – das ganze Backup ist mit seinem eigenen Passwort
+  verschlüsselt – und lassen sich so auf **jeder** Maschine einspielen; beim Einspielen wird die Datenbank sofort mit dem Schlüssel dieser
+  Maschine verschlüsselt. `.dbkey` ist nie im Backup.
+- **Master & Backup**: jeder Server hat seinen eigenen Schlüssel; der Abgleich ist wie bisher mit dem Sync-Schlüssel verschlüsselt.
+
+**Konsole**: `sudo frnadn db-status` (JSON) · `sudo frnadn db-salt` (neues Salz) · `sudo frnadn db-encrypt` (Dienst gestoppt; Salz aus
+`FRNADN_DBSALT` oder Abfrage) · `sudo frnadn db-key-recover`.
+
+**SQLCipher** installieren Installer, `update.sh`, „Update jetzt“ und *🔐 Berechtigungen & sudo → Korrigieren*: zuerst das fertige Paket
+`sqlcipher3-binary` (x86_64), sonst wird `sqlcipher3` gegen `libsqlcipher-dev` aus apt gebaut (Raspberry Pi, ARM). Die
+Berechtigungsprüfung meldet: SQLCipher fehlt · Datenbank unverschlüsselt · verschlüsselt, aber `.dbkey` fehlt; `.dbkey` muss 600 sein.
+
+> Derselbe Assistent kommt in alle N8schicht-Systeme (HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot) – Modul `n8_dbcrypt.py`.
+
 ### Backups
 
 Backups (*Admin → System → 💾 Backup*, `frnadn backup`) enthalten alle Zugangsdaten und sind deshalb **nur für den Superadmin** – kein

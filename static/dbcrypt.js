@@ -177,6 +177,7 @@ $('admin-dbcrypt').addEventListener('click', async e => {
 // after „Encrypt now“: the dashboard restarts and converts the database – wait for it and show the result
 async function dbcProgress() {
     const el = $('admin-dbcrypt'), since = DBC.startedAt || 0;
+    if ($('dbcryptBanner')) $('dbcryptBanner').classList.add('hidden');
     const steps = ['The dashboard restarts', 'Encrypting and checking the database', 'The dashboard answers again'];
     const draw = (n, bad) => { el.innerHTML = `<div class="tile dbc-wiz"><h3>🔐 <span>Encrypting the database</span></h3>
         <ul class="n8-steps">${steps.map((s, i) => `<li class="${i < n ? 'done' : i === n ? (bad ? 'bad' : 'run') : ''}">${esc(dbcT(s))}</li>`).join('')}</ul><div id="dbcRes"></div></div>`; };

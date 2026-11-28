@@ -225,3 +225,4 @@ html[data-theme-mode="light"] .dbc-steps li, html[data-theme-mode="light"] .dbc-
 .news-pic .used { color: #30d158; font-weight: 700; margin-left: auto; }
 .news-pic .unused { color: var(--text-dim); margin-left: auto; }
 .news-pic.up { display: grid; place-items: center; height: 108px; color: var(--text-dim); }
+.md h3, .md h4, .md h5, .md hr, .md .md-gallery, .news-preview h3, .news-preview h4, .news-preview h5, .news-preview .md-gallery { clear: both; }

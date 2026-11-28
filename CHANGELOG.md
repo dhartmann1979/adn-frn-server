@@ -2,6 +2,77 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.34.0 – 2026-11-28
+
+### 🏠 Portal-Seite ist die Startseite · 🖼️ Bilder im News-Text · 🔐 verschlüsselte SQLite-Datenbank mit Assistent
+
+**🏠 Die Portal-Seite ist die Startseite (www → Portal, frn → Live)**
+- Was eine Adresse unter `/` zeigt, entscheidet jetzt in dieser Reihenfolge:
+  1. ein **eigener Eintrag** unter *🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS* („Zeigt“) – unverändert, hat Vorrang;
+  2. **der Name**: `www.…` und die **Hauptdomain** (z. B. `auf-der-nachtschicht.de`) → 📰 Portal; alles, was mit **`frn`** beginnt
+     (`frn.auf-der-nachtschicht.de`, `frn-backup.…`) → 🎙️ Live-Dashboard – der FRN-Name bleibt also beim eigentlichen Server;
+  3. **sonst** (IP-Adresse, andere Namen) die neue Einstellung **Startseite** unter *📰 Portal → ⚙️ Portal-Seite* – Vorgabe
+     **📰 Portal-Seite**, umstellbar auf 🎙️ Live-Dashboard.
+- Das Live-Dashboard gibt es auf jeder Adresse immer auch unter **`/dashboard`**, das Portal unter `/portal`.
+- Auf der Portal-Seite führen 🎙️ Live, 📈 Statistik und Anmelden von `www.…` zur ersten Live-Domain (`https://frn.…/`), auf einer
+  IP-Adresse zu `/dashboard` derselben Adresse.
+- **➕ Domain hinzufügen** schlägt das Ziel nach dem Namen vor (www → Portal, frn → Live). Ist die Portal-Seite aus, zeigt jede Adresse
+  wie bisher das Dashboard. `/api/info` meldet zusätzlich `start` (`portal` / `live`).
+
+**🖼️ Bilder im Text der News (Autorensystem)**
+- Im Editor neu: **🖼️ Bilder im Text** – **📤 Bilder hinzufügen** (mehrere auf einmal), Bilder **in den Text ziehen** oder mit
+  **Strg+V einfügen**. Jedes Bild wird im Browser verkleinert (max. 1600 × 1200 px), sofort in **SQLite** gespeichert (neue Tabelle
+  `news_images`) und an der Cursor-Stelle eingefügt: `![Beschreibung](bild:12)`. **＋ Einfügen** und **🗑** je Bild, ✓ = steht im Text.
+- Darstellung: allein in einer Zeile über die ganze Breite mit Bildunterschrift · `bild:12 rechts` / `links` mit Textumfluss ·
+  `bild:12 klein` · **mehrere Bilder in einer Zeile = Galerie** (2–4 nebeneinander) · im Satz als kleines Bild. Vorschau im Editor live.
+- Auf der Portal-Seite öffnet ein Klick das Bild **groß** (◀ ▶ und Pfeiltasten blättern, Esc schließt).
+- Sicher wie das Themenbild: nur JPEG/PNG/WebP, höchstens 1,5 MB, Inhalt geprüft; höchstens 40 Bilder je News. Bilder eines
+  **Entwurfs** sehen nur Admins (`/api/portal/images/<Nummer>`), Besucher nur Bilder veröffentlichter News (mit Browser-Cache).
+- Beim Speichern werden Bilder entfernt, die nicht mehr im Text stehen; Löschen einer News löscht ihre Bilder; Bilder einer fremden
+  News werden nicht übernommen; nie gespeicherte Uploads verschwinden nach einem Tag.
+- In der News-Liste zeigt 🖼️ *n* die Zahl der Bilder. **Master & Backup** gleicht die Bilder mit ab; im 💾 Backup sind sie ohnehin.
+- Protokoll: `news_image_added`, `news_image_deleted`.
+
+**🔐 Verschlüsselte SQLite-Datenbank (N8 DB-Crypt) – mit Assistent Schritt für Schritt**
+- Die Datenbank `frnadn.db` (Einstellungen, Benutzer, FRN-Konten und -Passwörter, Listen, Statistik, Chat, News) kann jetzt mit
+  **SQLCipher** verschlüsselt werden (AES-256 je Seite, HMAC-SHA512). Neues Modul `frnadn/n8_dbcrypt.py` – dasselbe Modul kommt in
+  alle N8schicht-Systeme.
+- **Salz statt Passwort**: Du wählst ein **Salz** – erzeugt (40 Zeichen in 8 Gruppen, ~200 Bit, ohne 0/O und 1/I) oder eine eigene Phrase
+  (mind. 20 Zeichen). Daraus wird der 256-Bit-Schlüssel abgeleitet (scrypt N=2¹⁵, r=8, p=1, mit einem Etikett je System – dasselbe Salz
+  ergibt in jedem N8-System einen anderen Schlüssel). Gespeichert wird **nur der Schlüssel** (`<Daten>/.dbkey`, 600), damit der Dienst
+  von selbst startet; **das Salz steht nirgends** – es ist der Wiederherstellungsschlüssel.
+- **Neue Installationen: verschlüsselt ist die Vorgabe.** `install.sh` hat den neuen **Schritt 5 „Datenbank verschlüsseln“** (jetzt 9
+  Schritte): SQLCipher installieren, Salz erzeugen und groß anzeigen → aufschreiben → zur Kontrolle abtippen (oder eigene Phrase
+  zweimal); die Datenbank wird gleich verschlüsselt angelegt. `FRNADN_DB_ENCRYPT=0` schaltet es ab, `FRNADN_DBSALT_FILE` liefert ein
+  Salz; mit `FRNADN_YES=1` liegt das erzeugte Salz nur für root in `/root/adn-frn-server-salz.txt`.
+- **Bestehende Installationen: nach dem Update ein Hinweisbalken** für Admins – „🔐 Die Datenbank ist noch nicht verschlüsselt“ mit
+  **🧭 Assistent starten** (nur Superadmin) und **Später (7 Tage)**; im Menü steht bis dahin ein „!“ an
+  *System → 🔐 Datenbank-Verschlüsselung*.
+- **Der Assistent** (*Admin → System → 🔐 Datenbank-Verschlüsselung*): 1 Was passiert (mit Hinweis auf ein Backup) · 2 Salz (🎲 erzeugen,
+  📋 kopieren, ⬇️ als Textdatei, oder ✍️ eigene Phrase mit Längenanzeige) · 3 Aufschreiben (mit **Fingerabdruck** des Schlüssels und
+  Bestätigung) · 4 Erneut eingeben (von der Notiz – Einfügen gesperrt, Groß/klein, Leerzeichen und Striche egal) · 5 **🔐 Jetzt
+  verschlüsseln**. Das Dashboard startet neu und verschlüsselt die Datenbank **bevor es sie öffnet**: Export in eine verschlüsselte Kopie,
+  Prüfung (Integrität, Zeilenzahl **jeder** Tabelle), Tausch, die unverschlüsselte Datei wird überschrieben und gelöscht. Geht etwas schief,
+  bleibt alles, wie es war, und der Grund steht im Assistenten. Der Java-FRN-Server läuft weiter.
+- Danach: Status mit Bibliothek, Fingerabdruck, seit wann und von wem; **🔁 Salz wechseln (neuer Schlüssel)** über denselben Assistenten
+  (SQLCipher-Rekey). *🖥️ Server & Daten* zeigt die Verschlüsselung mit Fingerabdruck.
+- **Konsole**: `frnadn db-status` · `frnadn db-salt` · `frnadn db-encrypt` · **`frnadn db-key-recover`** (Schlüsseldatei verloren → aus dem
+  Salz neu anlegen; ein falsches Salz passt nicht).
+- **Backups bleiben überall einspielbar**: im `.frnbak` liegt die Datenbank wie bisher unverschlüsselt im Inneren (das Backup ist mit seinem
+  Passwort verschlüsselt); beim Einspielen wird sie sofort mit dem Schlüssel der Maschine verschlüsselt. `.dbkey` ist nie im Backup.
+  **Master & Backup**: jeder Server hat seinen eigenen Schlüssel, der Abgleich bleibt mit dem Sync-Schlüssel verschlüsselt.
+- **SQLCipher** installieren Installer, `update.sh`, „Update jetzt“ und *🔐 Berechtigungen & sudo → Korrigieren*: erst das fertige Paket
+  `sqlcipher3-binary` (x86_64), sonst Bau von `sqlcipher3` gegen `libsqlcipher-dev` (Raspberry Pi/ARM). Die **Berechtigungsprüfung** meldet
+  fehlendes SQLCipher, eine unverschlüsselte Datenbank und eine verschlüsselte ohne `.dbkey`; `.dbkey` wird auf 600 geprüft und korrigiert.
+- Protokoll: `dbcrypt_encrypt`, `dbcrypt_rekey`, `dbcrypt_later`.
+
+**Doku & Tests**
+- [`docs/de/portal.md`](docs/de/portal.md): Abschnitte „🏠 Startseite“ und „🖼️ Bilder im Text“; [`docs/de/sicherheit.md`](docs/de/sicherheit.md):
+  „🔐 Verschlüsselte Datenbank“ mit allen Schritten; [`docs/de/installation.md`](docs/de/installation.md): Schritt 5; Admin-Portal und README
+  ergänzt, neue Bilder.
+- Neue Tests `tests/test_dbcrypt.py` (Salz, Verschlüsseln beim Start, Rekey, Wiederherstellen, Backups, Assistent, Hinweisbalken) sowie
+  Startseite und Bilder im Text in `tests/test_portal.py`.
+
 ## 2.33.0 – 2026-11-27
 
 ### 🧩 Portal-Seite: Widgets am Rand mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway

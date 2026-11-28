@@ -5,7 +5,11 @@
 Seit **2.24.0** hat der ADN-FRN-Server eine öffentliche **Portal-Seite mit News** der Betreiber – unter `/portal` und auf Wunsch
 unter einer **eigenen Domain mit Let's-Encrypt-Zertifikat** (z. B. `news.auf-der-nachtschicht.de`).
 
-<p align="center"><img src="../images/portal.png" alt="Portal-Seite" width="95%"></p>
+Seit **2.34.0** ist die Portal-Seite die **Startseite**: `www.…` (und die Hauptdomain) zeigen das Portal, `frn.…` das Live-Dashboard,
+und die News können **Bilder im Text** haben – siehe [🏠 Startseite](#-startseite-www--portal-frn--live) und
+[🖼️ Bilder im Text](#️-bilder-im-text).
+
+<p align="center"><img src="../images/portal-startseite.png" alt="Portal-Seite als Startseite" width="95%"></p>
 
 ## Was Besucher sehen
 
@@ -57,6 +61,8 @@ Formatierung im Text (auch im Begrüßungstext):
 | `> Zitat` · `---` | Hinweis-Kasten · Trennlinie |
 | Leerzeile | neuer Absatz |
 
+| `![Beschreibung](bild:12)` | Bild im Text (seit 2.34, siehe unten) |
+
 Alles andere wird **als Text** angezeigt: HTML oder Skripte eines Autors erreichen nie einen Besucher (der Text wird erst vollständig
 maskiert, dann formatiert). Grenzen: Titel 140, Anreißer 400, Text 20 000 Zeichen.
 
@@ -76,6 +82,57 @@ maskiert, dann formatiert). Grenzen: Titel 140, Anreißer 400, Text 20 000 Zeich
 
 Mit **Master & Backup** gehen News und diese Einstellungen beim stündlichen Abgleich mit zum Backup – nur die Portal-Domain bleibt je
 Server eigen.
+
+### 🖼️ Bilder im Text
+
+Seit **2.34.0** kann jede News beliebig viele Bilder im Text haben (höchstens 40) – zusätzlich zum Themenbild.
+
+<p align="center"><img src="../images/admin-news-bilder.png" alt="News-Editor mit Bildern im Text" width="90%"></p>
+
+- Im Editor unter dem Text: **🖼️ Bilder im Text** mit **📤 Bilder hinzufügen** (mehrere auf einmal). Bilder lassen sich auch direkt
+  **in den Text ziehen** oder mit **Strg+V einfügen** (z. B. ein Screenshot).
+- Jedes Bild wird **im Browser verkleinert** (höchstens 1600 × 1200 px, WebP/JPEG), sofort in **SQLite** gespeichert (Tabelle
+  `news_images`) und an der Cursor-Stelle als `![Beschreibung](bild:12)` eingefügt. Die Beschreibung (aus dem Dateinamen, im Text
+  änderbar) ist Alternativtext und Bildunterschrift.
+- **＋ Einfügen** setzt ein vorhandenes Bild erneut an die Cursor-Stelle, **🗑** löscht es (auch aus dem Text). ✓ = steht im Text.
+- Darstellung:
+
+  | Schreiben | ergibt |
+  |---|---|
+  | `![Mast](bild:12)` allein in einer Zeile | Bild über die ganze Breite mit Bildunterschrift |
+  | `![Shack](bild:13 rechts)` · `… links` | Bild rechts bzw. links, der Text fließt daneben |
+  | `![Detail](bild:14 klein)` | kleiner, zentriert |
+  | `![a](bild:15) ![b](bild:16) ![c](bild:17)` in einer Zeile | **Galerie** (2–4 nebeneinander) |
+  | `… im Satz ![x](bild:18) …` | kleines Bild in der Zeile |
+
+- Auf der Portal-Seite öffnet ein Klick das Bild **groß** (Pfeile/Tasten ◀ ▶ blättern durch alle Bilder des Artikels, Esc schließt).
+- **Bilder eines Entwurfs** sehen nur Admins; Besucher bekommen nur Bilder veröffentlichter News (`/api/portal/images/<Nummer>`).
+- Beim **Speichern** werden Bilder der News entfernt, die nicht mehr im Text stehen; **Löschen** einer News löscht auch ihre Bilder.
+  Bilder einer anderen News lassen sich nicht übernehmen.
+- Wie das Themenbild: nur **JPEG, PNG oder WebP**, höchstens 1,5 MB, der Inhalt wird geprüft (kein SVG, kein HTML).
+- **Master & Backup**: die Bilder gehen beim Abgleich mit auf das Backup; im **💾 Backup** sind sie ohnehin (Datenbank).
+- Protokoll: `news_image_added`, `news_image_deleted`.
+
+<p align="center"><img src="../images/portal-news-bilder.png" alt="Artikel mit Bildern und Galerie" width="62%"> <img src="../images/portal-bild-gross.png" alt="Bild groß" width="34%"></p>
+
+## 🏠 Startseite: www → Portal, frn → Live
+
+Seit **2.34.0** ist die **📰 Portal-Seite die Startseite**. Was eine Adresse unter `/` zeigt, entscheidet in dieser Reihenfolge:
+
+1. **Eigener Eintrag** unter *🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS* („Zeigt“) – hat immer Vorrang.
+2. **Nach dem Namen**: `www.…` und die **Hauptdomain** (z. B. `auf-der-nachtschicht.de`) → 📰 Portal;
+   alles, was mit **`frn`** beginnt (`frn.auf-der-nachtschicht.de`, `frn-backup.…`) → 🎙️ Live-Dashboard.
+3. **Sonst** (IP-Adresse, andere Namen): die **Startseite** aus *📰 Portal → ⚙️ Portal-Seite* – Vorgabe **📰 Portal-Seite**,
+   umstellbar auf 🎙️ Live-Dashboard.
+
+Das **Live-Dashboard** gibt es auf jeder Adresse immer auch unter **`/dashboard`**, das Portal unter **`/portal`**. Auf der Portal-Seite
+führen 🎙️ Live, 📈 Statistik und Anmelden zur ersten Live-Domain (z. B. von `www.…` zu `https://frn.…/`) bzw. – bei einer IP-Adresse –
+zu `/dashboard` derselben Adresse. Ist die Portal-Seite ausgeschaltet, zeigt jede Adresse das Dashboard wie bisher.
+
+<p align="center"><img src="../images/admin-portal-startseite.png" alt="Portal-Seite – Startseite einstellen" width="90%"></p>
+
+> Damit `www.…` mit HTTPS funktioniert, muss die Domain unter *🔒 Domains & HTTPS* eingetragen sein (sie kommt dann aufs
+> Let's-Encrypt-Zertifikat) – beim Eintragen schlägt der Server das Ziel nach dem Namen vor.
 
 ## 🌐 Domains: Live oder Portal
 

@@ -14,12 +14,12 @@ mit denselben Gruppen in derselben Reihenfolge:
 | Gruppe | Einträge |
 |---|---|
 | 📡 **Betrieb** | ⚙️ Einstellungen (Zweige: FRN-Server, SystemManager, Operator, Dashboard, Daten) · 🏠 Räume · 🛡️ Server-Listen · 🔑 FRN-Konten · 📥 Import · 📜 Protokolle |
-| 📰 **Portal** (seit 2.24) | 📝 News · ⚙️ Portal-Seite – nur Admins sind Autoren, siehe [Portal-Seite](portal.md) |
+| 📰 **Portal** (seit 2.24) | 📝 News (seit 2.34 mit Bildern im Text) · ⚙️ Portal-Seite (seit 2.34: Startseite) · 🧩 Widgets – nur Admins sind Autoren, siehe [Portal-Seite](portal.md) |
 | 👥 **Benutzer & Zugang** | 👥 Benutzer · 🔑 Sitzungen · 📜 Protokoll |
 | ✉️ **E-Mail** (seit 2.25) | 📮 Mailserver · 📬 Postfächer · 🛡️ DMARC & BIMI · 🧾 DNS-Vorlagen – siehe [E-Mail](email.md) |
 | 🌐 **Netz, Ports & Domains** | 🔌 Ports · 🔒 Domains & HTTPS · ✉️ Mail-Domains |
 | 🎨 **Darstellung** | 🎨 Aussehen (Theme) · 🔗 Links |
-| 🖥️ **System** | 🖥️ Server & Daten · ⬆️ Update · 🧩 Dienste · 🔐 Berechtigungen & sudo · 💓 Keep-Alive · 💥 Abstürze · 💾 Backup (nur Superadmin) |
+| 🖥️ **System** | 🖥️ Server & Daten · ⬆️ Update · 🧩 Dienste · 🔐 Berechtigungen & sudo · 💓 Keep-Alive · 💥 Abstürze · 💾 Backup (nur Superadmin) · 🔐 Datenbank-Verschlüsselung (seit 2.34, Assistent nur Superadmin – siehe [Sicherheit](sicherheit.md#-verschlüsselte-datenbank-n8-db-crypt-seit-234)) |
 
 Alle Gruppen sind **anfangs zugeklappt** – offen ist nur die Gruppe der gerade gewählten Seite; seit 2.14.2 hängen die Abschnitte der Einstellungen als Zweige darunter (ein Zweig zeigt nur diesen Abschnitt). Auf dem Handy wird das Menü zu einer aufklappbaren Leiste. Kacheln einer Reihe sind gleich hoch.
 
@@ -129,7 +129,7 @@ Benutzer des Dashboards (nicht zu verwechseln mit FRN-Konten). Den Superadmin ka
 
 <p align="center"><img src="../images/admin-system.png" alt="Server & Daten" width="90%"></p>
 
-FRN-Server (Dienst, Port, Version, Pfade), Datenbank (Zeilen, Größe, Cache) und Maschine (Last, Speicher, Platte). Das Backup hat seit 2.14.2 einen eigenen Eintrag **System → 💾 Backup**. Update, Dienste, Berechtigungen und Keep-Alive haben seit 2.14.0 eigene Einträge unter **System**.
+FRN-Server (Dienst, Port, Version, Pfade), Datenbank (Zeilen, Größe, Cache, seit 2.34 **Verschlüsselung** mit Fingerabdruck oder Knopf zum Assistenten) und Maschine (Last, Speicher, Platte). Das Backup hat seit 2.14.2 einen eigenen Eintrag **System → 💾 Backup**. Update, Dienste, Berechtigungen und Keep-Alive haben seit 2.14.0 eigene Einträge unter **System**.
 
 | Knopf | Wirkung |
 |---|---|
