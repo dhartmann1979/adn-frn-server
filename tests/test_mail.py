@@ -267,8 +267,23 @@ def test_direct_check(monkeypatch):
     def blocked(h, fam, timeout=8.0):
         raise OSError("timed out")
     monkeypatch.setattr(mailcfg, "_smtp_banner", blocked)
+    monkeypatch.setattr(mailcfg, "_tcp_open", lambda h, p, timeout=6.0: p in (587, 2525))   # 2.35.1: ways out for an upstream
     zone[("example.org", "TXT")] = ["v=spf1 include:_spf.provider.de -all"]
     del zone[("192.0.2.5", "PTR")]
     r = mailcfg.direct_check(D, {"dkim": {"example.org": "XYZ"}}, {"v4": ["192.0.2.5"], "v6": []})
     st = {c["key"]: c["status"] for c in r["checks"]}
     assert not r["ok"] and st["port25_IPv4"] == st["ptr_192.0.2.5"] == st["spf_example.org"] == st["dkim_example.org"] == "bad"
+    up = [c for c in r["checks"] if c["key"] == "upstream_ports"][0]
+    assert up["status"] == "warn" and up["detail"] == "offen: 587, 2525" and "587/2525" in up["fix"]
+
+
+def test_ports_page_mail(client):
+    """2.35.1: outgoing mail ports – direct = 25, upstream = its port (587/465/2525), plus DNS and HTTPS."""
+    client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers={"X-N8": "1"})
+    client.A.ctx.settings.update({"mail.enabled": True, "mail.domains": "example.org", "mail.outbound": "direct"}, "t")
+    g = [x for x in client.get("/api/admin/ports").json()["groups"] if x["title"].startswith("✉️")][0]
+    out = {r["key"]: r["value"] for r in g["rows"] if r["dir"] == "out"}
+    assert out == {"mail.direct": 25, "mail.dns": 53, "mail.https": 443}
+    client.A.ctx.settings.update({"mail.outbound": "relay", "mail.relay_host": "mail.smtp2go.com", "mail.relay_port": 2525}, "t")
+    g = [x for x in client.get("/api/admin/ports").json()["groups"] if x["title"].startswith("✉️")][0]
+    assert {r["key"]: r["value"] for r in g["rows"] if r["dir"] == "out"}["mail.up"] == 2525

@@ -59,7 +59,7 @@ wieder ergänzt. Jeder Schritt steht im 📜 Protokoll.
 | **Versand** (seit 2.35) | 📤 Direkt | **📤 Direkt:** dieser Server stellt selbst beim MX des Empfängers zu (Gmail, Outlook, GMX …). **🔁 Über den Upstream:** alles läuft über den Smarthost deines Anbieters. Die Upstream-Felder erscheinen nur bei „Über den Upstream“ und bleiben beim Umschalten erhalten. Wer bis 2.34 einen Upstream eingetragen hatte, behält „Über den Upstream“ |
 | **Direkt: senden über** | Nur IPv4 | Nur IPv4 (empfohlen) · zuerst IPv4, bei Bedarf IPv6 · IPv4 und IPv6. Gmail lehnt IPv6-Mails ohne passenden PTR ab – deshalb ist IPv4 die Vorgabe |
 | Upstream (Smarthost) | leer | nur bei „Über den Upstream“: z. B. `smtp.provider.de` |
-| Upstream-Port / -Verschlüsselung | 587 / STARTTLS | oder 465 / TLS von Anfang an – **immer verschlüsselt**, Zertifikat des Upstreams wird geprüft (`secure`) |
+| Upstream-Port / -Verschlüsselung | 587 / STARTTLS | Auswahl **587** (STARTTLS), **465** (TLS von Anfang an) oder **2525** (STARTTLS, Ausweich-Port vieler Relay-Dienste) – **immer verschlüsselt**, Zertifikat des Upstreams wird geprüft (`secure`) |
 | Upstream-Benutzer / -Passwort | leer | Zugang beim Anbieter (SASL) |
 | SPF des Upstreams | leer | z. B. `include:_spf.provider.de` – kommt in die SPF-Vorlage |
 | Port 25: Verschlüsselung Pflicht | aus | an = andere Mailserver müssen STARTTLS nutzen (die wenigen ohne TLS werden abgelehnt, auch Prüftools wie MXToolbox: „530 Must issue a STARTTLS command first“; RFC 3207 rät bei öffentlichen MX davon ab) |
@@ -108,6 +108,27 @@ solche Mails nur an, wenn **alles** passt. Die Kachel **🩺 Direktversand** pr�
 | **DKIM** je Domain | der veröffentlichte Schlüssel muss zum Schlüssel des Servers passen | TXT `n8mail._domainkey.<domain>` |
 | **DMARC** je Domain | Gmail verlangt DMARC | TXT `_dmarc.<domain>` |
 | **Sperrliste** Spamhaus ZEN | gelistete Adressen werden abgewiesen | bei öffentlichen DNS-Resolvern nicht prüfbar (⚪) – dann von Hand auf check.spamhaus.org |
+
+#### Welche Ports braucht der Versand?
+
+**Zwischen Mailservern gibt es nur Port 25** – Gmail, Outlook & Co. nehmen Mails von anderen Servern ausschließlich auf Port 25 an
+(mit STARTTLS). Die Ports 465 und 587 sind für **Mailprogramme und Smarthosts** (mit Anmeldung) da; einen „modernen“ Ersatzport für den
+Direktversand gibt es nicht. Wenn dein Anbieter Port 25 ausgehend sperrt (bei Heimanschlüssen und vielen Clouds üblich), bleibt:
+Port 25 freischalten lassen **oder** auf **🔁 Über den Upstream** umstellen.
+
+| Richtung | Port | wofür |
+|---|---|---|
+| ausgehend | **25** | 📤 Direktversand an den MX des Empfängers |
+| ausgehend | **587** | 🔁 Upstream mit STARTTLS (Standard) |
+| ausgehend | **465** | 🔁 Upstream mit TLS von Anfang an |
+| ausgehend | **2525** | 🔁 Upstream, Ausweich-Port vieler Relay-Dienste (z. B. SMTP2GO, Mailjet, Brevo), wenn auch 587 gesperrt ist |
+| ausgehend | 53 (UDP/TCP), 443 | DNS der Empfänger, Let's Encrypt, Prüfungen |
+| eingehend | 25 · 465 · 587 · 993 | Empfang (MX) · Mailprogramme senden (SMTPS, Submission) · Mailprogramme lesen (IMAPS) |
+
+Ist Port 25 gesperrt, prüft **🩺 Direktversand prüfen** zusätzlich, welche der Ports **587, 465 und 2525** ausgehend offen sind, und
+schlägt den passenden Upstream vor. Unter **🌐 Netz, Ports & Domains → 🔌 Ports** stehen alle Mail-Ports – ausgehend je nach Versandart.
+
+<p align="center"><img src="../images/admin-ports-mail.png" alt="Ports – E-Mail" width="90%"></p>
 
 Die öffentliche Adresse ermittelt der Server selbst (hinter NAT über `api4.ipify.org`); das Ergebnis bleibt gespeichert, oben im Mailserver
 erscheint ein Hinweis, solange etwas fehlt. **Testmail:** im Webmail an deine Gmail-Adresse schreiben, dort *⋮ → Original anzeigen* –

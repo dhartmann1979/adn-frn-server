@@ -797,6 +797,11 @@ N8Kit.i18n.add({
         'Picture: JPEG, PNG or WebP only.': 'Bild: nur JPEG, PNG oder WebP.',
         'Picture: the file is not what it claims to be.': 'Bild: die Datei ist nicht das, was sie vorgibt.',
         'At most 40 pictures per news item.': 'Höchstens 40 Bilder je News.',
+        // 2.35.1: ports for sending
+        '587, = STARTTLS, 465 = TLS from the start, 2525 = STARTTLS on the alternative port of many relay services (when 587 is blocked too)': '587 = STARTTLS, 465 = TLS von Anfang an, 2525 = STARTTLS auf dem Ausweich-Port vieler Relay-Dienste (wenn auch 587 gesperrt ist)',
+        '587 = STARTTLS, 465 = TLS from the start, 2525 = STARTTLS on the alternative port of many relay services (when 587 is blocked too)': '587 = STARTTLS, 465 = TLS von Anfang an, 2525 = STARTTLS auf dem Ausweich-Port vieler Relay-Dienste (wenn auch 587 gesperrt ist)',
+        '587 – Submission (STARTTLS)': '587 – Submission (STARTTLS)', '465 – SMTPS (TLS)': '465 – SMTPS (TLS)', '2525 – alternative (STARTTLS)': '2525 – Ausweich-Port (STARTTLS)',
+        'Upstream port': 'Upstream-Port',
         // 2.34.1: install SQLCipher from the assistant
         'SQLCipher is not installed on this server yet. „Install now“ runs „Fix“ (Permissions & sudo) – it installs SQLCipher; on a Raspberry Pi it is built and takes a few minutes. No restart needed': 'SQLCipher ist auf diesem Server noch nicht installiert. „Jetzt installieren“ führt „Korrigieren“ (Berechtigungen & sudo) aus – es installiert SQLCipher; auf einem Raspberry Pi wird es gebaut und dauert ein paar Minuten. Kein Neustart nötig',
         'Install SQLCipher now': 'SQLCipher jetzt installieren', 'Permissions & sudo': 'Berechtigungen & sudo',

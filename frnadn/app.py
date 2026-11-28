@@ -2861,6 +2861,20 @@ _PORT_GROUPS = [
 ]
 
 
+def _mail_out_ports(vals: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """2.35.1: the outgoing ports of the mail server – depending on direct sending or upstream."""
+    r = lambda k, lab, port, h, pr="TCP": {"key": k, "label": lab, "dir": "out", "proto": pr, "help": h, "value": port, "readonly": True}  # noqa: E731
+    if mailcfg.outbound(vals) == "relay":
+        tls = "TLS von Anfang an" if vals.get("mail.relay_tls") == "tls" else "STARTTLS"
+        rows = [r("mail.up", "Upstream", int(vals.get("mail.relay_port") or 587), f"{vals.get('mail.relay_host')} – {tls}, Zertifikat geprüft")]
+    else:
+        rows = [r("mail.direct", "SMTP direkt (MX)", 25, "Zustellung an Gmail, Outlook & Co. – einziger Port zwischen Mailservern (STARTTLS); "
+                                                            "ist er beim Anbieter gesperrt: Versand über einen Upstream (587, 465 oder 2525)")]
+    rows += [r("mail.dns", "DNS", 53, "MX, SPF, DKIM, DMARC, DANE/MTA-STS der Empfänger nachschlagen", "UDP/TCP"),
+             r("mail.https", "HTTPS", 443, "Let's Encrypt, Sperrlisten- und Adressprüfung (🩺 Direktversand prüfen)")]
+    return rows
+
+
 def _web_port() -> int:
     return int(os.environ.get("FRNADN_PORT", "8080") or 8080)
 
@@ -2886,9 +2900,7 @@ async def admin_ports(request: Request):
                                 {"key": "mail.465", "label": "SMTPS", "dir": "in", "proto": "TCP", "help": "Senden aus Mailprogrammen, TLS von Anfang an", "value": 465, "readonly": True},
                                 {"key": "mail.587", "label": "Submission", "dir": "in", "proto": "TCP", "help": "Senden aus Mailprogrammen, STARTTLS Pflicht", "value": 587, "readonly": True},
                                 {"key": "mail.993", "label": "IMAPS", "dir": "in", "proto": "TCP", "help": "Lesen in Mailprogrammen (TLS)", "value": 993, "readonly": True},
-                                {"key": "mail.up", "label": "Upstream", "dir": "out", "proto": "TCP",
-                                 "help": vals.get("mail.relay_host") or "direkt zustellen (ausgehend Port 25)",
-                                 "value": vals.get("mail.relay_port") if vals.get("mail.relay_host") else 25, "readonly": True}]})
+                                *_mail_out_ports(vals)]})
     note = "Gespeichert, aber noch nicht aktiv – Dashboard bzw. FRN-Server neu starten." if (ctx.dashboard_restart_needed or ctx.restart_needed) else ""
     return {"intro": "Alle Ports des ADN-FRN-Servers an einer Stelle. Eingehend: in Firewall und Router freigeben, wenn das von außen "
                      "erreichbar sein soll. Ausgehend: die Gegenstelle muss erreichbar sein.",

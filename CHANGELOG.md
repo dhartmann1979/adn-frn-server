@@ -2,6 +2,21 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.35.1 – 2026-11-28
+
+### ✉️ Ports für den Versand: 587 · 465 · 2525 für den Upstream, Port 25 für den Direktversand – übersichtlich und geprüft
+
+- **Klarstellung:** Mailserver sprechen untereinander **nur Port 25** – Gmail, Outlook & Co. nehmen Mails von anderen Servern ausschließlich
+  dort an. 465 und 587 sind für Mailprogramme und Smarthosts (mit Anmeldung). Einen anderen Port für den Direktversand gibt es nicht; ist
+  Port 25 gesperrt, geht der Versand über einen Upstream.
+- **Upstream-Port als Auswahl:** **587** (Submission, STARTTLS), **465** (SMTPS, TLS) und neu **2525** (STARTTLS, Ausweich-Port vieler
+  Relay-Dienste wie SMTP2GO, Mailjet oder Brevo – wenn auch 587 gesperrt ist). Ein anderer Wert bleibt als „eigener Wert“ wählbar.
+- **🩺 Direktversand prüfen:** Ist Port 25 gesperrt, prüft der Server zusätzlich, welche der Ports **587, 465 und 2525** ausgehend offen
+  sind („Ausgehend für einen Upstream: offen: 587, 2525“), und schlägt vor, auf „🔁 Über den Upstream“ umzustellen.
+- **🌐 Netz, Ports & Domains → 🔌 Ports:** Die Gruppe ✉️ E-Mail zeigt die **ausgehenden** Ports passend zur Versandart – direkt: **25**,
+  Upstream: dessen Port (587/465/2525) mit Host und Verschlüsselung – dazu **DNS 53** (UDP/TCP) und **HTTPS 443**.
+- Doku [`docs/de/email.md`](docs/de/email.md): „Welche Ports braucht der Versand?“ mit Tabelle und Bild; Tests für Ports-Seite und Prüfung.
+
 ## 2.35.0 – 2026-11-28
 
 ### ✉️ Mailserver: Versand wahlweise direkt oder über den Upstream – auch an Gmail · 🩺 Direktversand prüfen

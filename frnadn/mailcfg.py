@@ -535,6 +535,15 @@ def check_record(r: Dict[str, Any]) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- 🩺 direct sending: what receivers like Gmail check (2.35)
 PROBE_DOMAIN = "gmail.com"
+UPSTREAM_PROBES = [(587, "smtp.gmail.com"), (465, "smtp.gmail.com"), (2525, "mail.smtp2go.com")]
+
+
+def _tcp_open(host: str, port: int, timeout: float = 6.0) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 DNSBL = "zen.spamhaus.org"
 
 
@@ -596,6 +605,14 @@ def direct_check(s: Dict[str, Any], state: Dict[str, Any], ips: Optional[Dict[st
         except OSError as e:
             add(f"port25_{nm}", f"Port 25 ausgehend ({nm})", "bad", f"{mxhost}: {e}",
                 "Dein Anbieter sperrt Port 25 ausgehend – freischalten lassen (oft eine Einstellung im Kundenbereich) oder über einen Upstream senden.")
+            # 2.35.1: Mailserver untereinander sprechen nur Port 25 – es gibt keinen anderen Port für den Direktversand. Für einen
+            # Upstream (Smarthost) reichen 587, 465 oder 2525: welche davon gehen hier raus?
+            if fam == socket.AF_INET:
+                open_ = [str(p) for p, h in UPSTREAM_PROBES if _tcp_open(h, p)]
+                add("upstream_ports", "Ausgehend für einen Upstream", "warn" if open_ else "bad",
+                    ("offen: " + ", ".join(open_)) if open_ else "587, 465 und 2525 sind auch gesperrt",
+                    ("Versand auf „🔁 Über den Upstream“ stellen und einen Smarthost mit Port " + "/".join(open_) + " eintragen.") if open_ else
+                    "Ausgehende Mail-Ports sind ganz gesperrt – beim Anbieter freischalten lassen.")
     # 2) reverse DNS (PTR) – forward confirmed, ideally mail.<domain>
     if not send:
         add("ptr", "Reverse-DNS (PTR)", "bad", "Keine öffentliche Adresse gefunden.", "Für den Direktversand braucht der Server eine öffentliche IPv4-Adresse.")
