@@ -2,6 +2,20 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.47.0 – 2026-11-29
+
+### 🛡️ Vergebene Admin-Rechte und Stummschaltungen sofort sichtbar
+
+- Der Java-FRN-Server teilt einer Station ihre neue Rolle (`AL=`) erst bei der nächsten Anmeldung mit. Bisher blieb ein frisch
+  ernannter Admin deshalb im Portal und im N8-Client ohne 🛡️, bis er sich neu verbunden hatte.
+- Neu: Das Portal wertet die Moderationsbefehle im Java-Log aus (`AARequest`, `DARequest`, `MCRequest`, `UMRequest`, Kennung = Client-`ID`
+  laut FRN-Protokoll) und ändert Rolle bzw. Stumm-Zustand der Station sofort – Live-Liste, Detailansicht, 📇 Stations
+  (`stations.role`) und die Antwort von `/api/n8/hello` zeigen das neue Abzeichen ohne Neuanmeldung.
+- Nur glaubwürdige Befehle zählen: Admin-Rechte vergeben oder entziehen (AA/DA) nur vom **Server-Owner** (`AL=OWNER`), wie es das
+  FRN-Protokoll vorsieht; Stummschalten von Owner, Raum-Owner oder Admin. Owner und Raum-Owner werden nie herabgestuft.
+- Ereignisprotokoll: *„DL3CCC (Carla) is admin now in Test“*, *„… is no longer admin …“*, *„… muted …“*, *„… unmuted …“*.
+- Gegenstück: N8-Client 1.23.0 sendet die Moderationsbefehle jetzt im Protokollformat (`<ID>` statt `<IP>`).
+
 ## 2.46.0 – 2026-11-29
 
 ### 👑 Owner, Admin und 🌙 N8-Client sichtbar – in Stationsliste, Detailansicht und Stationsverzeichnis

@@ -111,6 +111,9 @@ Ein Klick auf eine Station öffnet ihre Detailansicht. Moderiert wird – wie be
 - **Rolle** – 👑 *Owner* (Besitzer des Servers), 👑 *Room owner* (Besitzer des Raums, `NETOWNER`), 🛡️ *Admin*. Sie kommt aus der Antwort des
   Java-FRN-Servers bei der Anmeldung (`AL=`) und steht in der **Stationsliste** vor dem Rufzeichen, in der **Detailansicht** als Pill
   und im Reiter **📇 Stations** (Rolle bei der letzten Anmeldung).
+- **Sofort nach der Vergabe (seit 2.47)** – ernennt der Server-Owner eine Station zum Admin (`AA`) oder entzieht die Rechte (`DA`),
+  zeigt das Portal die neue Rolle sofort, nicht erst nach der nächsten Anmeldung der Station; ebenso Stummschalten/Aufheben
+  (`MC`/`UM`). Ausgewertet werden die Zeilen `AARequest […]` usw. im Java-Log; AA/DA zählen nur vom Owner, wie im FRN-Protokoll.
 - **N8-Abzeichen** – hinter dem Rufzeichen, wenn die Station den **N8-Client** nutzt; der Tooltip und die Detailansicht nennen Version,
   System und bei Crosslink/Gateway die Betriebsart, z. B. *N8-Client 1.22.0 · Linux · Gateway*. Ist die Station gerade nicht online,
   zeigt die Detailansicht den zuletzt gemeldeten Stand mit Zeit.

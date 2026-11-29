@@ -143,6 +143,12 @@ class Live:
     def config_changed(self, text: str) -> None:
         self._event("config", text)
 
+    def acl_changed(self, room: str, c, cmd: str) -> None:
+        """2.47: admin rights or mute changed by the owner/an admin – keep the role with the station (portal, N8-Client)."""
+        self._station(c, room, time.time())
+        what = {"AA": "is admin now", "DA": "is no longer admin", "MC": "muted", "UM": "unmuted"}.get(cmd, cmd)
+        self._event("config", f"{c.callsign} ({c.name}) {what} in {room}", room)
+
     def talk_start(self, room: str, c, ts: float) -> int:
         cur = self.db.x("INSERT INTO talks (ts, net, cid, callsign, name, band, country, city) VALUES (?,?,?,?,?,?,?,?)",
                         (ts, room, c.cid, c.callsign, c.name, c.band, c.country, c.city))

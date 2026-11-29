@@ -87,7 +87,7 @@ Unter **🖥️ System → 💾 Backup** ① erstellst du eine verschlüsselte S
 
 <p align="center"><img src="../../images/station-n8.png" alt="Stationsfenster mit Rolle und N8-Client" width="70%"></p>
 
-In der Stationsliste von **🎙️ Live** steht vor dem Rufzeichen die Rolle: 👑 *Owner* (Besitzer des Servers), 👑 *Room owner* (Besitzer des Raums) oder 🛡️ *Admin*. Ein Klick auf die Station zeigt sie auch in der Detailansicht. Stationen mit dem **N8-Client** (ab 1.22.0) tragen hinter dem Rufzeichen das N8-Abzeichen; die Detailansicht nennt Version, System und Betriebsart. Der Client meldet sich dafür selbst beim Portal – an der FRN-Anmeldung ändert sich nichts, einstellen musst du nichts.
+In der Stationsliste von **🎙️ Live** steht vor dem Rufzeichen die Rolle: 👑 *Owner* (Besitzer des Servers), 👑 *Room owner* (Besitzer des Raums) oder 🛡️ *Admin*. Ein Klick auf die Station zeigt sie auch in der Detailansicht. Vergibt der Owner Admin-Rechte (z. B. im N8-Client unter *Verwalten*), erscheint 🛡️ sofort – die Station muss sich nicht neu anmelden. Stationen mit dem **N8-Client** (ab 1.22.0) tragen hinter dem Rufzeichen das N8-Abzeichen; die Detailansicht nennt Version, System und Betriebsart. Der Client meldet sich dafür selbst beim Portal – an der FRN-Anmeldung ändert sich nichts, einstellen musst du nichts.
 
 ---
 
