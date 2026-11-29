@@ -37,6 +37,8 @@ CT_RE = re.compile(r"(\w+)=(.*?)(?=, (?:%s)=|$)" % "|".join(CT_KEYS))
 RESP_RE = re.compile(r"server response: AL=(\w+), NT=(.*?), ID=(.*?), MT=")
 STOP_RE = re.compile(r"Voice transmission stopped\.\s*(?:(\d+)m)?(?:(\d+)s)?(?:(\d+)ms)?")
 TM_RE = re.compile(r"TMRequest \[id=(.*?), message=(.*)\]$")
+# 2.47: moderation requests of the FRN protocol (AA/DA/MC/UM/BC/UC carry the client <ID>), e.g. "AARequest [id=~bf8d~]"
+ACL_RE = re.compile(r"(MC|UM|BC|UC|AA|DA|AT|DT|ETX|RTX|ENA|TXR)Request \[(?:\w+=)?([^,\]]*)")
 L2_RE = re.compile(r"<net>(.*?)</net><rid>(\d+)</rid><on>(.*?)</on><bc>(.*?)</bc><cty>(.*?)</cty><ctry>(.*?)</ctry>"
                    r"<dscr>(.*?)</dscr><st>(.*?)</st><mt>(.*?)</mt><spk>(.*?)</spk>")
 SYSMAN_ERRORS = {
@@ -525,8 +527,36 @@ class LogWatch:
             if c and not m.group(1).strip():
                 self.sink.chat(room.name, c, m.group(2), False)
             return
-        if re.match(r"(MC|UM|BC|UC|AA|DA|AT|DT|ETX|RTX|ENA|TXR)Request", rest):
+        m = ACL_RE.match(rest)
+        if m:
             self.sink.config_changed(f"{room_name}: {on} – {rest[:200]}")
+            self._acl_request(room_name, on, m.group(1), m.group(2).strip())
+
+    def _acl_request(self, room_name: str, on: str, cmd: str, target: str) -> None:
+        """2.47: show granted/removed admin rights and mutes at once – the FRN server tells the station its new AL only
+        at the next login. Only the server owner may send AA/DA (FRN protocol 2.2.1), admins may mute."""
+        room = self.rooms.get(room_name)
+        if room is None or not target:
+            return
+        sender = room.find(on)
+        c = next((x for x in room.clients if x.cid == target), None)
+        if sender is None or c is None or c is sender:
+            return
+        changed = False
+        if cmd in ("AA", "DA") and str(sender.access).upper() == "OWNER":
+            if cmd == "AA" and str(c.access).upper() in ("OK", ""):
+                c.access, changed = "ADMIN", True
+            elif cmd == "DA" and str(c.access).upper() == "ADMIN":
+                c.access, changed = "OK", True
+        elif cmd in ("MC", "UM") and str(sender.access).upper() in ("OWNER", "NETOWNER", "ADMIN"):
+            want = cmd == "MC"
+            if c.muted != want:
+                c.muted, changed = want, True
+        if changed:
+            hook = getattr(self.sink, "acl_changed", None)
+            if hook:
+                hook(room.name, c, cmd)
+            self.sink.updated(room.name)
 
     def _leave(self, room: RoomState, c: LClient, reason: str) -> None:
         if room.talker is c:

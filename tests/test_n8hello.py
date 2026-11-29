@@ -93,3 +93,28 @@ def test_hello_wrong_address_and_rate_limit(app_mod):
     with pytest.raises(n8hello.HelloError) as e:
         h.hello(hello(), "198.51.100.9")
     assert e.value.status == 429
+
+
+ACL = """2026-11-29 16:02:00,000 INFO  - socket connect from ip 198.51.100.8
+2026-11-29 16:02:00,100 INFO  - CTRequest [version=2014003, email_address=c@example.org, password=********, operator_name=DL3CCC, Carla, client_type=2, band_channel=PC Only, description=, country=Germany, city=Köln, network=Test]
+2026-11-29 16:02:00,200 INFO  - {Test [DL3CCC, Carla]}: server response: AL=OK, NT=Test, ID=~c002~, MT=
+2026-11-29 16:02:00,300 INFO  - {Test [DL3CCC, Carla]}: >>> CLIENT CONNECT <<<
+2026-11-29 16:02:05,000 INFO  - {Test [DL2BBB, Bernd]}: AARequest [id=~c002~]
+"""
+
+
+def test_admin_rights_show_at_once(client):
+    """2.47: AA/DA of the server owner change the role right away (the FRN server tells the station only at the next login)."""
+    srv = client.A.ctx.server
+    srv.feed_main(ACL.splitlines())        # DL2BBB is only admin: AA is ignored (owner only, FRN protocol 2.2.1)
+    roles = lambda: {s["callsign"]: s["role"] for s in client.post("/api/n8/hello", json=hello(), headers=H).json()["stations"]}
+    assert roles()["DL3CCC"] == ""
+    srv.feed_main(["2026-11-29 16:02:06,000 INFO  - {Test [DL1AAA, Anke]}: AARequest [id=~c002~]"])
+    assert roles()["DL3CCC"] == "admin"
+    dirs = {x["callsign"]: x for x in client.get("/api/stations").json()["stations"]}
+    assert dirs["DL3CCC"]["role"] == "admin"
+    assert any("DL3CCC (Carla) is admin now in Test" in e["text"] for e in client.A.ctx.live.events)
+    srv.feed_main(["2026-11-29 16:02:07,000 INFO  - {Test [DL1AAA, Anke]}: DARequest [id=~c002~]"])
+    assert roles()["DL3CCC"] == ""
+    srv.feed_main(["2026-11-29 16:02:08,000 INFO  - {Test [DL2BBB, Bernd]}: MCRequest [id=~c002~]"])
+    assert next(x for x in srv.rooms["Test"].clients if x.callsign == "DL3CCC").muted
