@@ -267,6 +267,28 @@ CREATE TABLE IF NOT EXISTS portal_visits (      -- 2.41: 📈 visitors of the po
     ref      TEXT NOT NULL DEFAULT '',          -- host the visitor came from
     PRIMARY KEY (day, vid)
 );
+CREATE TABLE IF NOT EXISTS site_visits (       -- 2.45: 🌐 visitors of every domain/subdomain per day (pstats.py) – no IP, no cookie
+    day      TEXT NOT NULL,
+    host     TEXT NOT NULL,                     -- www.…, frn.…, mail.… – unknown names as "*"
+    vid      TEXT NOT NULL,                     -- same number as in portal_visits (salt of the day, only in memory)
+    country  TEXT NOT NULL DEFAULT '',
+    region   TEXT NOT NULL DEFAULT '',
+    first_ts REAL NOT NULL,
+    last_ts  REAL NOT NULL,
+    views    INTEGER NOT NULL DEFAULT 0,
+    dur      REAL NOT NULL DEFAULT 0,
+    ref      TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (day, host, vid)
+);
+CREATE TABLE IF NOT EXISTS site_areas (        -- 2.45: which areas (portal, article, live dashboard, webmail …) a visitor opened
+    day   TEXT NOT NULL,
+    host  TEXT NOT NULL,
+    vid   TEXT NOT NULL,
+    area  TEXT NOT NULL,
+    views INTEGER NOT NULL DEFAULT 0,
+    dur   REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, host, vid, area)
+);
 CREATE TABLE IF NOT EXISTS portal_reads (
     day     TEXT NOT NULL,
     vid     TEXT NOT NULL,

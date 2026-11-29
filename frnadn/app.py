@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -166,6 +167,9 @@ async def _mw(request: Request, call_next):
             and request.headers.get("x-n8") != "1":
         return JSONResponse({"error": "Missing X-N8 header."}, status_code=403)
     resp = await call_next(request)
+    if request.method == "GET" and resp.status_code == 200 and str(resp.headers.get("content-type", "")).startswith("text/html") \
+            and not request.url.path.startswith(("/api/", "/static/", "/oauth/")):
+        _count_page(request)                 # 🌐 2.45: the server counts every page of every domain itself (pstats.py)
     _sec.headers(resp, https=_sec.is_https(request))
     if request.url.path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
@@ -1396,11 +1400,74 @@ def _geoip() -> GeoIP:
     return _geo
 
 
+_PREFETCH = re.compile(r"prefetch|prerender", re.I)
+_known: Dict[str, Any] = {"t": 0.0, "hosts": set(), "bases": set()}
+
+
+def stats_host(host: str, s: Optional[Dict[str, Any]] = None) -> str:
+    """🌐 2.45: the name a page was asked for, as the statistics shows it: own domains and their subdomains (www…, frn…,
+    mail…) as they are, an IP address as "IP", any other name as "*" – a made-up Host header cannot fill the table."""
+    h = (host or "").strip().lower()
+    h = h[1:h.index("]")] if h.startswith("[") and "]" in h else h.split(":")[0]
+    h = h.rstrip(".")
+    if not h:
+        return "*"
+    try:
+        ipaddress.ip_address(h)
+        return "IP"
+    except ValueError:
+        pass
+    if time.time() - _known["t"] > 60 or s is not None:
+        s = s or ctx.settings.all()
+        hosts = {d for d, _ in web_hosts(s)} | set(mailcfg.cert_names(s))
+        addr = str(s.get("frn.address") or "").strip().lower()
+        if _HOST_RE.fullmatch(addr):
+            hosts.add(addr)
+        _known.update(t=time.time(), hosts=hosts, bases={".".join(d.split(".")[-2:]) for d in hosts})
+    if h in _known["hosts"]:
+        return h
+    if _HOST_RE.fullmatch(h) and any(h == b or h.endswith("." + b) for b in _known["bases"]):
+        return h
+    return "*"
+
+
+def _count_page(request: Request) -> None:
+    """🌐 2.45: one page delivered – counted in the background, the answer does not wait for it."""
+    try:
+        s = ctx.settings.all()
+        if not s.get("stats.portal", True):
+            return
+        h = request.headers
+        if any(_PREFETCH.search(h.get(k, "")) for k in ("sec-purpose", "purpose", "x-moz")):
+            return                                       # the browser only fetched it in advance – nobody looks at it
+        host_hdr = h.get("host", "")
+        target = host_target(host_hdr, s)
+        area, nid = fpstats.area_of(request.url.path, target)
+        args = (ip_of(request), h.get("user-agent", ""), stats_host(host_hdr), area, nid, h.get("referer", ""),
+                bool(s.get("portal.enabled")), s.get("stats.geoip") or "country", request.cookies.get(COOKIE),
+                bool(s.get("stats.count_admins")))
+        asyncio.get_running_loop().run_in_executor(None, _count_page_now, *args)
+    except Exception as e:  # noqa: BLE001
+        log.debug("page statistics: %s", e)
+
+
+def _count_page_now(ip, ua, host, area, nid, ref, portal, level, cookie, count_admins) -> None:
+    try:
+        if not count_admins and cookie and is_admin(ctx.auth.session_user(cookie)):
+            return
+        if ref and stats_host(ref.split("://", 1)[-1].split("/", 1)[0]) not in ("*", "IP"):
+            ref = ""                                     # from one of the own pages: not a "came from"
+        _tracker.hit(ctx.db, _geoip(), ip, ua, host, area, nid, ref, portal, level)
+    except Exception as e:  # noqa: BLE001
+        log.warning("page statistics: %s", e)
+
+
 @app.post("/portal/beacon")
 async def portal_beacon(request: Request):
-    """📈 Page view / time on the page from the portal page (navigator.sendBeacon) – no cookie, the IP is never stored."""
+    """📈 Time on the page and tabs of the live dashboard (navigator.sendBeacon) – no cookie, the IP is never stored.
+    Since 2.45 the page views themselves are counted by the server (_count_page), for every domain."""
     s = ctx.settings.all()
-    if not s.get("stats.portal", True) or not s.get("portal.enabled"):
+    if not s.get("stats.portal", True):
         return Response(status_code=204)
     raw = await request.body()
     if len(raw) > 2048:
@@ -1413,7 +1480,8 @@ async def portal_beacon(request: Request):
         return Response(status_code=204)
     if isinstance(ev, dict):
         level = s.get("stats.geoip") or "country"
-        await asyncio.to_thread(_tracker.event, ctx.db, _geoip(), ip_of(request), request.headers.get("user-agent", ""), ev, level)
+        await asyncio.to_thread(_tracker.event, ctx.db, _geoip(), ip_of(request), request.headers.get("user-agent", ""), ev, level,
+                                stats_host(request.headers.get("host", "")), None if s.get("portal.enabled") else False)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
@@ -1431,7 +1499,41 @@ async def author_stats(request: Request, days: int = 30):
     r["downloads"] = {"count": ctx.db.q("SELECT COUNT(*) n FROM downloads")[0]["n"],
                       "hits": ctx.db.q("SELECT COALESCE(SUM(hits),0) n FROM downloads")[0]["n"]}
     r["mcp"] = {"enabled": bool(s.get("mcp.enabled")), "tokens": ctx.db.q("SELECT COUNT(*) n FROM mcp_tokens WHERE revoked=0")[0]["n"]}
+    r["sites"] = await _sites_with_peer(days, s)
     return r
+
+
+async def _sites_with_peer(days: int, s: Dict[str, Any]) -> Dict[str, Any]:
+    """🌐 2.45: every domain of this server – with Master & Backup also the domains of the partner (over the encrypted sync)."""
+    sites = await asyncio.to_thread(fpstats.sites_report, ctx.db, days)
+    role = s.get("cluster.role")
+    for h in sites["hosts"]:
+        h["server"] = "here"
+    sites["role"] = role if role in ("master", "backup") else "off"
+    sites["peer"] = None
+    if role in ("master", "backup") and s.get("cluster.peer_url") and s.get("cluster.key"):
+        other = "backup" if role == "master" else "master"
+        try:
+            p = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/visits", s["cluster.key"], "POST",
+                                        {"days": days, **_me()}, 8)
+            if isinstance(p, dict) and isinstance(p.get("hosts"), list):
+                sites = fpstats.merge_peer(sites, p, other)
+                sites["peer"] = {"role": other, "ok": True}
+        except cluster.ClusterError as e:
+            sites["peer"] = {"role": other, "ok": False, "error": str(e)}
+    return sites
+
+
+@app.post("/api/cluster/visits")
+async def cluster_visits(request: Request):
+    """🌐 2.45: the partner asks for the visitors of this server's domains (only figures – no visitor numbers, no IP)."""
+    msg = await _cluster_peer(request, ("master", "backup"))
+    try:
+        days = int((msg.get("data") or {}).get("days") or 30)
+    except (TypeError, ValueError):
+        days = 30
+    rep = await asyncio.to_thread(fpstats.sites_report, ctx.db, days)
+    return _cluster_answer(msg, rep)
 
 
 @app.post("/api/admin/author/geoip")

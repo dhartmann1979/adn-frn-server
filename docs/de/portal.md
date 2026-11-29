@@ -256,23 +256,68 @@ Zeitraum oben rechts: **7 Tage · 30 Tage · 90 Tage · 1 Jahr**.
 
 <p align="center"><img src="../images/autorensystem-weltkarte.png" alt="Weltkarte und Länder" width="95%"></p>
 
+### 🌐 Alle Domains & Subdomains (seit 2.45)
+
+Seit 2.45 **zählt der Server selbst** jede Seite, die er ausliefert – für **jede Domain**: `www.…` (Portal), `frn.…` (Live-Dashboard),
+`mail.…` (Webmail), die Hauptdomain und alle Subdomains der eingetragenen Domains. Das geht **ohne JavaScript** und lässt sich von
+Skript- oder Tracking-Blockern nicht wegfiltern. Vorher zählte nur ein Skript der Portal-Seite – `frn.…`, das Backup, `mail.…` und
+die Tabs des Dashboards kamen nie in der Statistik an.
+
+<p align="center"><img src="../images/autorensystem-domains.png" alt="Alle Domains und Subdomains" width="95%"></p>
+
+- **Kennzahlen gesamt:** Besucher über alle Domains (wer auf `www.` und `frn.` war, zählt **einmal**), Zahl der Domains,
+  Seitenaufrufe (Ø je Besucher) und Ø Verweildauer je Besucher und Tag.
+- **Tabelle je Domain:** Besucher, Aufrufe, Ø Zeit, die häufigsten **Länder** und **Bereiche**, unten **∑ Alle Domains**.
+  Ein Klick auf eine Domain zeigt sie auf der Weltkarte.
+- **🧭 Von wo in welchen Bereich:** je Domain (aufklappbar) eine Tabelle **Bereich × Land** – die sechs häufigsten Länder, der Rest als
+  *andere* – mit Besuchern, Aufrufen und Ø Zeit je Bereich.
+- **∑ Bereiche aller Domains** als Balken.
+
+| Bereich | gezählt bei |
+|---|---|
+| 📰 Portal-Seite (News) | `/` einer Portal-Domain, `/portal` |
+| 📄 Artikel | `/news/<Nummer>` (zählt auch für *Meistgelesene Artikel*) |
+| ⬇️ Downloads | `/downloads` |
+| 🎙️ Live-Dashboard | `/` einer Live-Domain, `/dashboard` |
+| 📊 Statistik · 📻 Stationen · 💬 Chat · ✉️ Webmail · ✍️ Autorensystem · ⚙️ Admin-Bereich | Tab im Dashboard (meldet die Seite) |
+| 📁 Andere Seiten | alles andere, was eine Seite ist (z. B. Einrichtung) |
+
+**Weltkarte für eine Domain:** Die Auswahl neben *🌍 Woher die Besucher kommen* stellt Karte und Länderliste von *Alle Domains* auf
+eine einzelne Domain um.
+
+<p align="center"><img src="../images/autorensystem-domain-karte.png" alt="Weltkarte für frn.auf-der-nachtschicht.de" width="95%"></p>
+
+**Master & Backup:** Auf dem Master stehen auch die Domains des Backup-Servers (z. B. `frn-backup.…`) in der Tabelle, mit dem Abzeichen
+*Backup-Server*. Der Master fragt die Zahlen über die **verschlüsselte Sync-Verbindung** ab (`POST /api/cluster/visits`, nur Zahlen,
+keine Besucher-Nummern). Weil jeder Server sein eigenes Tages-Salz hat, werden die Besucher beider Server in der Gesamtzahl **addiert**.
+Ist der Partner nicht erreichbar, steht ein Hinweis über der Tabelle.
+
+**Nicht gezählt:** Bots (nach Browserkennung), Seiten, die der Browser nur **vorab lädt** (`Sec-Purpose: prefetch`), API-Aufrufe,
+Dateien unter `/static/` und angemeldete Admins (*Admins mitzählen* schaltet das ein). Ein erfundener Rechnername im `Host`-Header
+landet als *andere Namen*, ein Aufruf über die IP-Adresse als *IP-Adresse*.
+
+> **Tipp:** Wer als Admin angemeldet nachsieht, ob gezählt wird, wird selbst nicht gezählt. Zum Ausprobieren ein privates Fenster
+> nehmen (ohne Anmeldung) – der Besuch steht sofort in der Statistik.
+
 **Datenschutz – so wird gezählt**
 
 - **Keine Cookies, kein Fingerprint, keine IP-Adressen in der Datenbank.** Ein Besucher ist eine Nummer aus
   `SHA-256(Tages-Salz + IP + Browser)`; das Salz liegt nur im Arbeitsspeicher und ist **jeden Tag neu** – über Tage hinweg ist niemand wiederzuerkennen.
-- Die Seite schickt beim Öffnen, alle 30 s (nur solange sie sichtbar ist) und beim Verlassen einen kleinen **Beacon** (`POST /portal/beacon`)
-  mit Seite, Artikel und Sekunden; mehr als 120 s je Meldung zählen nicht. Bots (nach Browserkennung) und Admins werden nicht gezählt
+- Den **Seitenaufruf zählt der Server** beim Ausliefern (seit 2.45). Die Seite schickt nur noch alle 30 s (solange sie sichtbar ist),
+  beim Verlassen und beim Wechsel eines Dashboard-Tabs einen kleinen **Beacon** (`POST /portal/beacon`) mit Bereich, Artikel und
+  Sekunden; mehr als 120 s je Meldung zählen nicht. Bots (nach Browserkennung) und Admins werden nicht gezählt
   (*Admins mitzählen* lässt sich einschalten). Höchstens 240 Meldungen je Besucher und Stunde.
 - **Land und Region** kommen aus einer **lokalen** Datenbank (DB-IP *IP to Country/City Lite*, CC BY 4.0) unter `<data>/geoip/` – es wird
   nichts an einen fremden Dienst geschickt. Der Server lädt sie **einmal im Monat** selbst; **🔄 Jetzt laden** holt sie sofort.
   Eigene MaxMind-GeoLite2-Dateien (`GeoLite2-Country.mmdb`/`GeoLite2-City.mmdb`) in diesem Ordner werden bevorzugt.
 - Aufbewahrung: Standard **400 Tage**, danach löscht der Server die Tage selbst.
-- Einstellungen unter *⚙️ Portal-Seite*: **Besucherstatistik** an/aus, **Herkunft** (*Land* · *Land und Region* · *Gar nicht*),
+- Einstellungen unter *⚙️ Portal-Seite*: **Besucher zählen (alle Domains)** an/aus, **Herkunft** (*Land* · *Land und Region* · *Gar nicht*),
   **Tage aufbewahren**, **Admins mitzählen**.
 
-Technik: Module `frnadn/pstats.py` (Zählen, Bericht) und `frnadn/geoip.py`, Tabellen `portal_visits` und `portal_reads`,
+Technik: Module `frnadn/pstats.py` (Zählen, Bericht) und `frnadn/geoip.py`, Tabellen `portal_visits`, `portal_reads`,
+`site_visits` und `site_areas` (2.45, je Domain und Bereich),
 Weltkarte `static/worldmap.json` (Natural Earth über *world-atlas*, Equal-Earth-Projektion, erzeugt mit `tools/worldmap/make.py`).
-Die Statistik wird zwischen Master und Backup nicht abgeglichen – jeder Server zählt, was bei ihm ankommt.
+Jeder Server zählt, was bei ihm ankommt; der Master zeigt die Domains des Backups mit an (siehe oben).
 
 ## ⬇️ Downloads: Link oder Datei (seit 2.41)
 

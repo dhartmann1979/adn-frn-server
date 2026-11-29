@@ -8,7 +8,7 @@
     const num = n => Number(n || 0).toLocaleString(loc());
     const dur = s => { s = Math.round(s || 0); return s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`; };
     const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-    let WORLD = null, DAYS = 30;
+    let WORLD = null, DAYS = 30, HOST = '';
     const countryName = cc => { if (cc === 'LAN') return T('Local network'); if (!cc) return T('unknown');
         try { return new Intl.DisplayNames([loc()], { type: 'region' }).of(cc) || cc; } catch (e) { return cc; } };
     const flag = cc => /^[A-Z]{2}$/.test(cc || '') ? String.fromCodePoint(...[...cc].map(c => 0x1F1A5 + c.charCodeAt(0))) : (cc === 'LAN' ? '🏠' : '🌐');
@@ -29,7 +29,7 @@
                 <span>⬇️ ${num(d.downloads.count)} ${h(T('downloads'))} · ${num(d.downloads.hits)} ${h(T('clicks'))}</span><span>🤖 ${d.mcp.enabled ? `${num(d.mcp.tokens)} ${h(T('tokens'))}` : h(T('off'))}</span></div></div>
         <div class="tile"><div class="tile-head"><h3>📈 ${h(T('Visitors of the portal page'))}</h3><span class="grow"></span>
             <div class="au-range">${[7, 30, 90, 365].map(n => `<button class="gal-f ${n === DAYS ? 'active' : ''}" data-days="${n}">${n === 365 ? h(T('1 year')) : n + ' ' + h(T('days'))}</button>`).join('')}</div></div>
-            ${d.enabled ? '' : `<div class="notice-box warn">⚠️ ${h(T('Counting is switched off (Portal page → Count visitors of the portal page).'))}</div>`}
+            ${d.enabled ? '' : `<div class="notice-box warn">⚠️ ${h(T('Counting is switched off (Portal page → Count visitors (all domains)).'))}</div>`}
             <div class="au-kpis">
                 ${kpi('👤', 'Visitors today', num(d.today.visitors), `${num(d.today.readers)} ${h(T('opened an article'))}`)}
                 ${kpi('👥', 'Visitors', num(t.visitors), `${h(T('in'))} ${DAYS} ${h(T('days'))} · Ø ${num(Math.round(t.visitors / DAYS))}/${h(T('day'))}`)}
@@ -37,16 +37,16 @@
                 ${kpi('⏱️', 'Average time on the page', h(dur(t.avg_dur)), `${num(t.views)} ${h(T('page views'))}`)}</div>
             <div class="au-chart">${chart(s)}</div>
             <div class="au-legend"><span class="v">■ ${h(T('Visitors'))}</span><span class="r">■ ${h(T('opened an article'))}</span><span class="d">— ${h(T('Ø time on the page'))}</span></div></div>
+        ${sitesTile(d.sites)}
         <div class="tiles au-two">
-            <div class="tile"><div class="tile-head"><h3>🌍 ${h(T('Where the visitors come from'))}</h3></div>
-                <div class="au-map" id="auMap">${map(d.countries)}</div><div class="au-tip" id="auTip" hidden></div>
-                ${d.regions.length ? `<h4>📍 ${h(T('Regions'))}</h4><div class="au-list au-grid2">${d.regions.slice(0, 10).map(r => bar(`${flag(r.country)} ${h(r.region)}`, r.visitors, d.regions[0].visitors)).join('')}</div>` : ''}
+            <div class="tile"><div class="tile-head"><h3>🌍 ${h(T('Where the visitors come from'))}</h3><span class="grow"></span>
+                <select id="auHost" class="au-host" aria-label="${h(T('Domain'))}"><option value="">${h(T('All domains'))}</option>${(d.sites.hosts || []).map((x, i) => `<option value="${i}" ${String(i) === HOST ? 'selected' : ''} translate="no">${h(x.host)}${x.server !== 'here' ? ' · ' + h(serverName(x.server)) : ''}</option>`).join('')}</select></div>
+                <div class="au-map" id="auMap"></div><div class="au-tip" id="auTip" hidden></div>
+                ${d.sites.regions.length ? `<h4>📍 ${h(T('Regions'))}</h4><div class="au-list au-grid2">${d.sites.regions.slice(0, 10).map(r => bar(`${flag(r.country)} ${h(r.region)}`, r.visitors, d.sites.regions[0].visitors)).join('')}</div>` : ''}
                 <div class="dim au-geo">${d.geoip.file ? `${h(T('GeoIP'))}: ${h(d.geoip.file)} · ${new Date(d.geoip.date * 1000).toLocaleDateString(loc())} · <a href="https://db-ip.com" target="_blank" rel="noopener">IP geolocation by DB-IP</a>`
                     : d.geoip.level === 'off' ? h(T('Countries are switched off.')) : `⚠️ ${h(T('No GeoIP database yet – it is loaded once a month.'))}`}
                     ${d.geoip.level !== 'off' ? ` <button class="btn small" id="auGeo">🔄 ${h(T('Load now'))}</button>` : ''}${d.geoip.error ? `<div class="err">${h(d.geoip.error)}</div>` : ''}</div></div>
-            <div class="tile"><h3>🏳️ ${h(T('Countries'))}</h3>${d.countries.length ? `<div class="au-list au-cols">
-                <div class="au-row au-th dim"><span class="l">${h(T('Country'))}</span><span></span><span class="n">${h(T('Visitors'))}</span><span class="n">${h(T('Readers'))}</span></div>
-                ${d.countries.slice(0, 15).map(c => bar(`${flag(c.country)} ${h(countryName(c.country))}`, c.visitors, d.countries[0].visitors, num(c.readers))).join('')}</div>` : `<div class="dim">${h(T('No visitors yet.'))}</div>`}</div></div>
+            <div class="tile"><h3>🏳️ ${h(T('Countries'))}</h3><div id="auCountries"></div></div></div>
         <div class="tiles au-two">
             <div class="tile"><h3>🏆 ${h(T('Most read articles'))}</h3>${d.top.length ? `<table class="tbl au-top"><thead><tr><th>${h(T('Article'))}</th><th>${h(T('Readers'))}</th><th>${h(T('Views'))}</th><th>Ø ${h(T('time'))}</th></tr></thead><tbody>
                 ${d.top.map(a => `<tr><td translate="no">${h(a.icon || '📰')} ${a.title ? h(a.title) : '#' + a.news_id}</td><td>${num(a.readers)}</td><td>${num(a.views)}</td><td>${h(dur(a.avg_dur))}</td></tr>`).join('')}</tbody></table>` : `<div class="dim">${h(T('No article opened yet.'))}</div>`}</div>
@@ -54,18 +54,71 @@
                 <div class="au-hours-x dim"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
                 ${d.referrers.length ? `<h4>🔗 ${h(T('Came from'))}</h4><div class="au-list">${d.referrers.map(r => bar(h(r.ref), r.visitors, d.referrers[0].visitors)).join('')}</div>` : ''}
                 <div class="dim au-privacy">🛡️ ${h(T('Without cookies and without storing IP addresses: a visitor is a number that changes every day; country and region come from a local database.'))}</div></div></div>`;
-        el.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { DAYS = +b.dataset.days; loadAuthorHub(); });
+        el.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { DAYS = +b.dataset.days; HOST = ''; loadAuthorHub(); });
         el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const [p, x] = b.dataset.go.split(':'); showAdmin(p); if (x === 'new' && window.newsEditor) setTimeout(() => newsEditor(), 300); });
         if ($('auGeo')) $('auGeo').onclick = async e => { e.target.disabled = true; try { await api('POST', '/api/admin/author/geoip', {}); toast('🌍 ' + T('GeoIP database loaded')); loadAuthorHub(); } catch (x) { toast(x.message, true); e.target.disabled = false; } };
-        const mapEl = $('auMap'), tip = $('auTip'), by = Object.fromEntries(d.countries.map(c => [c.country, c]));
+        const mapEl = $('auMap'), tip = $('auTip');
+        let by = {};
+        const geo = () => {   // 🌐 2.45: all domains together or one domain (select above the map)
+            const one = HOST !== '' && d.sites.hosts[+HOST], list = one ? one.countries : d.sites.countries;
+            by = Object.fromEntries(list.map(c => [c.country, c]));
+            mapEl.innerHTML = map(list);
+            $('auCountries').innerHTML = list.length ? `<div class="au-list">
+                <div class="au-row au-th dim"><span class="l">${h(T('Country'))}</span><span></span><span class="n">${h(T('Visitors'))}</span></div>
+                ${list.slice(0, 15).map(c => bar(`${flag(c.country)} ${h(countryName(c.country))}`, c.visitors, list[0].visitors)).join('')}</div>`
+                : `<div class="dim">${h(T('No visitors yet.'))}</div>`;
+        };
+        geo();
+        $('auHost').onchange = e => { HOST = e.target.value; geo(); };
+        el.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { HOST = b.dataset.host; $('auHost').value = HOST; geo(); $('auMap').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
         mapEl.onmousemove = e => {
             const p = e.target.closest('path[data-cc]'); if (!p) { tip.hidden = true; return; }
             const c = by[p.dataset.cc], r = mapEl.getBoundingClientRect();
             tip.hidden = false; tip.style.left = (e.clientX - r.left + 14) + 'px'; tip.style.top = (e.clientY - r.top + 10) + 'px';
-            tip.innerHTML = `${flag(p.dataset.cc)} <b>${h(countryName(p.dataset.cc))}</b><br>${c ? `${num(c.visitors)} ${h(T('Visitors'))} · ${num(c.readers)} ${h(T('Readers'))}` : h(T('no visitors'))}`;
+            tip.innerHTML = `${flag(p.dataset.cc)} <b>${h(countryName(p.dataset.cc))}</b><br>${c ? `${num(c.visitors)} ${h(T('Visitors'))}` : h(T('no visitors'))}`;
         };
         mapEl.onmouseleave = () => { tip.hidden = true; };
     };
+
+    // ------------------------------------------------------------ 🌐 every domain and subdomain (2.45)
+    const AREA = { portal: ['📰', 'Portal page (news)'], article: ['📄', 'Articles'], downloads: ['⬇️', 'Downloads'], live: ['🎙️', 'Live dashboard'],
+        stats: ['📊', 'Statistics'], stations: ['📻', 'Stations'], chat: ['💬', 'Chat'], mail: ['✉️', 'Webmail'], author: ['✍️', 'Authoring system'],
+        admin: ['⚙️', 'Admin area'], account: ['👤', 'Account'], other: ['📁', 'Other pages'] };
+    const areaName = a => { const x = AREA[a] || ['📁', a]; return `${x[0]} ${h(T(x[1]))}`; };
+    const serverName = r => r === 'backup' ? T('Backup server') : r === 'master' ? T('Master server') : T('this server');
+    const hostName = x => x.host === '*' ? h(T('other names')) : x.host === 'IP' ? h(T('IP address')) : `<span translate="no">${h(x.host)}</span>`;
+    function sitesTile(st) {
+        const t = st.total, hosts = st.hosts || [];
+        const kpi = (ic, label, v, sub) => `<div class="au-kpi"><div class="dim">${ic} ${h(T(label))}</div><b>${v}</b>${sub ? `<div class="dim">${sub}</div>` : ''}</div>`;
+        const peer = st.peer ? (st.peer.ok ? `<div class="dim au-peer">🔗 ${h(T('Including the domains of the partner server'))} (${h(serverName(st.peer.role))}) – ${h(T('its visitors are added, they cannot be matched with ours.'))}</div>`
+            : `<div class="notice-box warn">⚠️ ${h(serverName(st.peer.role))}: ${h(st.peer.error || '')}</div>`) : '';
+        const matrix = x => {
+            const cs = x.countries.slice(0, 6).map(c => c.country), cell = {};
+            x.matrix.forEach(m => { cell[m.area + '|' + (cs.includes(m.country) ? m.country : '*')] = (cell[m.area + '|' + (cs.includes(m.country) ? m.country : '*')] || 0) + m.visitors; });
+            const rest = x.countries.length > cs.length;
+            return `<div class="table-wrap"><table class="tbl au-matrix"><thead><tr><th>${h(T('Area'))}</th>${cs.map(c => `<th title="${h(countryName(c))}">${flag(c)} ${h(c || '?')}</th>`).join('')}${rest ? `<th>${h(T('other'))}</th>` : ''}<th>${h(T('Visitors'))}</th><th>${h(T('Views'))}</th><th>Ø ${h(T('time'))}</th></tr></thead><tbody>
+                ${x.areas.map(a => `<tr><td>${areaName(a.area)}</td>${cs.map(c => `<td>${cell[a.area + '|' + c] ? num(cell[a.area + '|' + c]) : '<span class="dim">–</span>'}</td>`).join('')}${rest ? `<td>${cell[a.area + '|*'] ? num(cell[a.area + '|*']) : '<span class="dim">–</span>'}</td>` : ''}<td><b>${num(a.visitors)}</b></td><td>${num(a.views)}</td><td>${h(dur(a.avg_dur))}</td></tr>`).join('')}</tbody></table></div>`;
+        };
+        return `<div class="tile au-sites"><div class="tile-head"><h3>🌐 ${h(T('All domains & subdomains'))}</h3><span class="grow"></span><span class="dim">${h(T('Every page this server delivers is counted – also without JavaScript.'))}</span></div>
+            ${peer}
+            <div class="au-kpis">
+                ${kpi('👥', 'Visitors in total', num(t.visitors), `${h(T('in'))} ${DAYS} ${h(T('days'))} · ${h(T('all domains'))}`)}
+                ${kpi('🌐', 'Domains', num(t.hosts), hosts.slice(0, 3).map(x => hostName(x)).join(' · '))}
+                ${kpi('👁️', 'Page views', num(t.views), `Ø ${num(t.visitors ? Math.round(t.views / t.visitors * 10) / 10 : 0)} ${h(T('per visitor'))}`)}
+                ${kpi('⏱️', 'Average time', h(dur(t.avg_dur)), h(T('per visitor and day')))}</div>
+            ${hosts.length ? `<div class="table-wrap"><table class="tbl au-hosts"><thead><tr><th>${h(T('Domain'))}</th><th>${h(T('Visitors'))}</th><th>${h(T('Views'))}</th><th>Ø ${h(T('time'))}</th><th>${h(T('Countries'))}</th><th>${h(T('Areas'))}</th></tr></thead><tbody>
+                ${hosts.map((x, i) => `<tr><td><button class="linkish" data-host="${i}" title="${h(T('Show on the map'))}">${hostName(x)}</button>${x.server !== 'here' ? ` <span class="badge">${h(serverName(x.server))}</span>` : ''}</td>
+                    <td><b>${num(x.visitors)}</b></td><td>${num(x.views)}</td><td>${h(dur(x.avg_dur))}</td>
+                    <td><div class="au-chips">${x.countries.slice(0, 4).map(c => `<span title="${h(countryName(c.country))}">${flag(c.country)} ${num(c.visitors)}</span>`).join('')}</div></td>
+                    <td><div class="au-chips">${x.areas.slice(0, 3).map(a => `<span>${areaName(a.area)} ${num(a.visitors)}</span>`).join('')}</div></td></tr>`).join('')}
+                <tr class="au-sum"><td>∑ ${h(T('All domains'))}</td><td><b>${num(t.visitors)}</b></td><td>${num(t.views)}</td><td>${h(dur(t.avg_dur))}</td>
+                    <td><div class="au-chips">${st.countries.slice(0, 4).map(c => `<span title="${h(countryName(c.country))}">${flag(c.country)} ${num(c.visitors)}</span>`).join('')}</div></td>
+                    <td><div class="au-chips">${st.areas.slice(0, 3).map(a => `<span>${areaName(a.area)} ${num(a.visitors)}</span>`).join('')}</div></td></tr></tbody></table></div>
+            <h4>🧭 ${h(T('From where into which area'))}</h4>
+            ${hosts.map((x, i) => `<details class="au-det" ${i === 0 ? 'open' : ''}><summary>${hostName(x)}${x.server !== 'here' ? ` <span class="badge">${h(serverName(x.server))}</span>` : ''} <span class="dim">· ${num(x.visitors)} ${h(T('Visitors'))} · ${num(x.views)} ${h(T('page views'))}</span></summary>${matrix(x)}</details>`).join('')}
+            <h4>∑ ${h(T('Areas of all domains'))}</h4><div class="au-list au-grid2">${st.areas.map(a => bar(areaName(a.area), a.visitors, st.areas[0].visitors)).join('')}</div>`
+            : `<div class="dim">${h(T('No visitors yet.'))}</div>`}</div>`;
+    }
 
     function chart(s) {
         const W = 900, H = 220, P = 30, n = s.length, maxV = Math.max(1, ...s.map(x => x.visitors)), maxD = Math.max(1, ...s.map(x => x.avg_dur));

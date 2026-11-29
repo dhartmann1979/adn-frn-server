@@ -2,6 +2,53 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.45.0 – 2026-11-29
+
+### 🌐 Besucherstatistik repariert – jetzt für alle Domains und Subdomains, je Bereich und Land, und gesamt
+
+**Warum die Statistik nicht funktionierte**
+- Gezählt wurde **nur über ein kleines Skript der Portal-Seite** (`navigator.sendBeacon` an `/portal/beacon`). Alles andere kam nie an:
+  **frn.…** (Live-Dashboard), **frn-backup.…**, **mail.…** (Webmail) und die Tabs des Dashboards (Statistik, Stationen, Chat, Mail).
+- Auch auf der Portal-Seite fehlten Besucher: mit **Skript- oder Tracking-Blockern**, ohne JavaScript, bei sehr kurzem Besuch (das
+  Skript meldet sich erst nach dem Laden) – und **angemeldete Admins** zählen absichtlich nicht. Wer als Admin nachsah, ob es zählt,
+  wurde selbst nie gezählt und sah oft **0**.
+
+**So wird jetzt gezählt**
+- **Der Server zählt selbst**, wenn er eine Seite ausliefert – für **jede Domain** (`www.`, `frn.`, `mail.`, die Hauptdomain und
+  alle Subdomains der eingetragenen Domains). Funktioniert **ohne JavaScript** und lässt sich nicht wegblocken.
+- **Bereiche:** 📰 Portal-Seite (News) · 📄 Artikel · ⬇️ Downloads · 🎙️ Live-Dashboard · 📊 Statistik · 📻 Stationen · 💬 Chat ·
+  ✉️ Webmail · ✍️ Autorensystem · ⚙️ Admin-Bereich · 📁 Andere Seiten. Die Tabs des Dashboards meldet die Seite selbst (Beacon `tab`),
+  die Verweildauer kommt wie bisher alle 30 s und beim Verlassen – jetzt je Bereich.
+- Nicht gezählt werden: Bots (nach Browserkennung), **Vorab-Laden** des Browsers (`Sec-Purpose: prefetch`), API-Aufrufe, Dateien unter
+  `/static/` und – wie bisher, abschaltbar – angemeldete Admins. Ein erfundener `Host`-Header füllt die Tabelle nicht: fremde Namen
+  stehen als *andere Namen*, IP-Adressen als *IP-Adresse*.
+- Datenschutz unverändert: **keine Cookies, keine IP-Adressen** in der Datenbank, Besucher-Nummer mit täglich neuem Salz. Dieselbe
+  Nummer auf mehreren Domains eines Servers → in der Gesamtzahl **ein** Besucher.
+
+**Neu in der Autorensystem-Zentrale: 🌐 Alle Domains & Subdomains**
+- Kennzahlen **gesamt**: Besucher (alle Domains), Zahl der Domains, Seitenaufrufe (Ø je Besucher), Ø Verweildauer.
+- **Tabelle je Domain:** Besucher, Aufrufe, Ø Zeit, die häufigsten Länder und Bereiche, dazu die Zeile **∑ Alle Domains**.
+- **🧭 Von wo in welchen Bereich:** je Domain eine Tabelle *Bereich × Land* (die sechs häufigsten Länder, Rest als *andere*) mit
+  Besuchern, Aufrufen und Ø Zeit je Bereich.
+- **∑ Bereiche aller Domains** als Balken.
+- **🌍 Weltkarte, Länder und Regionen** zeigen jetzt alle Domains; über die Auswahl neben der Überschrift (oder einen Klick auf eine
+  Domain in der Tabelle) **eine einzelne Domain**.
+- **Master & Backup:** der Master holt die Zahlen des Partners über die verschlüsselte Sync-Verbindung (`POST /api/cluster/visits`,
+  nur Zahlen – keine Besucher-Nummern) und zeigt dessen Domains mit Abzeichen *Backup-Server*. Die Besucher beider Server werden in der
+  Gesamtzahl addiert (jeder Server hat sein eigenes Salz). Ist der Partner nicht erreichbar, steht ein Hinweis da.
+
+**Technik**
+- Neue Tabellen `site_visits` (Tag, Domain, Besucher, Land, Region, Aufrufe, Dauer, Herkunft) und `site_areas` (Bereich je Besucher);
+  `portal_visits`/`portal_reads` (Artikel, Leser) bleiben und werden jetzt ebenfalls vom Server gefüllt. Aufräumen nach
+  *Tage aufbewahren* und in der wöchentlichen Datenbank-Wartung für alle vier Tabellen.
+- `frnadn/pstats.py`: `Tracker.hit()` (Seite vom Server), `area_of()`, `sites_report()`, `merge_peer()`; `frnadn/app.py`:
+  `stats_host()`, Zählen in der Middleware im Hintergrund (die Antwort wartet nicht).
+- Seiten vor 2.45 (noch im Browser-Cache) schicken weiter `view` – das zählt nur, wenn der Server die Seite nicht schon gezählt hat.
+- Einstellung heißt jetzt **Besucher zählen (alle Domains)** (`stats.portal`, Standard an).
+- `tools/seed_visitors.py`: erfundene Besucher für Demo und Screenshots.
+- Tests: `tests/test_sites.py` (Domains, Bereiche, Länder, Gesamt, fremde Namen, Bots, Vorab-Laden, Partner-Server, Aufräumen),
+  `tests/test_author.py` angepasst.
+
 ## 2.44.0 – 2026-11-29
 
 ### 🧹 Datenbank pflegt sich selbst – einmal pro Woche optimieren und verkleinern · Prüfung auf Sicherheit und Stabilität
