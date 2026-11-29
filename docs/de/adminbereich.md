@@ -51,7 +51,7 @@ Darunter sechs Karten, jede mit eigenem *Save*:
 | 🌐 SystemManager | Stand-alone an/aus, LAN-Adresse, eigene Passwortliste, SystemManager-Adresse, FRN-Konto (E-Mail, Passwort) | `server.properties` |
 | 👤 Operator | Besitzer-E-Mail (`server_owner`), Rufzeichen, Name, Website | `server.properties` / Dashboard |
 | 🖥️ Dashboard | Titel, Untertitel, öffentliche Ansicht, versteckte Räume, Chat, Login-Dauer | nur SQLite |
-| 🗄️ Data | Aufbewahrung von Durchgängen, Logins, Chat | nur SQLite |
+| 🗄️ Data | Aufbewahrung von Durchgängen, Logins, Chat; seit 2.44 die wöchentliche **🧹 Datenbank-Wartung** (an/aus, Wochentag, Stunde – siehe [Betrieb](betrieb.md#-datenbank-wartung-seit-244)) | nur SQLite |
 | 🔁 Master & Backup | Rolle (Einzelserver/Master/Backup), Dashboard des Partners, Sync-Schlüssel, stündlicher Abgleich; Status, **🔄 Jetzt abgleichen**, **🛠️ Übergeben / ↩️ Zurückholen**, **📧 FRN-Passwort Master/Backup**. Siehe [Master & Backup](master-backup.md) | nur SQLite |
 
 ## 🌐 Netz, Ports & Domains
@@ -133,7 +133,7 @@ Benutzer des Dashboards (nicht zu verwechseln mit FRN-Konten). Den Superadmin ka
 
 <p align="center"><img src="../images/admin-system.png" alt="Server & Daten" width="90%"></p>
 
-FRN-Server (Dienst, Port, Version, Pfade), Datenbank (Zeilen, Größe, Cache, seit 2.34 **Verschlüsselung** mit Fingerabdruck oder Knopf zum Assistenten) und Maschine (Last, Speicher, Platte). Das Backup hat seit 2.14.2 einen eigenen Eintrag **System → 💾 Backup**. Update, Dienste, Berechtigungen und Keep-Alive haben seit 2.14.0 eigene Einträge unter **System**.
+FRN-Server (Dienst, Port, Version, Pfade), Datenbank (Zeilen, Größe, Cache, seit 2.34 **Verschlüsselung** mit Fingerabdruck oder Knopf zum Assistenten), seit 2.44 die Kachel **🧹 Datenbank-Wartung** (letzter und nächster Lauf, Größe, freier Platz, *Jetzt optimieren*, *Vollständiges VACUUM*) und Maschine (Last, Speicher, Platte). Das Backup hat seit 2.14.2 einen eigenen Eintrag **System → 💾 Backup**. Update, Dienste, Berechtigungen und Keep-Alive haben seit 2.14.0 eigene Einträge unter **System**.
 
 | Knopf | Wirkung |
 |---|---|

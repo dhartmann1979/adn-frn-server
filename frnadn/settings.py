@@ -96,6 +96,12 @@ FIELDS: List[Field] = [
           "Daily totals are kept for ever, they are small", min=7, max=3650),
     Field("data.visit_days", "data", "Keep logins (days)", "int", 180, min=7, max=3650),
     Field("data.chat_days", "data", "Keep chat messages (days)", "int", 30, min=1, max=3650),
+    # 🧹 2.44: weekly care of the SQLite database (n8_dbmaint.py) – every server its own, never synced
+    Field("dbmaint.on", "data", "Optimize and shrink the database once a week", "bool", True,
+          "Check, give free space back (incremental VACUUM), ANALYZE/optimize and WAL checkpoint – works with the encrypted database too"),
+    Field("dbmaint.weekday", "data", "Maintenance day", "choice", "0", "",
+          choices=[("1", "Monday"), ("2", "Tuesday"), ("3", "Wednesday"), ("4", "Thursday"), ("5", "Friday"), ("6", "Saturday"), ("0", "Sunday")]),
+    Field("dbmaint.hour", "data", "Maintenance hour", "int", 4, "Local time of the server, 0–23 – a quiet hour at night", min=0, max=23),
     # 💬 2.37: admins write in the room chat (frn/chatclient.py) and planned clean-up – never synced (own FRN account per server)
     Field("chat.send_enabled", "chat", "Admins may write in the chat", "bool", True,
           "In the 💬 Chat tab admins choose a room and write – the dashboard sends it with the FRN account below"),

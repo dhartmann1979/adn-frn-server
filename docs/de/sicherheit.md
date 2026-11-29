@@ -133,7 +133,7 @@ Seit dem Sicherheits-Update im November 2026 läuft in allen N8-Systemen derselb
 | Seitenaufrufe | 600 pro Minute | `429` |
 | Anmelde-Versuche (POST an Login/Setup) | 30 pro Minute | `429` |
 | WebSocket-Verbindungen | 60 neue pro Minute, höchstens 24 gleichzeitig | Verbindung wird abgelehnt |
-| Größe einer Anfrage | 64 MB | `413 Payload Too Large` |
+| Größe einer Anfrage | 64 MB – auch ohne `Content-Length` (`Transfer-Encoding: chunked`): die Daten werden beim Empfang gezählt und bei 64 MB abgeschnitten (seit 2.44, N8 Guard 1.1) | `413 Payload Too Large` |
 
 Dazu kommt die **Login-Sperre**: 5 Fehlversuche für denselben Benutzernamen oder 10 Fehlversuche von derselben IP innerhalb von
 15 Minuten sperren für 15 Minuten (`429`, mit Hinweis in der Anmeldemaske). Eine erfolgreiche Anmeldung setzt den Zähler zurück.

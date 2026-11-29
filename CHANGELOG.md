@@ -2,6 +2,46 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.44.0 – 2026-11-29
+
+### 🧹 Datenbank pflegt sich selbst – einmal pro Woche optimieren und verkleinern · Prüfung auf Sicherheit und Stabilität
+
+**Neu: N8 DB-Wartung** (`frnadn/n8_dbmaint.py`) – Vorlage für **alle N8-Systeme mit SQLite**, nur Standardbibliothek, läuft mit
+`sqlite3` und mit der verschlüsselten Datenbank (`sqlcipher3`, N8 DB-Crypt; der Schlüssel bleibt, die Datei bleibt verschlüsselt).
+- **Einmal pro Woche automatisch**, standardmäßig Sonntag 04:00 Ortszeit; geprüft wird stündlich. War der Server zur geplanten Zeit aus,
+  wird die Wartung nachgeholt, sobald 8 Tage seit dem letzten Lauf vergangen sind.
+- Ablauf: **Aufräumen** (alte Durchgänge, Anmeldungen, Chat, Minutenwerte, abgelaufene Sitzungen und OAuth-Tokens, Besucherstatistik)
+  → **Prüfen** (`PRAGMA quick_check`; bei einem Fehler wird nichts verkleinert, Meldung im Ereignisprotokoll und Journal)
+  → **Verkleinern** (erster Lauf: einmal auf `auto_vacuum = INCREMENTAL` umstellen per `VACUUM`, nur mit genug freiem Plattenplatz;
+  danach `PRAGMA incremental_vacuum`) → **Optimieren** (`ANALYZE` mit `analysis_limit`, `PRAGMA optimize`)
+  → **WAL-Checkpoint** (`wal_checkpoint(TRUNCATE)`, die `-wal`-Datei geht auf 0 Byte).
+- Bei **jedem Start**: `journal_size_limit` 64 MB (die `-wal`-Datei bleibt nicht auf ihrer größten Größe stehen) und `PRAGMA optimize=0x10002`.
+- **Admin → System → 🖥️ Server & Daten:** neue Kachel **🧹 Datenbank-Wartung** mit Plan, nächstem und letztem Lauf (Art, frei gewordener
+  Platz, Dauer), Prüfergebnis, Dateigröße, WAL, freiem Platz in der Datei, `auto_vacuum`, früheren Läufen (die letzten 12);
+  Knöpfe **🧹 Jetzt optimieren** und **🗜️ Vollständiges VACUUM** (mit Rückfrage, defragmentiert). Protokolleintrag `db_maintenance`.
+- **Admin → ⚙️ Einstellungen → 🗄️ Daten:** *Datenbank einmal pro Woche optimieren und verkleinern* (an), *Wartungstag*, *Wartungsstunde*.
+  Gilt je Server, wird bei Master & Backup nicht abgeglichen (`dbmaint.*`).
+- API: `GET /api/admin/dbmaint`, `POST /api/admin/dbmaint/run` (`{"vacuum": true}` für ein vollständiges VACUUM), nur Admins.
+
+**Stabilität**
+- Das stündliche Aufräumen löscht jetzt in **Stapeln zu 5000 Zeilen** (`DB.purge`). Vorher lief ein einziges großes `DELETE` unter der
+  Datenbank-Sperre – nach dem Verkürzen einer Aufbewahrungszeit konnte das die Live-Daten und das Webinterface sekundenlang anhalten
+  (der Hänger-Wächter hätte die Event-Loop als „Datenbank ← Live-Daten“ gemeldet).
+- Abgelaufene Sitzungen und OAuth-Tokens werden auch ohne neue Anmeldung stündlich entfernt.
+
+**Sicherheit – N8 Guard 1.1** (`frnadn/n8_guard.py`, gleiche Datei in allen N8-Systemen)
+- Die Grenze von **64 MB je Anfrage** galt nur, wenn der Client `Content-Length` mitschickte. Eine Anfrage mit
+  `Transfer-Encoding: chunked` konnte beliebig groß werden und an Stellen, die den ganzen Body lesen (auch ohne Anmeldung, z. B.
+  `/oauth/register`, Besucher-Beacon), den Arbeitsspeicher füllen. Jetzt wird der Body beim Empfang gezählt und bei 64 MB mit
+  **413** abgeschnitten.
+
+**Geprüft und in Ordnung** – Anmeldung (scrypt, Sperre nach Fehlversuchen, Cookie `HttpOnly`/`SameSite=Strict`/`Secure` hinter dem
+Proxy), CSRF-Schutz über `X-N8`, Sicherheits-Header, Backup-Downloads (Name per Regex, nur Superadmin), Größenprüfungen der Uploads,
+`X-Forwarded-For` nur vom eigenen Rechner, keine `shell=True`/`eval`, SQL mit Platzhaltern.
+
+**Tests:** `tests/test_dbmaint.py` (unverschlüsselt und mit SQLCipher, Zeitplan, fehlender Plattenplatz, API), `tests/test_n8_guard.py`
+(chunked Body). **Doku:** [Betrieb → Datenbank-Wartung](docs/de/betrieb.md#-datenbank-wartung-seit-244) mit Screenshots, Sicherheit, Adminbereich.
+
 ## 2.43.0 – 2026-11-29
 
 ### 🔐 Claude verbindet sich jetzt per OAuth 2.1 – nur mit der Portal-Adresse · Sicherheitsprüfung des MCP-Servers

@@ -1429,6 +1429,7 @@ async function loadSystem() {
             <div class="k">Database</div><div class="v">${fmtBytes(d.db_size)} <span class="dim mono" style="font-size:11px">${esc(d.data_dir)}</span></div>
             <div class="k">Encryption</div><div class="v">${d.dbcrypt && d.dbcrypt.encrypted ? `🔐 SQLCipher · <span class="mono">${esc(d.dbcrypt.fingerprint || '')}</span>` : `<span class="cl-bad">🔓 <span>not encrypted</span></span> <button class="btn small" onclick="showAdmin('dbcrypt')">🧭 <span>Assistant</span></button>`}</div>
             <div class="k">Statistics cache</div><div class="v">${num(d.cache.hits)} hits · ${num(d.cache.misses)} computed</div></div></div>
+        <div class="tile" id="dbmaintTile"><h3>🧹 Database maintenance</h3><div class="empty">Loading …</div></div>
         <div class="tile"><h3>🖥️ Machine</h3><div class="kv" style="margin-top:10px">
             <div class="k">Host</div><div class="v">${esc(i.hostname)} · ${esc((i.ips || []).join(', '))}</div><div class="k">System</div><div class="v">${esc(i.os)}</div>
             <div class="k">Load</div><div class="v">${i.load.join(' · ')} (${i.cpus} cores)</div>
@@ -1439,6 +1440,44 @@ async function loadSystem() {
         </div>
         ${sa ? '<div class="grid g2" style="margin-top:14px" id="backupTiles"><div class="tile"><div class="empty">Loading …</div></div></div>' : ''}`;
     if (sa) loadBackups();
+    loadDbMaint();
+}
+
+// ---------------------------------------------------------------- 🧹 2.44: weekly database maintenance (n8_dbmaint.py)
+const DBM_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DBM_MODE = { vacuum: 'full VACUUM', incremental: 'incremental VACUUM', none: 'without VACUUM' };
+function dbmResult(r) {
+    if (!r) return '<span class="dim">not yet</span>';
+    return `${fmtDate(r.time)} · ${r.ok ? `<span class="pill ok">ok</span> <span>${esc(DBM_MODE[r.mode] || r.mode || '')}</span> · ${fmtBytes(r.freed_bytes || 0)} <span>freed</span> · ${(r.duration || 0).toFixed(1)} s`
+        : `<span class="pill bad">error</span> <span class="dim">${esc(r.error || '')}</span>`}`;
+}
+async function loadDbMaint() {
+    const el = $('dbmaintTile'); if (!el) return;
+    let d; try { d = await api('GET', '/api/admin/dbmaint'); } catch (e) { el.innerHTML = `<h3>🧹 Database maintenance</h3><div class="notice-box">⚠️ ${esc(e.message)}</div>`; return; }
+    const i = d.info, l = d.last, free = i.pages ? Math.round(100 * i.free_pages / i.pages) : 0;
+    el.innerHTML = `<h3>🧹 Database maintenance</h3>
+        <div class="subt">Once a week the database is checked, shrunk (free space goes back to the disk) and optimized – the encrypted database too. Old talks, logins, chat and visitor statistics are removed after the days under ⚙️ Settings → 🗄️ Data.</div>
+        <div class="kv" style="margin-top:10px">
+            <div class="k">Automatic</div><div class="v">${d.on ? `<span class="pill ok">on</span> <span>every</span> <span>${esc(DBM_DAYS[d.weekday])}</span> · ${String(d.hour).padStart(2, '0')}:00` : '<span class="pill">off</span>'}</div>
+            <div class="k">Next run</div><div class="v">${d.running ? '<span class="pill warn">running …</span>' : d.next ? fmtDate(d.next) : '–'}</div>
+            <div class="k">Last run</div><div class="v">${dbmResult(l)}</div>
+            <div class="k">Check</div><div class="v">${l && l.check ? (l.check === 'ok' ? '<span class="pill ok">ok</span>' : `<span class="pill bad">${esc(l.check)}</span>`) : '–'}</div>
+            <div class="k">Database file</div><div class="v">${fmtBytes(i.db_bytes)} · WAL ${fmtBytes(i.wal_bytes)}</div>
+            <div class="k">Free inside</div><div class="v">${fmtBytes(i.free_bytes)} (${free} %)</div>
+            <div class="k">auto_vacuum</div><div class="v mono">${esc(i.auto_vacuum)}</div>
+            <div class="k">SQLite</div><div class="v">${esc(i.sqlite)}${d.encrypted ? ' · 🔐 SQLCipher' : ''} · N8 DB-Wartung ${esc(d.version)}</div></div>
+        ${(d.history || []).length > 1 ? `<details style="margin-top:8px"><summary>Earlier runs</summary><div class="kv" style="margin-top:6px">${d.history.slice(1).map(h => `<div class="k">${esc(h.actor === 'auto' ? 'automatic' : h.actor)}</div><div class="v">${dbmResult(h)}</div>`).join('')}</div></details>` : ''}
+        <div class="actions"><button class="btn primary" onclick="runDbMaint(false, this)">🧹 Optimize now</button>
+            <button class="btn" onclick="runDbMaint(true, this)">🗜️ Full VACUUM</button></div>`;
+}
+async function runDbMaint(vacuum, btn) {
+    if (vacuum && !await confirmBox({ title: 'Full VACUUM?', body: 'The database is rewritten and defragmented. While it runs (a few seconds to minutes) the dashboard waits.' }, 'Start')) return;
+    if (btn) btn.disabled = true;
+    try {
+        const r = await api('POST', '/api/admin/dbmaint/run', { vacuum });
+        if (r.ok) toast(`🧹 Database optimized – ${fmtBytes(r.result.freed_bytes || 0)} freed`); else toast(r.result.error, true);
+    } catch (e) { toast(e.message, true); }
+    loadDbMaint();
 }
 
 // ---------------------------------------------------------------- backup & restore (superadmin)

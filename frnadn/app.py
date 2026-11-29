@@ -25,6 +25,7 @@ import socket
 import secrets
 import shutil
 import sys
+import threading
 import time
 import base64
 from datetime import datetime, timedelta
@@ -46,6 +47,7 @@ from . import webmail as fwebmail
 from . import cluster, n8feed, widgets as fwidgets
 from . import frn_errorlog
 from . import n8_dbcrypt
+from . import n8_dbmaint as fdbmaint
 from . import htmlsafe
 from . import dav as fdav
 from . import gallery as fgallery
@@ -4507,6 +4509,8 @@ async def background() -> None:
                 ctx.live.sample()
             if n % 720 == 5:
                 await asyncio.to_thread(cleanup)
+            if n % 720 == 9:                            # 🧹 2.44: weekly database maintenance, checked every hour
+                await dbmaint_check()
             if n % 12 == 3:                             # 💬 every minute: planned chat clean-up, leave idle chat rooms
                 await chat_scheduled()
                 await ctx.chat.tidy()
@@ -4516,14 +4520,113 @@ async def background() -> None:
         await asyncio.sleep(5)
 
 
-def cleanup() -> None:
+def cleanup() -> Dict[str, int]:
+    """Every hour: old talks, logins, chat and samples go – in batches (2.44), so the live data never waits for a big DELETE."""
     s = ctx.settings.all()
     now = time.time()
-    ctx.db.x("DELETE FROM talks WHERE ts < ?", (now - s["data.talk_days"] * 86400,))
-    ctx.db.x("DELETE FROM visits WHERE login_ts < ?", (now - s["data.visit_days"] * 86400,))
-    ctx.db.x("DELETE FROM chat WHERE ts < ?", (now - s["data.chat_days"] * 86400,))
-    ctx.db.x("DELETE FROM samples WHERE ts < ?", (now - 400 * 86400,))
+    out = {"talks": ctx.db.purge("talks", "ts < ?", (now - s["data.talk_days"] * 86400,)),
+           "visits": ctx.db.purge("visits", "login_ts < ?", (now - s["data.visit_days"] * 86400,)),
+           "chat": ctx.db.purge("chat", "ts < ?", (now - s["data.chat_days"] * 86400,)),
+           "samples": ctx.db.purge("samples", "ts < ?", (now - 400 * 86400,)),
+           "sessions": ctx.db.purge("sessions", "expires_at < ?", (now,)),
+           "oauth": ctx.db.purge("mcp_oauth", "expires_at < ?", (now - 86400,))}
     ctx.db.x("PRAGMA optimize")
+    return out
+
+
+# ---------------------------------------------------------------- 🧹 2.44: weekly database maintenance (n8_dbmaint.py)
+DBMAINT_KEY, DBMAINT_HIST = "dbmaint.last", "dbmaint.history"
+_DBMAINT_RUN = threading.Lock()
+
+
+def _dbmaint_last() -> Optional[Dict[str, Any]]:
+    try:
+        d = json.loads(ctx.db.kv_get(DBMAINT_KEY) or "null")
+        return d if isinstance(d, dict) else None
+    except ValueError:
+        return None
+
+
+def _dbmaint_plan() -> Tuple[int, int]:
+    """(weekday as in time.localtime – 0 = Monday, hour); the setting counts like cron (0 = Sunday)."""
+    s = ctx.settings.all()
+    try:
+        wd = (int(s.get("dbmaint.weekday") or 0) - 1) % 7
+    except ValueError:
+        wd = 6
+    return wd, max(0, min(23, int(s.get("dbmaint.hour") or 0)))
+
+
+def db_maintenance(actor: str = "auto", vacuum: bool = False) -> Dict[str, Any]:
+    """Purge old data, check, shrink, optimize, checkpoint – result in kv dbmaint.last (+ the last 12 in dbmaint.history)."""
+    if not _DBMAINT_RUN.acquire(blocking=False):
+        return {"ok": False, "error": "The maintenance is running already.", "running": True}
+    try:
+        def purge() -> Dict[str, int]:
+            out = cleanup()
+            out["portal_visits"] = fpstats.cleanup(ctx.db, ctx.settings.get("stats.portal_days") or 400) or 0
+            return out
+        res = ctx.db.maintain(purge=purge, vacuum=vacuum, actor=actor, log=log.warning)
+        ctx.db.kv_set(DBMAINT_KEY, json.dumps(res))
+        try:
+            hist = json.loads(ctx.db.kv_get(DBMAINT_HIST) or "[]")
+        except ValueError:
+            hist = []
+        hist = ([{k: res.get(k) for k in ("time", "ok", "mode", "duration", "freed_bytes", "check", "error", "actor")}]
+                + [h for h in hist if isinstance(h, dict)])[:12]
+        ctx.db.kv_set(DBMAINT_HIST, json.dumps(hist))
+        mb = (res.get("freed_bytes") or 0) / 1048576
+        if res.get("ok"):
+            log.info("database maintenance: %s, %.1f MB freed, %.1f s", res.get("mode"), mb, res.get("duration") or 0)
+            ctx.live.config_changed(f"🧹 Database optimized ({res.get('mode')}, {mb:.1f} MB freed, {res.get('duration', 0):.1f} s)")
+        else:
+            log.error("database maintenance failed: %s", res.get("error"))
+            ctx.live.config_changed(f"⚠️ Database maintenance failed: {res.get('error')}")
+        return res
+    finally:
+        _DBMAINT_RUN.release()
+
+
+async def dbmaint_check() -> None:
+    """Called every hour from background(): runs the maintenance when it is due."""
+    if not ctx.settings.get("dbmaint.on"):
+        return
+    wd, hour = _dbmaint_plan()
+    if fdbmaint.due(_dbmaint_last(), weekday=wd, hour=hour):
+        await asyncio.to_thread(db_maintenance, "auto")
+
+
+def _dbmaint_status() -> Dict[str, Any]:
+    wd, hour = _dbmaint_plan()
+    last = _dbmaint_last()
+    with ctx.db.lock:
+        info = fdbmaint.info(ctx.db.conn, ctx.db.path)
+    try:
+        hist = json.loads(ctx.db.kv_get(DBMAINT_HIST) or "[]")
+    except ValueError:
+        hist = []
+    return {"on": bool(ctx.settings.get("dbmaint.on")), "weekday": wd, "hour": hour, "info": info, "last": last,
+            "history": hist, "next": fdbmaint.next_run(last, weekday=wd, hour=hour) if ctx.settings.get("dbmaint.on") else None,
+            "running": _DBMAINT_RUN.locked(), "encrypted": ctx.db.encrypted, "version": fdbmaint.VERSION}
+
+
+@app.get("/api/admin/dbmaint")
+async def dbmaint_status(request: Request):
+    need_admin(request)
+    return await asyncio.to_thread(_dbmaint_status)
+
+
+@app.post("/api/admin/dbmaint/run")
+async def dbmaint_run(request: Request):
+    """🧹 Optimize now – with {"vacuum": true} a full VACUUM (also defragments; holds the database a moment)."""
+    u = need_admin(request)
+    b = await body(request)
+    vac = bool(b.get("vacuum"))
+    ctx.auth.audit("db_maintenance", u["username"], "full VACUUM" if vac else "optimize", ip_of(request))
+    res = await asyncio.to_thread(db_maintenance, u["username"], vac)
+    if res.get("running"):
+        raise HTTPError(409, res["error"])
+    return {"ok": bool(res.get("ok")), "result": res, "status": await asyncio.to_thread(_dbmaint_status)}
 
 
 async def _startup() -> None:

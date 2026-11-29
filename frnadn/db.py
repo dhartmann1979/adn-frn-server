@@ -14,6 +14,8 @@ One SQLite database (WAL mode) holds everything – the FRN server and the dashb
 * mcp_clients, mcp_oauth – 🔐 OAuth clients of Claude, codes, access and refresh tokens (2.43, mcpauth.py)
 * media       – 🗂️ gallery of the authoring system: pictures, icons, the N8schicht logo set (2.39)
 
+Maintenance (2.44, n8_dbmaint.py): once a week check, incremental VACUUM, ANALYZE/optimize, WAL checkpoint – DB.maintain().
+
 Encryption (2.34, n8_dbcrypt.py): with a key the file is a SQLCipher database (AES-256) – see the assistant under
 Admin → System → 🔐 Database encryption.
 * talk_daily  – roll-up per day/room/station, kept up to date on every talk;
@@ -28,7 +30,7 @@ import threading
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
 
-from . import n8_dbcrypt
+from . import n8_dbcrypt, n8_dbmaint
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -404,6 +406,7 @@ class DB:
         self.conn.execute("PRAGMA synchronous = NORMAL")
         self.conn.execute("PRAGMA temp_store = MEMORY")
         self.conn.execute("PRAGMA cache_size = -8000")
+        n8_dbmaint.tune(self.conn)                    # 2.44: -wal file limited to 64 MB, planner statistics checked at start
         self.conn.executescript(SCHEMA)
         for table, col, decl in MIGRATIONS:
             cols = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
@@ -446,3 +449,11 @@ class DB:
             except Exception:
                 self.conn.execute("ROLLBACK")
                 raise
+
+    def purge(self, table: str, where: str, args: Iterable[Any] = (), batch: int = 5000) -> int:
+        """2.44: DELETE old rows in batches – the lock is free between them, the live data does not wait."""
+        return n8_dbmaint.purge_batched(self.conn, table, where, args, batch=batch, lock=self.lock)
+
+    def maintain(self, **kw) -> dict:
+        """2.44: the weekly maintenance (n8_dbmaint.run) – never raises."""
+        return n8_dbmaint.run(self.conn, self.path, lock=self.lock, **kw)

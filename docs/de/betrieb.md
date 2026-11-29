@@ -139,6 +139,37 @@ Sie stehen im Admin-Portal oben unter *Settings* und im Log – den ausführlich
 | Update-Prüfung: „rate limit“ oder „not reachable“ | GitHub begrenzt anonyme Abfragen bzw. der Server erreicht github.com nicht – später prüfen, Netz und DNS testen |
 | Link-Menü fehlt in der Kopfzeile | *Show the link menu* aus oder keine Links eingetragen: Admin → 🔗 Links |
 
+## 🧹 Datenbank-Wartung (seit 2.44)
+
+Die SQLite-Datenbank pflegt sich selbst – **einmal pro Woche**, standardmäßig in der Nacht auf **Sonntag um 04:00** (Ortszeit des Servers).
+Das ist die Vorlage für alle N8-Systeme mit SQLite (Modul `frnadn/n8_dbmaint.py`, *N8 DB-Wartung*, nur Standardbibliothek) und
+klappt genauso mit der **verschlüsselten Datenbank** (SQLCipher, [N8 DB-Crypt](sicherheit.md#-verschlüsselte-datenbank-n8-db-crypt-seit-234)):
+VACUUM und ANALYZE laufen innerhalb der verschlüsselten Datei, der Schlüssel bleibt derselbe.
+
+![Datenbank-Wartung unter Admin → System → Server & Daten](../images/datenbank-wartung.png)
+
+| Schritt | Was passiert |
+|---|---|
+| 1. Aufräumen | Alte Durchgänge, Anmeldungen, Chat, Minutenwerte, abgelaufene Sitzungen und OAuth-Tokens sowie die Besucherstatistik des Portals werden nach den eingestellten Tagen gelöscht – in Stapeln zu 5000 Zeilen, damit die Live-Daten nie warten (das läuft außerdem jede Stunde) |
+| 2. Prüfen | `PRAGMA quick_check`. Ist die Datenbank beschädigt, wird **nichts** verkleinert; der Fehler steht im Ergebnis, im Ereignisprotokoll und im Journal |
+| 3. Verkleinern | Beim ersten Lauf wird die Datenbank einmal auf `auto_vacuum = INCREMENTAL` umgestellt (ein vollständiges `VACUUM`, nur wenn auf der Platte genug Platz für eine zweite Kopie ist). Danach gibt `PRAGMA incremental_vacuum` jede Woche den frei gewordenen Platz an die Festplatte zurück |
+| 4. Optimieren | `ANALYZE` (mit `analysis_limit`, auch bei großen Tabellen schnell) und `PRAGMA optimize` – der Abfrageplaner kennt die aktuellen Datenmengen |
+| 5. WAL-Checkpoint | `PRAGMA wal_checkpoint(TRUNCATE)` – alles aus der `-wal`-Datei in die Datenbank, die `-wal`-Datei wieder auf 0 Byte |
+
+Zusätzlich bei **jedem Start**: Die `-wal`-Datei wird nach einem Checkpoint auf höchstens 64 MB gekürzt (`journal_size_limit`), statt auf
+ihrer größten Größe stehen zu bleiben, und der Abfrageplaner prüft seine Statistik (`PRAGMA optimize=0x10002`).
+
+War der Server zur geplanten Zeit aus, holt er die Wartung nach, sobald 8 Tage seit dem letzten Lauf vergangen sind.
+
+**Einstellen** unter *Admin → ⚙️ Einstellungen → 🗄️ Daten* – an/aus, Wochentag und Stunde. Die Einstellung gilt nur für diesen
+Server (wird bei Master & Backup nicht abgeglichen, jeder pflegt seine eigene Datenbank).
+
+![Einstellungen der Datenbank-Wartung](../images/datenbank-wartung-einstellungen.png)
+
+**Von Hand:** *🧹 Jetzt optimieren* macht dieselben Schritte sofort. *🗜️ Vollständiges VACUUM* schreibt die Datenbank komplett neu
+und defragmentiert sie – dabei wartet das Dashboard kurz (Sekunden bis Minuten, je nach Größe); deshalb mit Rückfrage. Beides steht
+im Protokoll (`db_maintenance`). Über die API: `GET /api/admin/dbmaint`, `POST /api/admin/dbmaint/run` mit `{"vacuum": false}` (Header `X-N8: 1`).
+
 ## Sicherung
 
 Am einfachsten im Dashboard: *Admin → System → 💾 Backup* – siehe [Backup & Wiederherstellen](adminbereich.md#-backup--wiederherstellen-nur-superadmin).
