@@ -108,6 +108,7 @@ solche Mails nur an, wenn **alles** passt. Die Kachel **🩺 Direktversand** pr�
 | **DKIM** je Domain | der veröffentlichte Schlüssel muss zum Schlüssel des Servers passen | TXT `n8mail._domainkey.<domain>` |
 | **DMARC** je Domain | Gmail verlangt DMARC | TXT `_dmarc.<domain>` |
 | **Sperrliste** Spamhaus ZEN | gelistete Adressen werden abgewiesen | bei öffentlichen DNS-Resolvern nicht prüfbar (⚪) – dann von Hand auf check.spamhaus.org |
+| **📮 MX-Test** (seit 2.36.1) | verbindet sich mit dem Mailserver von **gmail.com, outlook.com, yahoo.com, icloud.com, t-online.de, gmx.net, web.de und posteo.de** (und eigenen Domains) auf Port 25 – wie eine echte Zustellung: Begrüßung, `EHLO mail.<hauptdomain>`, wird STARTTLS angeboten? – und verabschiedet sich, **ohne eine Mail zu senden** | eine Ablehnung wie `554 …` (typisch T-Online ohne passenden PTR) zeigt, was der Anbieter nicht mag; Feld *MX-Test: weitere Domains* für eigene Ziele (wird gemerkt) |
 
 #### Welche Ports braucht der Versand?
 
@@ -129,6 +130,9 @@ Ist Port 25 gesperrt, prüft **🩺 Direktversand prüfen** zusätzlich, welche 
 schlägt den passenden Upstream vor. Unter **🌐 Netz, Ports & Domains → 🔌 Ports** stehen alle Mail-Ports – ausgehend je nach Versandart.
 
 <p align="center"><img src="../images/admin-ports-mail.png" alt="Ports – E-Mail" width="90%"></p>
+
+Der MX-Test ersetzt den Test von Hand (`telnet gmail-smtp-in.l.google.com 25`) – er läuft **auf dem Server**, gleichzeitig für alle
+Domains, und zeigt je Anbieter MX, IP, Begrüßung, EHLO, STARTTLS und Antwortzeit.
 
 Die öffentliche Adresse ermittelt der Server selbst (hinter NAT über `api4.ipify.org`); das Ergebnis bleibt gespeichert, oben im Mailserver
 erscheint ein Hinweis, solange etwas fehlt. **Testmail:** im Webmail an deine Gmail-Adresse schreiben, dort *⋮ → Original anzeigen* –

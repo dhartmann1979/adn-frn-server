@@ -104,7 +104,7 @@ function renderMailSrv() {
         const d = $('f_mail.direct_ip'); if (d) d.closest('.row').hidden = !direct;
     };
     if (out) { out.addEventListener('change', toggle); toggle(); }
-    if (!MAIL.direct) api('GET', '/api/admin/mail/direct-check').then(r => { MAIL.direct = r.last || {}; if ($('mailDirectTile')) $('mailDirectTile').innerHTML = mailDirectTile(); }).catch(() => { });
+    if (!MAIL.direct) api('GET', '/api/admin/mail/direct-check').then(r => { MAIL.direct = r.last || {}; MAIL.mxExtra = r.mx_extra || ''; MAIL.mxDefault = r.mx_default || []; if ($('mailDirectTile')) $('mailDirectTile').innerHTML = mailDirectTile(); }).catch(() => { });
     $('mailStatusBtn').onclick = e => mailAction('status', e.target);
     if ($('mailApplyBtn')) $('mailApplyBtn').onclick = e => mailAction('apply', e.target);
     if ($('mailInstallBtn')) $('mailInstallBtn').onclick = e => mailAction('install', e.target);
@@ -116,20 +116,29 @@ function mailDirectTile() {
     const v = MAIL.view || {}, f = (v.fields || []).find(x => x.key === 'mail.outbound'), mode = f ? f.value : 'direct';
     const r = MAIL.direct && MAIL.direct.checks ? MAIL.direct : null;
     const icon = { ok: '✅', warn: '🟡', bad: '❌', skip: '⚪' };
-    const rows = r ? r.checks.map(c => `<div class="md-check ${esc(c.status)}"><span class="i">${icon[c.status] || '•'}</span>
+    const mx = r ? r.checks.filter(c => c.group === 'mx') : [];
+    const mxRows = mx.map(c => `<tr class="${esc(c.status)}"><td>${icon[c.status] || '•'}</td><td><b translate="no">${esc(c.label.replace(/^MX /, ''))}</b></td>
+        <td class="dim" translate="no">${esc(c.detail)}${c.fix ? `<div class="fix">👉 <span>${esc(c.fix)}</span></div>` : ''}</td></tr>`).join('');
+    const rows = r ? r.checks.filter(c => c.group !== 'mx').map(c => `<div class="md-check ${esc(c.status)}"><span class="i">${icon[c.status] || '•'}</span>
         <div><b>${esc(c.label)}</b> <span class="dim" translate="no">${esc(c.detail)}</span>${c.fix ? `<div class="fix">👉 <span>${esc(c.fix)}</span></div>` : ''}</div></div>`).join('') : '';
     return `<h3>🩺 Direct sending</h3>
         <div class="subt">${mode === 'relay' ? 'Sending goes through the upstream right now. The check shows whether this server could also send directly.' : 'This server delivers directly to the mail server of the receiver. Gmail, Outlook & Co. only accept the mail when all of this fits.'}</div>
         ${r ? `<div class="md-sum ${r.bad ? 'bad' : r.warn ? 'warn' : 'ok'}">${r.bad ? `❌ <b>${r.bad}</b> <span>to fix</span>` : r.warn ? '🟡 <span>works – with hints</span>' : '✅ <span>Ready for Gmail & Co.</span>'}
             <span class="dim">· ${esc(fmtDate(r.time))} · <span>sends from</span> <span translate="no">${esc((r.send || []).join(', ') || '–')}</span> <span>as</span> <span translate="no">${esc(r.host || '–')}</span></span></div>
-            <div class="md-checks">${rows}</div>` : '<div class="dim" style="margin:10px 0">Not checked yet.</div>'}
+            <div class="md-checks">${rows}</div>
+            ${mx.length ? `<h4 class="md-mx-h">📮 <span>MX test</span> <span class="dim">· ${r.mx_ok}/${r.mx_total} <span>accept the connection</span></span></h4>
+                <div class="tbl-wrap"><table class="tbl md-mx">${mxRows}</table></div>` : ''}` : '<div class="dim" style="margin:10px 0">Not checked yet.</div>'}
+        <div class="row" style="margin-top:8px"><label for="mxExtra">MX test: more domains</label><input type="text" id="mxExtra" value="${esc(MAIL.mxExtra || '')}" placeholder="z. B. arcor.de, mailbox.org, example.com" spellcheck="false">
+            <div class="help"><span>Always tested:</span> <span translate="no">${esc((MAIL.mxDefault || []).join(', '))}</span></div></div>
         <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="mailDirectBtn" onclick="mailDirectCheck(this)">🩺 Check direct sending</button>
             <button class="btn" onclick="showAdmin('maildns')">🧾 DNS templates</button></div>
-        <div class="help">Checks: port 25 outgoing (connects to the MX of gmail.com, sends nothing), reverse DNS (PTR) of the sending address forward-confirmed, HELO name, SPF, DKIM and DMARC of every mail domain, Spamhaus blocklist. Test mail: write from the webmail to your Gmail address and look at „Show original“ – SPF, DKIM and DMARC must say PASS.</div>`;
+        <div class="help">MX test: connects to the mail server of every domain on port 25 like a real delivery (greeting, EHLO with your HELO name, is STARTTLS offered?) and says goodbye – no mail is sent. A refusal (e.g. „554 …“) shows what the provider does not like. Checks: port 25 outgoing (connects to the MX of gmail.com, sends nothing), reverse DNS (PTR) of the sending address forward-confirmed, HELO name, SPF, DKIM and DMARC of every mail domain, Spamhaus blocklist. Test mail: write from the webmail to your Gmail address and look at „Show original“ – SPF, DKIM and DMARC must say PASS.</div>`;
 }
 async function mailDirectCheck(btn) {
     btn.disabled = true; btn.textContent = '⏳ …';
-    try { MAIL.direct = await api('POST', '/api/admin/mail/direct-check', {}); toast(MAIL.direct.bad ? `🩺 ${MAIL.direct.bad} ✕` : '🩺 ✅'); }
+    const ex = $('mxExtra') ? $('mxExtra').value : '';
+    MAIL.mxExtra = ex;
+    try { MAIL.direct = await api('POST', '/api/admin/mail/direct-check', { domains: ex }); toast(MAIL.direct.bad ? `🩺 ${MAIL.direct.bad} ✕` : '🩺 ✅'); }
     catch (e) { toast(e.message, true); }
     $('mailDirectTile').innerHTML = mailDirectTile();
 }

@@ -258,8 +258,10 @@ def test_direct_check(monkeypatch):
             ("_dmarc.example.org", "TXT"): ["v=DMARC1; p=quarantine"], ("5.2.0.192.zen.spamhaus.org", "A"): ["127.255.255.254"]}
     monkeypatch.setattr(mailcfg, "dns_query", lambda n, t, timeout=3.0: zone.get((n, t), []))
     monkeypatch.setattr(mailcfg, "_smtp_banner", lambda h, fam, timeout=8.0: "220 mx.google.com ESMTP")
+    monkeypatch.setattr(mailcfg, "_smtp_probe", lambda h, fam, helo, timeout=10.0: {"ip": "142.251.127.27", "banner": "220 mx.google.com ESMTP",
+                                                                                    "ehlo_ok": True, "ehlo": "250 SMTPUTF8", "starttls": True, "ms": 40})
     D = {**S, "mail.domains": "example.org", "mail.outbound": "direct", "mail.direct_ip": "ipv4"}
-    r = mailcfg.direct_check(D, {"dkim": {"example.org": "ABC"}}, {"v4": ["192.0.2.5"], "v6": ["2001:db8::5"]})
+    r = mailcfg.direct_check(D, {"dkim": {"example.org": "ABC"}}, {"v4": ["192.0.2.5"], "v6": ["2001:db8::5"]}, ["gmail.com"])
     st = {c["key"]: c["status"] for c in r["checks"]}
     assert r["ok"] and r["send"] == ["192.0.2.5"] and st["port25_IPv4"] == "ok" and st["ptr_192.0.2.5"] == "ok"
     assert st["spf_example.org"] == st["dkim_example.org"] == st["dmarc_example.org"] == st["helo"] == "ok" and st["dnsbl"] == "skip"
@@ -270,7 +272,7 @@ def test_direct_check(monkeypatch):
     monkeypatch.setattr(mailcfg, "_tcp_open", lambda h, p, timeout=6.0: p in (587, 2525))   # 2.35.1: ways out for an upstream
     zone[("example.org", "TXT")] = ["v=spf1 include:_spf.provider.de -all"]
     del zone[("192.0.2.5", "PTR")]
-    r = mailcfg.direct_check(D, {"dkim": {"example.org": "XYZ"}}, {"v4": ["192.0.2.5"], "v6": []})
+    r = mailcfg.direct_check(D, {"dkim": {"example.org": "XYZ"}}, {"v4": ["192.0.2.5"], "v6": []}, ["gmail.com"])
     st = {c["key"]: c["status"] for c in r["checks"]}
     assert not r["ok"] and st["port25_IPv4"] == st["ptr_192.0.2.5"] == st["spf_example.org"] == st["dkim_example.org"] == "bad"
     up = [c for c in r["checks"] if c["key"] == "upstream_ports"][0]
@@ -287,3 +289,27 @@ def test_ports_page_mail(client):
     client.A.ctx.settings.update({"mail.outbound": "relay", "mail.relay_host": "mail.smtp2go.com", "mail.relay_port": 2525}, "t")
     g = [x for x in client.get("/api/admin/ports").json()["groups"] if x["title"].startswith("✉️")][0]
     assert {r["key"]: r["value"] for r in g["rows"] if r["dir"] == "out"}["mail.up"] == 2525
+
+
+def test_mx_test(monkeypatch):
+    """2.36.1: MX test on several providers – greeting, EHLO, STARTTLS; refusals are explained."""
+    zone = {("gmail.com", "MX"): ["5 gmail-smtp-in.l.google.com.", "10 alt1.gmail-smtp-in.l.google.com."],
+            ("t-online.de", "MX"): ["10 mx00.t-online.de."], ("gmx.net", "MX"): ["10 mx00.emig.gmx.net."]}
+    monkeypatch.setattr(mailcfg, "dns_query", lambda n, t, timeout=3.0: zone.get((n, t), []))
+    seen = []
+
+    def probe(h, fam, helo, timeout=10.0):
+        seen.append((h, helo))
+        if h == "mx00.t-online.de":
+            return {"ip": "194.25.134.8", "banner": "554 IP=192.0.2.5 - A problem occurred.", "ehlo_ok": False, "ehlo": "", "starttls": False, "ms": 30}
+        if h == "mx00.emig.gmx.net":
+            raise OSError("timed out")
+        return {"ip": "142.251.127.27", "banner": "220 mx.google.com ESMTP", "ehlo_ok": True, "ehlo": "250 SMTPUTF8", "starttls": True, "ms": 40}
+    monkeypatch.setattr(mailcfg, "_smtp_probe", probe)
+    r = {x["domain"]: x for x in mailcfg.mx_test(["gmail.com", "t-online.de", "gmx.net", "nomx.example"], "mail.example.org")}
+    assert ("gmail-smtp-in.l.google.com", "mail.example.org") in seen                # lowest preference, own HELO
+    assert r["gmail.com"]["status"] == "ok" and "STARTTLS ✓" in r["gmail.com"]["detail"]
+    assert r["t-online.de"]["status"] == "bad" and "554" in r["t-online.de"]["detail"] and "PTR" in r["t-online.de"]["fix"]
+    assert r["gmx.net"]["status"] == "bad" and "keine Verbindung" in r["gmx.net"]["detail"]
+    assert r["nomx.example"]["detail"] == "kein MX-Eintrag gefunden"
+    assert mailcfg.mx_test_domains("arcor.de, evil;rm -rf, gmail.com")[-1] == "arcor.de" and "gmail.com" in mailcfg.MX_TEST_DOMAINS

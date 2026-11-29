@@ -583,7 +583,84 @@ def _smtp_banner(host: str, fam: int, timeout: float = 8.0) -> str:
     return data.strip()
 
 
-def direct_check(s: Dict[str, Any], state: Dict[str, Any], ips: Optional[Dict[str, List[str]]] = None) -> Dict[str, Any]:
+# 2.36.1: MX test – connect to the mail servers of the big providers like a real delivery would (EHLO, STARTTLS offered?)
+MX_TEST_DOMAINS = ["gmail.com", "outlook.com", "yahoo.com", "icloud.com", "t-online.de", "gmx.net", "web.de", "posteo.de"]
+_DOMAIN_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def mx_test_domains(extra: Any) -> List[str]:
+    """The default providers plus own ones (comma or space separated), checked and without doubles."""
+    raw = extra if isinstance(extra, list) else re.split(r"[\s,;]+", str(extra or ""))
+    own = [d.strip().lower().rstrip(".") for d in raw if d and _DOMAIN_RE.fullmatch(d.strip().lower().rstrip("."))]
+    return list(dict.fromkeys(MX_TEST_DOMAINS + own))[:20]
+
+
+def _read_reply(so, timeout: float) -> str:
+    """One SMTP reply (also multi-line „250-…“) as text."""
+    so.settimeout(timeout)
+    buf = b""
+    while True:
+        chunk = so.recv(4096)
+        if not chunk:
+            break
+        buf += chunk
+        lines = buf.decode("utf-8", "replace").splitlines()
+        if buf.endswith(b"\n") and lines and re.match(r"^\d{3} ", lines[-1]):
+            break
+        if len(buf) > 16384:
+            break
+    return buf.decode("utf-8", "replace").strip()
+
+
+def _smtp_probe(host: str, fam: int, helo: str, timeout: float = 10.0) -> Dict[str, Any]:
+    """Connect to port 25 like a delivery: greeting, EHLO <helo>, is STARTTLS offered – then QUIT. Sends no mail."""
+    t0 = time.time()
+    infos = socket.getaddrinfo(host, 25, fam, socket.SOCK_STREAM)
+    with socket.create_connection(infos[0][4][:2], timeout=timeout) as so:
+        banner = _read_reply(so, timeout)
+        ehlo = ""
+        if banner.startswith("220"):
+            so.sendall(f"EHLO {helo}\r\n".encode())
+            ehlo = _read_reply(so, timeout)
+        try:
+            so.sendall(b"QUIT\r\n")
+        except OSError:
+            pass
+    return {"ip": infos[0][4][0], "banner": banner.splitlines()[0][:200] if banner else "", "ehlo_ok": ehlo.startswith("250"),
+            "ehlo": (ehlo.splitlines()[-1] if ehlo else "")[:200], "starttls": "STARTTLS" in ehlo.upper(), "ms": int((time.time() - t0) * 1000)}
+
+
+def mx_test(domains_: List[str], helo: str, fam: int = socket.AF_INET) -> List[Dict[str, Any]]:
+    """Every domain at once (threads): MX lookup, then _smtp_probe on the MX with the lowest preference."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(d: str) -> Dict[str, Any]:
+        mx = sorted((x.split() for x in dns_query(d, "MX")), key=lambda x: int(x[0]) if x and x[0].isdigit() else 99)
+        hosts = [x[1].rstrip(".") for x in mx if len(x) > 1 and x[1] not in (".", "")]
+        if not hosts:
+            return {"domain": d, "mx": "", "status": "bad", "detail": "kein MX-Eintrag gefunden", "fix": ""}
+        h = hosts[0]
+        try:
+            r = _smtp_probe(h, fam, helo)
+        except OSError as e:
+            return {"domain": d, "mx": h, "status": "bad", "detail": f"{h}: keine Verbindung ({e})",
+                    "fix": "Port 25 ausgehend ist zu diesem Server gesperrt oder wird gefiltert."}
+        code = r["banner"][:3]
+        if code == "220" and r["ehlo_ok"]:
+            tls = "STARTTLS ✓" if r["starttls"] else "kein STARTTLS"
+            return {"domain": d, "mx": h, "status": "ok", "detail": f"{h} ({r['ip']}) · {r['banner'][:70]} · EHLO ✓ · {tls} · {r['ms']} ms", "fix": ""}
+        why = r["banner"] if code != "220" else r["ehlo"]
+        return {"domain": d, "mx": h, "status": "bad" if code.startswith("5") or (code == "220" and r["ehlo"].startswith("5")) else "warn",
+                "detail": f"{h}: {why[:150]}",
+                "fix": f"{d} lehnt diesen Server ab – fast immer wegen fehlendem/falschem Reverse-DNS (PTR) oder einer Sperrliste. "
+                       f"PTR auf den HELO-Namen {helo} setzen, Sperrlisten prüfen; manche Anbieter (z. B. T-Online) wollen zusätzlich ein "
+                       f"Impressum unter der Domain des PTR."}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return list(ex.map(one, domains_))
+
+
+def direct_check(s: Dict[str, Any], state: Dict[str, Any], ips: Optional[Dict[str, List[str]]] = None,
+                 mx_domains: Optional[List[str]] = None) -> Dict[str, Any]:
     """Everything a receiver (Gmail, Outlook, GMX …) checks before it accepts mail sent directly from this server."""
     doms = domains(s)
     main = doms[0] if doms else ""
@@ -613,6 +690,11 @@ def direct_check(s: Dict[str, Any], state: Dict[str, Any], ips: Optional[Dict[st
                     ("offen: " + ", ".join(open_)) if open_ else "587, 465 und 2525 sind auch gesperrt",
                     ("Versand auf „🔁 Über den Upstream“ stellen und einen Smarthost mit Port " + "/".join(open_) + " eintragen.") if open_ else
                     "Ausgehende Mail-Ports sind ganz gesperrt – beim Anbieter freischalten lassen.")
+    # 1b) 2.36.1: MX test – the mail servers of the big providers (and own ones), like a real delivery: greeting, EHLO, STARTTLS
+    mxr = mx_test(mx_domains or MX_TEST_DOMAINS, host or "localhost")
+    for r in mxr:
+        add(f"mx_{r['domain']}", f"MX {r['domain']}", r["status"], r["detail"], r.get("fix", ""))
+        res[-1]["group"] = "mx"
     # 2) reverse DNS (PTR) – forward confirmed, ideally mail.<domain>
     if not send:
         add("ptr", "Reverse-DNS (PTR)", "bad", "Keine öffentliche Adresse gefunden.", "Für den Direktversand braucht der Server eine öffentliche IPv4-Adresse.")
@@ -675,4 +757,5 @@ def direct_check(s: Dict[str, Any], state: Dict[str, Any], ips: Optional[Dict[st
             add("dnsbl", f"Sperrliste {DNSBL}", "bad", f"{ip} gelistet ({', '.join(a)})", f"Eintrag entfernen lassen: https://check.spamhaus.org/ ({ip})")
     bad = sum(1 for r in res if r["status"] == "bad")
     return {"time": time.time(), "outbound": outbound(s), "mode": mode, "ips": ips, "send": send, "host": host, "probe": mxhost,
-            "checks": res, "ok": bad == 0, "bad": bad, "warn": sum(1 for r in res if r["status"] == "warn")}
+            "checks": res, "ok": bad == 0, "bad": bad, "warn": sum(1 for r in res if r["status"] == "warn"),
+            "mx_ok": sum(1 for r in mxr if r["status"] == "ok"), "mx_total": len(mxr)}

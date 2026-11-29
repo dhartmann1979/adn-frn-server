@@ -2,6 +2,21 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.36.1 – 2026-11-29
+
+### 📮 MX-Test: Zustellung zu Gmail, Outlook, Yahoo, iCloud, T-Online, GMX, WEB.DE und Posteo prüfen
+
+- **🩺 Direktversand prüfen** hat jetzt einen **MX-Test**: Der Server schlägt für jede Domain den MX nach (niedrigste Priorität) und
+  verbindet sich auf **Port 25** wie bei einer echten Zustellung – Begrüßung lesen, `EHLO mail.<hauptdomain>`, prüfen ob **STARTTLS**
+  angeboten wird, `QUIT`. **Es wird keine Mail gesendet.**
+- Immer geprüft: **gmail.com, outlook.com, yahoo.com, icloud.com, t-online.de, gmx.net, web.de, posteo.de**; dazu eigene Domains im Feld
+  *MX-Test: weitere Domains* (z. B. arcor.de, mailbox.org – wird gespeichert, höchstens 20 insgesamt).
+- Alle Domains gleichzeitig (Threads), je Zeile: MX, IP, Begrüßung, EHLO ✓, STARTTLS ✓, Antwortzeit. Lehnt ein Anbieter ab (z. B.
+  `554 IP=… A problem occurred` bei T-Online), steht die Antwort da und dazu, was meist dahintersteckt: fehlender oder falscher
+  Reverse-DNS (PTR), Sperrliste, bei T-Online zusätzlich ein Impressum unter der Domain des PTR. Keine Verbindung = Port 25 gesperrt.
+- Kopfzeile „📮 MX-Test · 7/8 nehmen die Verbindung an“. API: `POST /api/admin/mail/direct-check` mit `{"domains": "…"}`.
+- Doku [`docs/de/email.md`](docs/de/email.md) und Bild aktualisiert, Tests für den MX-Test (Annahme, 554-Ablehnung, keine Verbindung, kein MX).
+
 ## 2.36.0 – 2026-11-28
 
 ### 📰 Autorensystem: Bild- und Schriftgrößen, einstellbares Kopfbild · 🧭 Menü und Anmeldung komplett über www

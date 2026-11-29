@@ -739,14 +739,19 @@ async def admin_mail_direct_last(request: Request):
         last = json.loads(ctx.db.kv_get("mail.direct_check") or "null")
     except ValueError:
         last = None
-    return {"last": last, "outbound": mailcfg.outbound(ctx.settings.all())}
+    return {"last": last, "outbound": mailcfg.outbound(ctx.settings.all()), "mx_default": mailcfg.MX_TEST_DOMAINS,
+            "mx_extra": ctx.db.kv_get("mail.mx_test_extra")}
 
 
 @app.post("/api/admin/mail/direct-check")
 async def admin_mail_direct_check(request: Request):
     """🩺 2.35: can this server send directly (Gmail …)? Port 25 outgoing, PTR, HELO, SPF, DKIM, DMARC, blocklist."""
     u = need_admin(request)
-    r = await asyncio.to_thread(mailcfg.direct_check, ctx.settings.all(), mailcfg.read_state(DATA))
+    b = await body(request)
+    if "domains" in b:                                   # 2.36.1: own domains for the MX test – remembered
+        ctx.db.kv_set("mail.mx_test_extra", ", ".join(d for d in mailcfg.mx_test_domains(b.get("domains")) if d not in mailcfg.MX_TEST_DOMAINS))
+    doms = mailcfg.mx_test_domains(ctx.db.kv_get("mail.mx_test_extra"))
+    r = await asyncio.to_thread(mailcfg.direct_check, ctx.settings.all(), mailcfg.read_state(DATA), None, doms)
     ctx.db.kv_set("mail.direct_check", json.dumps(r))
     ctx.auth.audit("mail_direct_check", u["username"], f"{r['bad']} Fehler, {r['warn']} Hinweise", ip_of(request))
     return r
