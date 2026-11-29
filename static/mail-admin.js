@@ -146,7 +146,8 @@ async function mailDirectCheck(btn) {
 // ---------------------------------------------------------------- 📬 Mailboxes
 async function loadMailboxes() {
     const v = await mailView(true);
-    const row = b => `<tr class="${b.disabled ? 'news-draft' : ''}"><td><b>${esc(b.address || b.local)}</b>${b.aliases.length ? `<div class="dim">${b.aliases.map(esc).join(', ')}</div>` : ''}</td>
+    const row = b => `<tr class="${b.disabled ? 'news-draft' : ''}"><td><b>${esc(b.address || b.local)}</b>${b.aliases.length ? `<div class="dim">${b.aliases.map(a => (b.custom_aliases || []).includes(a) ? `<span class="mb-alias">${esc(a)}</span>` : esc(a)).join(', ')}</div>` : ''}
+            <div><button class="btn small" data-alias="${b.id}">✏️ <span>Aliases</span>${(b.custom_aliases || []).length ? ` (${b.custom_aliases.length})` : ''}</button></div></td>
         <td>${esc(b.username)}${b.display_name ? `<div class="dim">${esc(b.display_name)}</div>` : ''}</td>
         <td><span class="badge">${esc(b.role)}</span></td>
         <td>${b.disabled ? '<span class="badge warn">locked</span>' : b.ready ? '<span class="badge ok">active</span>' : '<span class="badge warn">waits for login</span>'}
@@ -161,6 +162,36 @@ async function loadMailboxes() {
         <div class="dim" style="margin-top:10px">Role addresses postmaster@, abuse@, hostmaster@, dmarc@ and tls-reports@ of every domain go to ${v.postmaster ? `<b>${esc(v.postmaster)}</b>` : 'the superadmin'}.</div>
         <div class="actions" style="justify-content:flex-start"><button class="btn" onclick="showAdmin('users')">👥 Users</button><button class="btn" onclick="showAdmin('mailsrv')">📮 Mail server</button></div>
     </div>`;
+    $('admin-mailboxes').querySelectorAll('[data-alias]').forEach(x => x.onclick = () => mailAliasEditor(+x.dataset.alias));
+}
+
+// 2.38: own aliases per user – any name at one of the mail domains; the user receives on them and can send from them
+function mailAliasEditor(uid) {
+    const draw = () => {
+        const b = (MAIL.view.boxes || []).find(x => x.id === uid); if (!b) return closeModal();
+        const doms = MAIL.view.domains || [];
+        const auto = b.aliases.filter(a => !(b.custom_aliases || []).includes(a));
+        modal(`<h3>✏️ <span>Aliases of</span> <span translate="no">${esc(b.username)}</span></h3>
+            <div class="subt"><span>Mail to an alias lands in the mailbox</span> <b translate="no">${esc(b.address)}</b>. <span>In the webmail the user can choose it as sender.</span></div>
+            <div class="mb-alias-list">${(b.custom_aliases || []).map(a => `<div class="mb-alias-row"><code translate="no">${esc(a)}</code><button class="btn small danger" data-del="${esc(a)}">🗑</button></div>`).join('')
+                || '<div class="dim">No own aliases yet.</div>'}</div>
+            ${auto.length ? `<div class="dim" style="margin:6px 0"><span>Automatic (every mail domain):</span> <span translate="no">${auto.map(esc).join(', ')}</span></div>` : ''}
+            <form id="aliasForm" class="mb-alias-add" onsubmit="event.preventDefault()">
+                <input type="text" id="alLocal" placeholder="info" maxlength="64" spellcheck="false" translate="no"><span>@</span>
+                <select id="alDom">${doms.map(d => `<option>${esc(d)}</option>`).join('')}</select>
+                <button class="btn primary" id="alAdd">＋ <span>Add</span></button></form>
+            <div class="actions"><button class="btn" onclick="closeModal()">Close</button></div>`, false, false);
+        $('alAdd').onclick = async () => {
+            try { const r = await api('POST', '/api/admin/mail/aliases', { user_id: uid, address: `${$('alLocal').value.trim()}@${$('alDom').value}` }); MAIL.view = r.view; toast(`✅ ${r.address}`); draw(); loadMailboxes(); }
+            catch (e) { toast(e.message, true); }
+        };
+        document.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => {
+            try { const r = await api('DELETE', `/api/admin/mail/aliases/${encodeURIComponent(x.dataset.del)}`); MAIL.view = r.view; toast('🗑'); draw(); loadMailboxes(); }
+            catch (e) { toast(e.message, true); }
+        });
+        $('alLocal').focus();
+    };
+    draw();
 }
 
 // ---------------------------------------------------------------- 🛡️ DMARC & BIMI

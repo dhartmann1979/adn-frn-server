@@ -190,6 +190,11 @@ FIELDS: List[Field] = [
     Field("mail.inbound_tls", "mail", "Port 25: encryption required", "bool", False,
           "On: other mail servers must use TLS (STARTTLS) to deliver – the few without TLS are refused, test tools like MXToolbox too (530 Must issue a STARTTLS command first). RFC 3207 advises against it for a public MX. Mail programs always need TLS."),
     Field("mail.quota_mb", "mail", "Mailbox size (MB)", "int", 2048, "", min=50, max=1048576),
+    # 2.38: the server signature – offered to every user in the webmail; placeholders {name} {username} {address} {domain} {title}
+    Field("mail.signature", "mail", "Server signature", "longtext", "",
+          "Offered to every user in the webmail (✍️ Signatures). HTML or text; placeholders: {name} {username} {address} {domain} {title}"),
+    Field("mail.signature_force", "mail", "Add the server signature to every webmail mail", "bool", False,
+          "On: it is added below every mail sent from the webmail (e.g. a legal notice) – the users cannot remove it"),
     Field("mail.max_size_mb", "mail", "Largest message (MB)", "int", 25, "", min=1, max=200),
     Field("mail.postmaster", "mail", "Postmaster", "text", "",
           "Dashboard user who gets postmaster@, abuse@ and the DMARC reports – empty = the superadmin", pattern=r"[^\s:]*"),

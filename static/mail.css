@@ -100,3 +100,26 @@
 .md-mx { table-layout: fixed; width: 100%; }
 .md-mx td:nth-child(2) { width: 100px; }
 .md-mx td:nth-child(3) { white-space: normal !important; overflow-wrap: anywhere; }
+
+/* 2.38: own aliases */
+.mb-alias { color: var(--accent); }
+.mb-alias-list { display: grid; gap: 6px; margin: 10px 0; }
+.mb-alias-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+.mb-alias-add { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.mb-alias-add input { flex: 1 1 140px; } .mb-alias-add select { flex: 0 1 220px; }
+/* 2.38: compose with the N8 Editor, signatures */
+.wm-compose .n8ed { margin-top: 8px; }
+.wm-compose .n8ed-area { max-height: 52vh; overflow-y: auto; }
+.wm-compose select#wcFrom { width: 100%; }
+.wm-sigsel { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; }
+.wm-sigsel select { max-width: 200px; }
+.wm-sidebtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.wm-sigm { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; min-height: 340px; }
+.wm-sigl { display: flex; flex-direction: column; gap: 6px; }
+.wm-sigi { text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, .04); color: inherit; cursor: pointer; }
+.wm-sigi.on { border-color: var(--accent); background: var(--theme-accent-soft, rgba(90, 200, 250, .18)); }
+.wm-sigi small { display: block; color: var(--text-dim); font-size: 11.5px; }
+.wm-sigsrv { margin-top: 10px; padding: 8px; border-radius: 10px; border: 1px dashed var(--glass-border); }
+.wm-sigprev { font-size: 12.5px; max-height: 160px; overflow: auto; margin-top: 4px; }
+.wm-sigprev img { max-width: 100%; }
+@media (max-width: 760px) { .wm-sigm { grid-template-columns: 1fr; } }

@@ -298,8 +298,37 @@ def compose(sender: str, sender_name: str, d: Dict[str, Any]) -> Tuple[EmailMess
         m["In-Reply-To"] = irt
         refs = " ".join(re.findall(r"<[^<>\s]{3,300}>", str(d.get("references") or "")))
         m["References"] = (refs + " " + irt).strip()
-    m.set_content(str(d.get("text") or ""))
     total = 0
+    doc = str(d.get("html") or "").strip()
+    if doc:
+        # 2.38: HTML from the N8 Editor – cleaned (only formats), pictures pasted into the text go along as inline parts (cid:)
+        from . import htmlsafe
+        if len(doc) > 3 * MAX_SEND:
+            raise MailboxError("The message is too large.")
+        doc = htmlsafe.clean(doc, lambda s: bool(re.match(r"^data:image/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$", s)), limit=4 * MAX_SEND)
+        inline: List[Tuple[str, str, bytes]] = []
+
+        def to_cid(mm):
+            nonlocal total
+            ctype, data = mm.group(1), base64.b64decode(mm.group(2))
+            total += len(data)
+            cid = make_msgid(domain=sender.split("@")[1])[1:-1]
+            inline.append((cid, ctype, data))
+            return f'src="cid:{cid}"'
+        doc = re.sub(r'src="data:(image/[a-z+]+);base64,([A-Za-z0-9+/=]+)"', to_cid, doc)
+        if total > MAX_SEND:
+            raise MailboxError("Pictures and attachments larger than 20 MB.")
+        text = str(d.get("text") or "") or htmlsafe.to_text(doc)
+        m.set_content(text)
+        m.add_alternative('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family: Arial, Helvetica, sans-serif; '
+                          f'font-size: 14px">{doc}</body></html>', subtype="html")
+        if inline:
+            hp = m.get_payload()[1]
+            for cid, ctype, data in inline:
+                main, _, sub = ctype.partition("/")
+                hp.add_related(data, maintype=main, subtype=sub, cid=f"<{cid}>", disposition="inline")
+    else:
+        m.set_content(str(d.get("text") or ""))
     for a in d.get("attachments") or []:
         data = base64.b64decode(str(a.get("data") or ""), validate=False)
         total += len(data)
@@ -329,3 +358,56 @@ def send(sender: str, msg: EmailMessage, rcpts: List[str]) -> None:
         raise MailboxError(f"Sending failed: {e}")
     except OSError as e:
         raise MailboxError(f"Mail server not reachable ({e.__class__.__name__})")
+
+
+# ---------------------------------------------------------------- ✍️ signatures (2.38, kept on the server)
+SIG_IMG = re.compile(r"^data:image/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]{1,400000}$")
+
+
+def sig_clean(doc: str) -> str:
+    from . import htmlsafe
+    d = str(doc or "")
+    if "<" not in d:                                   # plain text → lines
+        d = html.escape(d).replace("\n", "<br>")
+    return htmlsafe.clean(d, lambda s: bool(SIG_IMG.match(s)), limit=600_000)
+
+
+def sig_render(template: str, values: Dict[str, str]) -> str:
+    """The server signature with its placeholders filled in (values escaped)."""
+    out = sig_clean(template)
+    for k, v in values.items():
+        out = out.replace("{" + k + "}", html.escape(str(v or "")))
+    return out
+
+
+def sig_list(db, uid: int) -> List[Dict[str, Any]]:
+    return [dict(r) for r in db.q("SELECT id, name, html, def_new, def_reply FROM mail_signatures WHERE user_id = ? ORDER BY name", (int(uid),))]
+
+
+def sig_save(db, uid: int, d: Dict[str, Any]) -> Dict[str, Any]:
+    name = re.sub(r"\s+", " ", str(d.get("name") or "")).strip()[:60]
+    if not name:
+        raise MailboxError("Please give the signature a name.")
+    doc = sig_clean(d.get("html") or "")
+    if len(doc) > 500_000:
+        raise MailboxError("The signature is too large (pictures at most about 300 KB).")
+    sid = int(d.get("id") or 0)
+    if sid and not db.q("SELECT 1 FROM mail_signatures WHERE id = ? AND user_id = ?", (sid, int(uid))):
+        raise MailboxError("No such signature.")
+    if not sid and db.q("SELECT COUNT(*) AS n FROM mail_signatures WHERE user_id = ?", (int(uid),))[0]["n"] >= 20:
+        raise MailboxError("At most 20 signatures.")
+    dn, dr = 1 if d.get("def_new") else 0, 1 if d.get("def_reply") else 0
+    if dn:
+        db.x("UPDATE mail_signatures SET def_new = 0 WHERE user_id = ?", (int(uid),))
+    if dr:
+        db.x("UPDATE mail_signatures SET def_reply = 0 WHERE user_id = ?", (int(uid),))
+    if sid:
+        db.x("UPDATE mail_signatures SET name=?, html=?, def_new=?, def_reply=?, updated_at=? WHERE id=?", (name, doc, dn, dr, time.time(), sid))
+    else:
+        sid = db.x("INSERT INTO mail_signatures (user_id, name, html, def_new, def_reply, updated_at) VALUES (?,?,?,?,?,?)",
+                   (int(uid), name, doc, dn, dr, time.time())).lastrowid
+    return dict(db.q("SELECT id, name, html, def_new, def_reply FROM mail_signatures WHERE id = ?", (sid,))[0])
+
+
+def sig_delete(db, uid: int, sid: int) -> bool:
+    return db.x("DELETE FROM mail_signatures WHERE id = ? AND user_id = ?", (int(sid), int(uid))).rowcount > 0

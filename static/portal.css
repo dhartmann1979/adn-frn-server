@@ -141,3 +141,8 @@
 .nf-img.hl-left.hs-s, .nf-img.hl-right.hs-s { width: 26%; } .nf-img.hl-left.hs-l, .nf-img.hl-right.hs-l { width: 50%; }
 .nf-img.hl-left.hs-xl, .nf-img.hl-right.hs-xl { width: 62%; }
 @media (max-width: 700px) { .nf-img.hl-left, .nf-img.hl-right { float: none; width: 100% !important; margin: 0 0 12px; } }
+/* 2.38: news from the N8 Editor */
+.md-html img { max-width: 100%; height: auto; border-radius: 10px; cursor: zoom-in; }
+.md-html blockquote { margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: rgba(255, 255, 255, .04); border-radius: 0 10px 10px 0; color: var(--text-dim); }
+.md-html table { border-collapse: collapse; } .md-html td, .md-html th { border: 1px solid var(--glass-border); padding: 4px 8px; }
+@media (max-width: 640px) { .md-html img[style*="float"] { float: none !important; width: 100% !important; margin: 10px 0 !important; } }

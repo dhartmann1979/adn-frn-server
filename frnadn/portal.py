@@ -17,8 +17,9 @@ from typing import Any, Dict, List, Optional
 CATEGORIES = [("info", "ℹ️ Info"), ("important", "⚠️ Important"), ("tech", "🛠️ Technology"), ("event", "📅 Event"),
               ("net", "📻 Net & rooms")]
 CAT_IDS = {c for c, _ in CATEGORIES}
-LIMITS = {"title": 140, "teaser": 400, "body": 20000, "icon": 8}
-COLS = ("id, title, teaser, body, category, icon, author, author_name, published, pinned, created_at, updated_at, published_at, updated_by, "
+LIMITS = {"title": 140, "teaser": 400, "body": 20000, "icon": 8, "html": 300000}
+NEWS_IMG = re.compile(r"^/api/portal/images/\d+$")
+COLS = ("id, title, teaser, body, body_format, category, icon, author, author_name, published, pinned, created_at, updated_at, published_at, updated_by, "
         "image_alt, image_layout, image_size, image_focus, (image != '') AS has_image, (SELECT COUNT(*) FROM news_images i WHERE i.news_id = news.id) AS images")
 # 2.36: header image – layout, size and the part that stays when the picture is cut
 IMAGE_LAYOUTS = [("wide", "Wide on top (21:9)"), ("banner", "Flat banner (4:1)"), ("classic", "Classic (16:9)"),
@@ -43,7 +44,7 @@ def _row(r) -> Dict[str, Any]:
 
 
 def _public(d: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: d[k] for k in ("id", "title", "teaser", "body", "category", "icon", "author_name", "pinned", "published_at", "updated_at",
+    return {k: d[k] for k in ("id", "title", "teaser", "body", "body_format", "category", "icon", "author_name", "pinned", "published_at", "updated_at",
                               "image_url", "image_alt", "image_layout", "image_size", "image_focus")}
 
 
@@ -72,8 +73,16 @@ def get(db, nid: int, public: bool = False) -> Optional[Dict[str, Any]]:
 
 def _clean(b: Dict[str, Any]) -> Dict[str, Any]:
     out = {}
+    fmt = "html" if b.get("body_format") == "html" else "md"
+    out["body_format"] = fmt
     for k in ("title", "teaser", "body", "icon"):
         v = str(b.get(k) or "")
+        if k == "body" and fmt == "html":         # 2.38: N8 Editor – only the allowed formats, pictures only of this portal
+            from . import htmlsafe
+            if len(v) > LIMITS["html"]:
+                raise PortalError(f"Text: at most {LIMITS['html'] // 1000} kB.")
+            out[k] = htmlsafe.clean(v, lambda src: bool(NEWS_IMG.match(src)))
+            continue
         v = v.replace("\r\n", "\n").replace("\r", "\n")
         v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", v)
         v = v.strip() if k != "body" else v.strip("\n ")
@@ -144,6 +153,7 @@ def save(db, b: Dict[str, Any], user: Dict[str, Any]) -> Dict[str, Any]:
         if not old:
             raise PortalError("This news item does not exist (any more).")
         pub_at = old["published_at"] if old["published"] and c["published"] else (now if c["published"] else old["published_at"])
+        db.x("UPDATE news SET body_format=? WHERE id=?", (c["body_format"], int(nid)))
         db.x("UPDATE news SET title=?, teaser=?, body=?, category=?, icon=?, published=?, pinned=?, updated_at=?, published_at=?, "
              "updated_by=?, image_alt=COALESCE(?, image_alt), image_layout=?, image_size=?, image_focus=? WHERE id=?",
              (c["title"], c["teaser"], c["body"], c["category"], c["icon"], c["published"], c["pinned"], now, pub_at,
@@ -157,6 +167,7 @@ def save(db, b: Dict[str, Any], user: Dict[str, Any]) -> Dict[str, Any]:
                (c["title"], c["teaser"], c["body"], c["category"], c["icon"], user.get("username", ""), name, c["published"],
                 c["pinned"], now, now, now if c["published"] else None, user.get("username", ""), c["image"] or "", c["image_alt"] or "",
                 c["image_layout"], c["image_size"], c["image_focus"]))
+    db.x("UPDATE news SET body_format=? WHERE id=?", (c["body_format"], cur.lastrowid))
     _sync_images(db, cur.lastrowid, c["body"])
     return get(db, cur.lastrowid)
 
@@ -178,7 +189,7 @@ def delete(db, nid: int) -> bool:
 
 
 # ---------------------------------------------------------------- 🖼️ pictures in the text (2.34)
-BODY_IMG_RE = re.compile(r"!\[[^\]\n]*\]\((?:bild|img):(\d+)")
+BODY_IMG_RE = re.compile(r"!\[[^\]\n]*\]\((?:bild|img):(\d+)|/api/portal/images/(\d+)")
 MAX_IMAGES = 40                  # per news item
 ORPHAN_AGE = 86400               # uploaded for a news item that was never saved
 
@@ -189,7 +200,7 @@ def _img(r) -> Dict[str, Any]:
 
 
 def body_image_ids(body: str) -> List[int]:
-    return list(dict.fromkeys(int(x) for x in BODY_IMG_RE.findall(body or "")))
+    return list(dict.fromkeys(int(a or b) for a, b in BODY_IMG_RE.findall(body or "")))
 
 
 def add_image(db, data_url: str, alt: str, user: Dict[str, Any], news_id: Optional[int] = None,

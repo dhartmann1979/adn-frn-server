@@ -45,6 +45,7 @@ from . import webmail as fwebmail
 from . import cluster, n8feed, widgets as fwidgets
 from . import frn_errorlog
 from . import n8_dbcrypt
+from . import htmlsafe
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
 from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
@@ -734,6 +735,31 @@ async def admin_mail_action(request: Request):
     return {**r, "view": await asyncio.to_thread(_mail_view, ctx.settings.all())}
 
 
+@app.post("/api/admin/mail/aliases")
+async def admin_mail_alias_add(request: Request):
+    """2.38: own mail aliases per user – freely editable by admins."""
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        a = await asyncio.to_thread(mailcfg.alias_add, ctx.db, ctx.settings.all(), int(b.get("user_id") or 0), str(b.get("address") or ""),
+                                    u["username"])
+    except (mailcfg.MailError, ValueError) as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mail_alias_added", u["username"], f"{a} → #{b.get('user_id')}", ip_of(request))
+    _mail_users_changed()                       # the mail server gets the new alias list (debounced apply)
+    return {"ok": True, "address": a, "view": await asyncio.to_thread(_mail_view, ctx.settings.all())}
+
+
+@app.delete("/api/admin/mail/aliases/{address}")
+async def admin_mail_alias_delete(address: str, request: Request):
+    u = need_admin(request)
+    if not await asyncio.to_thread(mailcfg.alias_delete, ctx.db, address):
+        raise HTTPError(404, "No such alias.")
+    ctx.auth.audit("mail_alias_deleted", u["username"], address, ip_of(request))
+    _mail_users_changed()
+    return {"ok": True, "view": await asyncio.to_thread(_mail_view, ctx.settings.all())}
+
+
 @app.get("/api/admin/mail/direct-check")
 async def admin_mail_direct_last(request: Request):
     need_admin(request)
@@ -829,8 +855,41 @@ async def mail_me(request: Request):
     s = ctx.settings.all()
     out = await _box(addr, lambda b: {"folders": b.folders(), "quota": b.quota()})
     return {"address": addr, "name": u.get("display_name") or u["username"],
-            "aliases": [f"{mailcfg.local_part(u['username'])}@{d}" for d in mailcfg.domains(s)[1:]],
+            "aliases": mailcfg.sender_addresses(ctx.db, s, u["username"])[1:],      # 2.38: also the own aliases – selectable as sender
             "server": {"host": mailcfg.host_of(mailcfg.domains(s)[0]), "imap": 993, "smtps": 465, "submission": 587}, **out}
+
+
+def _sig_values(u, addr: str) -> Dict[str, str]:
+    return {"name": u.get("display_name") or u["username"], "username": u["username"], "address": addr,
+            "domain": addr.split("@")[-1], "title": ctx.settings.get("dashboard.title") or ""}
+
+
+@app.get("/api/mail/signatures")
+async def mail_sigs(request: Request):
+    """✍️ 2.38: the user's signatures (kept on the server) and the server signature of the admins."""
+    u, addr = _need_mail(request)
+    s = ctx.settings.all()
+    srv = fwebmail.sig_render(s.get("mail.signature") or "", _sig_values(u, addr)) if s.get("mail.signature") else ""
+    return {"items": await asyncio.to_thread(fwebmail.sig_list, ctx.db, u["id"]), "server": srv, "force": bool(s.get("mail.signature_force") and srv)}
+
+
+@app.post("/api/mail/signatures")
+async def mail_sig_save(request: Request):
+    u, _ = _need_mail(request)
+    b = await body(request)
+    try:
+        r = await asyncio.to_thread(fwebmail.sig_save, ctx.db, u["id"], b)
+    except fwebmail.MailboxError as e:
+        raise HTTPError(400, str(e))
+    return {"ok": True, "item": r}
+
+
+@app.delete("/api/mail/signatures/{sid}")
+async def mail_sig_delete(sid: int, request: Request):
+    u, _ = _need_mail(request)
+    if not await asyncio.to_thread(fwebmail.sig_delete, ctx.db, u["id"], sid):
+        raise HTTPError(404, "No such signature.")
+    return {"ok": True}
 
 
 @app.get("/api/mail/list")
@@ -872,8 +931,19 @@ _WEBMAIL_SENT: Dict[str, List[float]] = {}
 async def mail_send(request: Request):
     u, addr = _need_mail(request)
     b = await body(request)
+    frm = str(b.get("from") or addr).strip().lower()           # 2.38: send from an alias
+    if frm != addr and frm not in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), u["username"]):
+        raise HTTPError(400, "You cannot send from this address.")
+    s = ctx.settings.all()
+    if s.get("mail.signature_force") and s.get("mail.signature"):     # 2.38: the server signature below every webmail mail
+        srv = fwebmail.sig_render(s["mail.signature"], _sig_values(u, frm))
+        if b.get("html"):
+            b["html"] = str(b["html"]) + f'<div><br>{srv}</div>'
+            b["text"] = ""
+        else:
+            b["text"] = str(b.get("text") or "") + "\n\n" + htmlsafe.to_text(srv)
     try:
-        msg, rcpts = fwebmail.compose(addr, u.get("display_name") or "", b)
+        msg, rcpts = fwebmail.compose(frm, u.get("display_name") or "", b)
     except (fwebmail.MailboxError, ValueError) as e:
         raise HTTPError(400, str(e))
     # against spam from a taken-over account: at most 200 recipients per user and hour from the webmail
@@ -941,7 +1011,7 @@ async def portal_rss(request: Request):
         f"<item><title>{xesc(n['title'])}</title><link>{base}/news/{n['id']}</link><guid isPermaLink=\"true\">{base}/news/{n['id']}</guid>"
         f"<pubDate>{formatdate(n['published_at'] or 0, usegmt=True)}</pubDate><category>{xesc(n['category'])}</category>"
         + (f"<enclosure url=\"{base}{xesc(n['image_url'])}\" type=\"image/jpeg\" length=\"0\"/>" if n.get("image_url") else "")
-        + f"<description>{xesc(n['teaser'] or n['body'][:500])}</description></item>" for n in items)
+        + f"<description>{xesc(n['teaser'] or (htmlsafe.to_text(n['body']) if n.get('body_format') == 'html' else n['body'])[:500])}</description></item>" for n in items)
     xml = (f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{xesc(info["title"])}</title>'
            f"<link>{base}/portal</link><description>{xesc(info['subtitle'] or 'News')}</description>{body_xml}</channel></rss>")
     return Response(xml, media_type="application/rss+xml; charset=utf-8")

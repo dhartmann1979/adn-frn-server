@@ -206,6 +206,22 @@ CREATE TABLE IF NOT EXISTS news_images (        -- 2.34: pictures in the text of
     created_by TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS news_images_news ON news_images(news_id);
+CREATE TABLE IF NOT EXISTS mail_aliases (       -- 2.38: own mail aliases per user (mailcfg.py), freely editable by admins
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    address    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at REAL NOT NULL,
+    created_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS mail_signatures (    -- 2.38: signatures of the webmail, kept on the server (per user)
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    html       TEXT NOT NULL DEFAULT '',
+    def_new    INTEGER NOT NULL DEFAULT 0,
+    def_reply  INTEGER NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS portal_widgets (     -- portal page: widgets at the side (widgets.py), cache of the live data of other N8 systems
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,                         -- frn_today | frn_rooms | frn_connect | hblink4 | crosslink | hotspot | gateway
@@ -263,6 +279,7 @@ MIGRATIONS = [
     ("users", "mail_hash", "TEXT NOT NULL DEFAULT ''"),
     ("news", "image", "TEXT NOT NULL DEFAULT ''"),               # 2.28: topic image as data URL (JPEG/PNG/WebP, made small in the browser)
     ("news", "image_alt", "TEXT NOT NULL DEFAULT ''"),
+    ("news", "body_format", "TEXT NOT NULL DEFAULT 'md'"),       # 2.38: md (older news) | html (N8 Editor, cleaned by htmlsafe.py)
     ("news", "image_layout", "TEXT NOT NULL DEFAULT 'wide'"),    # 2.36: header image – wide | banner | classic | original | left | right | card
     ("news", "image_size", "TEXT NOT NULL DEFAULT 'm'"),         # s | m | l | xl
     ("news", "image_focus", "TEXT NOT NULL DEFAULT 'center'"),   # top | center | bottom – which part stays when it is cut           # 2.25: SHA512-CRYPT of the password for the mailbox (mailpw.py)

@@ -110,6 +110,13 @@ def mailboxes(db, s: Dict[str, Any]) -> Dict[str, Any]:
     doms = domains(s)
     boxes, skipped, waiting = [], [], []
     rows = db.q("SELECT id, username, display_name, role, disabled, mail_hash FROM users ORDER BY username COLLATE NOCASE")
+    own: Dict[int, List[str]] = {}
+    try:
+        for a in db.q("SELECT user_id, address FROM mail_aliases ORDER BY address"):
+            if a["address"].split("@")[-1] in doms:         # aliases of a removed mail domain wait until it is back
+                own.setdefault(a["user_id"], []).append(a["address"].lower())
+    except Exception:   # noqa: BLE001 – older database without the table
+        pass
     for r in rows:
         lp = local_part(r["username"])
         info = {"username": r["username"], "display_name": r["display_name"], "role": r["role"], "disabled": bool(r["disabled"])}
@@ -120,12 +127,55 @@ def mailboxes(db, s: Dict[str, Any]) -> Dict[str, Any]:
             skipped.append({**info, "reason": f"{lp}@ is reserved for the role addresses"})
             continue
         addr = f"{lp}@{doms[0]}" if doms else ""
-        box = {**info, "local": lp, "address": addr, "aliases": [f"{lp}@{d}" for d in doms[1:]], "ready": bool(r["mail_hash"]),
-               "hash": r["mail_hash"]}
+        box = {**info, "id": r["id"], "local": lp, "address": addr,
+               "aliases": [f"{lp}@{d}" for d in doms[1:]] + [a for a in own.get(r["id"], []) if a != addr],
+               "custom_aliases": own.get(r["id"], []), "ready": bool(r["mail_hash"]), "hash": r["mail_hash"]}
         if not r["mail_hash"]:
             waiting.append(box)
         boxes.append(box)
     return {"boxes": boxes, "skipped": skipped, "waiting": waiting}
+
+
+MAX_ALIASES = 50
+
+
+def alias_add(db, s: Dict[str, Any], user_id: int, address: str, actor: str) -> str:
+    """2.38: an own alias for a user – any local part at one of the mail domains, not taken by a mailbox, a role or another alias."""
+    a = str(address or "").strip().lower()
+    lp, _, dom = a.partition("@")
+    doms = domains(s)
+    if not dom:
+        dom = doms[0] if doms else ""
+        a = f"{lp}@{dom}"
+    if dom not in doms:
+        raise MailError(f"{dom or '?'} is not one of the mail domains ({', '.join(doms) or 'none'}).")
+    if not LOCAL_RE.fullmatch(lp) or ".." in lp:
+        raise MailError("Alias: letters, digits and . _ - only (no dot at the start or end).")
+    if lp in ROLE_ALIASES:
+        raise MailError(f"{lp}@ is reserved for the role addresses.")
+    if not db.q("SELECT 1 FROM users WHERE id = ?", (int(user_id),)):
+        raise MailError("Unknown user.")
+    taken = {b["address"] for b in mailboxes(db, s)["boxes"]} | {f"{b['local']}@{d}" for b in mailboxes(db, s)["boxes"] for d in doms}
+    if a in taken:
+        raise MailError(f"{a} is already a mailbox address.")
+    if db.q("SELECT 1 FROM mail_aliases WHERE address = ?", (a,)):
+        raise MailError(f"{a} is already in use.")
+    if db.q("SELECT COUNT(*) AS n FROM mail_aliases WHERE user_id = ?", (int(user_id),))[0]["n"] >= MAX_ALIASES:
+        raise MailError(f"At most {MAX_ALIASES} aliases per user.")
+    db.x("INSERT INTO mail_aliases (user_id, address, created_at, created_by) VALUES (?,?,?,?)", (int(user_id), a, time.time(), actor))
+    return a
+
+
+def alias_delete(db, address: str) -> bool:
+    return db.x("DELETE FROM mail_aliases WHERE address = ?", (str(address or "").strip().lower(),)).rowcount > 0
+
+
+def sender_addresses(db, s: Dict[str, Any], username: str) -> List[str]:
+    """The addresses a user may send from: the mailbox and all its aliases (Postfix checks the same, smtpd_sender_login_maps)."""
+    for b in mailboxes(db, s)["boxes"]:
+        if b["username"].lower() == str(username).lower():
+            return [b["address"]] + b["aliases"]
+    return []
 
 
 def postmaster_box(db, s: Dict[str, Any], boxes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

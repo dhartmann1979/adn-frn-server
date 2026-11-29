@@ -38,6 +38,7 @@ function renderWmShell() {
         <button class="btn primary wm-new" id="wmNew">✏️ ${esc(wmT('Write'))}</button>
         <div class="wm-me"><b translate="no">${esc(WM.me.address)}</b>${WM.me.aliases.length ? `<div class="dim" translate="no">${WM.me.aliases.map(esc).join('<br>')}</div>` : ''}</div>
         <nav id="wmFolders"></nav>
+        <div class="wm-sidebtns" id="wmSideBtns"><button class="btn small" id="wmSigBtn">✍️ ${esc(wmT('Signatures'))}</button></div>
         <div class="wm-quota" id="wmQuota"></div>
         <details class="wm-help"><summary>📱 ${esc(wmT('Mail program'))}</summary>
             <div class="dim">IMAP <code>${esc(WM.me.server.host)}</code> 993 SSL/TLS<br>SMTP <code>${esc(WM.me.server.host)}</code> 465 SSL/TLS · 587 STARTTLS<br>${esc(wmT('User: your address · password: your dashboard password'))}</div></details>
@@ -52,6 +53,7 @@ function renderWmShell() {
     <section class="wm-read tile" id="wmRead"><div class="wm-empty">✉️ ${esc(wmT('Choose a message'))}</div></section>`;
     renderWmFolders();
     $('wmNew').onclick = () => wmCompose();
+    $('wmSigBtn').onclick = () => wmSigManager();
     $('wmReload').onclick = () => wmRefresh();
     let t; $('wmSearch').oninput = e => { clearTimeout(t); t = setTimeout(() => { WM.q = e.target.value.trim(); WM.page = 0; wmLoadList(); }, 400); };
 }
@@ -81,7 +83,8 @@ function renderWmList() {
     $('wmPager').innerHTML = pages > 1 ? `<button class="btn small" ${WM.page ? '' : 'disabled'} data-p="-1">‹</button><span class="dim">${WM.page + 1} / ${pages} · ${L.total}</span><button class="btn small" ${WM.page + 1 < pages ? '' : 'disabled'} data-p="1">›</button>`
         : `<span class="dim">${L.total} ${esc(wmT('messages'))}</span>`;
     $('wmPager').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { WM.page += +b.dataset.p; wmLoadList(); });
-    $('wmItems').querySelectorAll('.wm-item').forEach(it => it.onclick = e => { if (e.target.classList.contains('wm-ck')) return; wmOpen(+it.dataset.uid); });
+    $('wmItems').querySelectorAll('.wm-item').forEach(it => { it.onclick = e => { if (e.target.classList.contains('wm-ck')) return; wmOpen(+it.dataset.uid); };
+        it.oncontextmenu = e => wmListContext(e, +it.dataset.uid); });
     $('wmItems').querySelectorAll('.wm-ck').forEach(c => c.onchange = () => { c.checked ? WM.checked.add(+c.dataset.uid) : WM.checked.delete(+c.dataset.uid); renderWmBulk(); });
     renderWmBulk();
 }
@@ -134,33 +137,70 @@ async function wmOpen(uid) {
     $('wmDel').onclick = () => wmAct('delete', [uid]);
     if (!WM.list.items.find(x => x.uid === uid)?.seen) setTimeout(wmRefresh, 400);
 }
-function wmQuote(m) {
-    return '\n\n' + wmT('On') + ' ' + (m.date ? new Date(m.date * 1000).toLocaleString(N8Kit.locale()) : '') + ', ' + m.from + ':\n' + (m.text || '').split('\n').map(l => '> ' + l).join('\n');
+function wmQuoteHtml(m) {
+    const head = `${esc(wmT('On'))} ${m.date ? esc(new Date(m.date * 1000).toLocaleString(N8Kit.locale())) : ''}, ${esc(m.from)}:`;
+    return `<div><br></div><div>${head}</div><blockquote style="margin: 0 0 0 6px; padding-left: 10px; border-left: 3px solid #9aa4b6; color: #555">${esc(m.text || '').replace(/\n/g, '<br>')}</blockquote>`;
 }
-function wmCompose(kind) {
+// ✍️ 2.38: signatures – kept on the server; the admins' server signature is offered to everybody
+async function wmSigs() { try { WM.sigs = await api('GET', '/api/mail/signatures'); } catch (e) { WM.sigs = { items: [], server: '', force: false }; } return WM.sigs; }
+function wmSigOptions(sel) {
+    const S_ = WM.sigs || { items: [] };
+    return `<option value="">${esc(wmT('No signature'))}</option>` + S_.items.map(x => `<option value="${x.id}" ${String(sel) === String(x.id) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+        + (S_.server && !S_.force ? `<option value="server" ${sel === 'server' ? 'selected' : ''}>🏢 ${esc(wmT('Server signature'))}</option>` : '');
+}
+function wmSigHtml(v) {
+    if (!v) return '';
+    if (v === 'server') return WM.sigs.server;
+    const x = (WM.sigs.items || []).find(i => String(i.id) === String(v));
+    return x ? x.html : '';
+}
+async function wmCompose(kind, preset) {
     const m = WM.msg;
-    let to = '', cc = '', subject = '', text = '', irt = '', refs = '';
+    preset = preset || {};
+    let to = preset.to || '', cc = '', subject = preset.subject || '', body = '', irt = '', refs = '';
     if (kind && m) {
         const re = s => /^(re|aw|antw):/i.test(s) ? s : 'Re: ' + s;
-        if (kind === 'fwd') { subject = /^(fwd?|wg):/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject; text = `\n\n-------- ${wmT('Forwarded message')} --------\nFrom: ${m.from}\nTo: ${m.to}\nSubject: ${m.subject}\n\n${m.text || ''}`; }
-        else {
-            to = m.reply_to || m.from; subject = re(m.subject || ''); text = wmQuote(m); irt = m.message_id; refs = m.references;
+        if (kind === 'fwd') {
+            subject = /^(fwd?|wg):/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject;
+            body = `<div><br></div><div>-------- ${esc(wmT('Forwarded message'))} --------</div><div>From: ${esc(m.from)}<br>To: ${esc(m.to)}<br>Subject: ${esc(m.subject)}</div><div><br></div><div>${esc(m.text || '').replace(/\n/g, '<br>')}</div>`;
+        } else {
+            to = m.reply_to || m.from; subject = re(m.subject || ''); body = wmQuoteHtml(m); irt = m.message_id; refs = m.references;
             if (kind === 'all') cc = [m.to, m.cc].filter(Boolean).join(', ').split(',').map(x => x.trim()).filter(x => x && !x.toLowerCase().includes(WM.me.address)).join(', ');
         }
     }
+    await wmSigs();
+    const defSig = ((WM.sigs.items || []).find(i => kind && kind !== 'fwd' ? i.def_reply : i.def_new) || {}).id || '';
     const atts = [];
+    const froms = [WM.me.address, ...(WM.me.aliases || [])];
     modal(`<h3>✏️ ${esc(wmT(kind === 'fwd' ? 'Forward' : kind ? 'Reply' : 'New message'))}</h3>
         <form id="wmForm" class="wm-compose" onsubmit="event.preventDefault()">
-            <div class="row"><label>${esc(wmT('From'))}</label><div translate="no"><b>${esc(WM.me.name)}</b> &lt;${esc(WM.me.address)}&gt;</div></div>
-            <div class="row"><label for="wcTo">${esc(wmT('To'))}</label><input type="text" id="wcTo" value="${esc(to)}" placeholder="name@example.org, …" translate="no"></div>
-            <div class="row"><label for="wcCc">Cc</label><input type="text" id="wcCc" value="${esc(cc)}" translate="no"></div>
-            <div class="row"><label for="wcBcc">Bcc</label><input type="text" id="wcBcc" translate="no"></div>
+            <div class="row"><label for="wcFrom">${esc(wmT('From'))}</label><select id="wcFrom" translate="no">${froms.map(a => `<option value="${esc(a)}">${esc(WM.me.name)} &lt;${esc(a)}&gt;</option>`).join('')}</select></div>
+            <div class="row"><label for="wcTo">${esc(wmT('To'))}</label><input type="text" id="wcTo" value="${esc(to)}" placeholder="name@example.org, …" translate="no" autocomplete="off"></div>
+            <div class="row"><label for="wcCc">Cc</label><input type="text" id="wcCc" value="${esc(cc)}" translate="no" autocomplete="off"></div>
+            <div class="row"><label for="wcBcc">Bcc</label><input type="text" id="wcBcc" translate="no" autocomplete="off"></div>
             <div class="row"><label for="wcSubj">${esc(wmT('Subject'))}</label><input type="text" id="wcSubj" value="${esc(subject)}" translate="no"></div>
-            <textarea id="wcText" translate="no">${esc(text)}</textarea>
+            <div id="wcEd"></div>
             <div class="wm-catts" id="wcAtts"></div>
-            <div class="actions"><label class="btn">📎 ${esc(wmT('Attach'))}<input type="file" id="wcFile" multiple hidden></label><span class="grow"></span>
+            <div class="actions"><label class="btn">📎 ${esc(wmT('Attach'))}<input type="file" id="wcFile" multiple hidden></label>
+                <label class="wm-sigsel">✍️ <select id="wcSig">${wmSigOptions(defSig)}</select></label>${WM.sigs.force ? `<span class="dim" title="${esc(wmT('Added by the server'))}">🏢 ${esc(wmT('+ server signature'))}</span>` : ''}<span class="grow"></span>
                 <button type="button" class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button type="button" class="btn primary" id="wcSend">📤 ${esc(wmT('Send'))}</button></div>
         </form>`, false, true);
+    const ed = N8Editor.create($('wcEd'), {
+        html: body, minHeight: 280, placeholder: wmT('Your message …'),
+        upload: async f => ({ src: await newsShrinkMail(f), alt: f.name }),          // pictures go along inline (cid:) – made small in the browser
+    });
+    // the signature sits in its own block at the end (or above the quote of a reply) and is swapped when another is chosen
+    let sigNode = null;
+    const setSig = v => {
+        if (sigNode) sigNode.remove();
+        sigNode = null;
+        const h = wmSigHtml(v); if (!h) return;
+        sigNode = document.createElement('div'); sigNode.className = 'wm-sig'; sigNode.innerHTML = '<div><br></div><div>-- </div>' + h;
+        const q = ed.el.querySelector('blockquote');
+        if (q && kind && kind !== 'fwd') ed.el.insertBefore(sigNode, q.previousElementSibling || q); else ed.el.appendChild(sigNode);
+    };
+    setSig(defSig);
+    $('wcSig').onchange = e => setSig(e.target.value);
     const paintAtts = () => { $('wcAtts').innerHTML = atts.map((a, i) => `<span class="badge">📎 ${esc(a.name)} · ${wmSize(a.size)} <a href="#" data-i="${i}">✕</a></span>`).join(' ');
         $('wcAtts').querySelectorAll('[data-i]').forEach(x => x.onclick = e => { e.preventDefault(); atts.splice(+x.dataset.i, 1); paintAtts(); }); };
     $('wcFile').onchange = async e => {
@@ -171,16 +211,75 @@ function wmCompose(kind) {
         }
         e.target.value = ''; paintAtts();
     };
+    if (window.wmContactsAutocomplete) ['wcTo', 'wcCc', 'wcBcc'].forEach(id => wmContactsAutocomplete($(id)));
     $('wcSend').onclick = async e => {
         e.target.disabled = true;
         try {
-            const r = await api('POST', '/api/mail/send', { to: $('wcTo').value, cc: $('wcCc').value, bcc: $('wcBcc').value, subject: $('wcSubj').value,
-                text: $('wcText').value, in_reply_to: irt, references: refs, attachments: atts,
+            const r = await api('POST', '/api/mail/send', { from: $('wcFrom').value, to: $('wcTo').value, cc: $('wcCc').value, bcc: $('wcBcc').value, subject: $('wcSubj').value,
+                html: ed.html(), text: ed.text(), in_reply_to: irt, references: refs, attachments: atts, ics: preset.ics || null,
                 reply_folder: kind && kind !== 'fwd' ? WM.folder : '', reply_uid: kind && kind !== 'fwd' && m ? m.uid : 0 });
             closeModal(); toast('📤 ' + (r.message || 'Sent')); wmRefresh();
         } catch (x) { toast(x.message, true); e.target.disabled = false; }
     };
-    (to ? $('wcText') : $('wcTo')).focus();
-    if (to) { $('wcText').setSelectionRange(0, 0); }
+    if (to) ed.focus('start'); else $('wcTo').focus();
+}
+// pictures for the mail: made smaller in the browser (like the news, max. 1600 px) – as data URL, the server sends them inline
+function newsShrinkMail(file) {
+    if (window.newsShrink) return newsShrink(file);
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
+}
+// ✍️ manage the signatures (Webmail → ✍️ Signatures)
+async function wmSigManager() {
+    await wmSigs();
+    let cur = null, ed = null;
+    const draw = () => {
+        const L = WM.sigs.items || [];
+        modal(`<h3>✍️ ${esc(wmT('Signatures'))}</h3>
+            <div class="wm-sigm"><div class="wm-sigl">${L.map(x => `<button class="wm-sigi ${cur && cur.id === x.id ? 'on' : ''}" data-id="${x.id}"><b>${esc(x.name)}</b>
+                    <small>${x.def_new ? esc(wmT('new mails')) : ''}${x.def_new && x.def_reply ? ' · ' : ''}${x.def_reply ? esc(wmT('replies')) : ''}</small></button>`).join('')}
+                <button class="btn small" id="sgNew">＋ ${esc(wmT('New signature'))}</button>
+                ${WM.sigs.server ? `<div class="wm-sigsrv"><div class="dim">🏢 ${esc(wmT('Server signature'))}${WM.sigs.force ? ' · ' + esc(wmT('always added')) : ''}</div><div class="wm-sigprev">${WM.sigs.server}</div></div>` : ''}</div>
+            <div class="wm-sige">${cur ? `<div class="row"><label for="sgName">${esc(wmT('Name'))}</label><input type="text" id="sgName" maxlength="60" value="${esc(cur.name || '')}"></div>
+                <div id="sgEd"></div>
+                <div class="news-flags"><label class="switch-row"><label class="switch"><input type="checkbox" id="sgNewDef" ${cur.def_new ? 'checked' : ''}><span></span></label> ${esc(wmT('Default for new mails'))}</label>
+                    <label class="switch-row"><label class="switch"><input type="checkbox" id="sgRepDef" ${cur.def_reply ? 'checked' : ''}><span></span></label> ${esc(wmT('Default for replies and forwards'))}</label></div>
+                <div class="actions">${cur.id ? `<button class="btn danger" id="sgDel">🗑</button>` : ''}<span class="grow"></span>${WM.sigs.server ? `<button class="btn" id="sgFromSrv">🏢 ${esc(wmT('Start from the server signature'))}</button>` : ''}<button class="btn primary" id="sgSave">💾 ${esc(wmT('Save'))}</button></div>`
+                : `<div class="dim" style="padding:20px">${esc(wmT('Choose a signature or create a new one. Signatures are kept on the server – they are the same on every device.'))}</div>`}</div></div>
+            <div class="actions"><button class="btn" onclick="closeModal()">${esc(wmT('Close'))}</button></div>`, false, true);
+        document.querySelectorAll('.wm-sigi').forEach(b => b.onclick = () => { cur = L.find(x => x.id === +b.dataset.id); draw(); });
+        $('sgNew').onclick = () => { cur = { name: '', html: '', def_new: !L.length, def_reply: !L.length }; draw(); };
+        if (!cur) return;
+        ed = N8Editor.create($('sgEd'), { html: cur.html, minHeight: 160, upload: async f => ({ src: await newsShrinkMail(f), alt: f.name }) });
+        if ($('sgFromSrv')) $('sgFromSrv').onclick = () => ed.setHtml(WM.sigs.server);
+        $('sgSave').onclick = async () => {
+            try { const r = await api('POST', '/api/mail/signatures', { id: cur.id, name: $('sgName').value, html: ed.html(), def_new: $('sgNewDef').checked, def_reply: $('sgRepDef').checked });
+                await wmSigs(); cur = WM.sigs.items.find(x => x.id === r.item.id); toast('💾'); draw(); } catch (e) { toast(e.message, true); }
+        };
+        if ($('sgDel')) $('sgDel').onclick = async () => { try { await api('DELETE', `/api/mail/signatures/${cur.id}`); await wmSigs(); cur = null; draw(); } catch (e) { toast(e.message, true); } };
+    };
+    draw();
+}
+// 🖱️ right click in the list of messages
+function wmListContext(e, uid) {
+    e.preventDefault();
+    const it = WM.list.items.find(x => x.uid === uid) || {};
+    const uids = WM.checked.size && WM.checked.has(uid) ? [...WM.checked] : [uid];
+    const role = (WM.me.folders.find(f => f.name === WM.folder) || {}).role;
+    const open = async k => { await wmOpen(uid); if (k) wmCompose(k); };
+    N8Ctx.show(e.clientX, e.clientY, [
+        { icon: '📖', label: 'Open', action: () => wmOpen(uid), hidden: uids.length > 1 },
+        { icon: '↩', label: 'Reply', action: () => open('reply'), hidden: uids.length > 1 },
+        { icon: '↩↩', label: 'Reply all', action: () => open('all'), hidden: uids.length > 1 },
+        { icon: '↪', label: 'Forward', action: () => open('fwd'), hidden: uids.length > 1 },
+        { sep: true },
+        it.seen ? { icon: '●', label: 'Mark as unread', action: () => wmAct('unseen', uids) } : { icon: '✓', label: 'Mark as read', action: () => wmAct('seen', uids) },
+        it.flagged ? { icon: '☆', label: 'Remove star', action: () => wmAct('unflag', uids) } : { icon: '⭐', label: 'Star', action: () => wmAct('flag', uids) },
+        { icon: '📁', label: 'Move to', sub: WM.me.folders.filter(f => f.name !== WM.folder).map(f => ({ icon: FOLDER_ICON[f.role] || '📁', label: wmFolderLabel(f),
+            action: async () => { try { await api('POST', '/api/mail/act', { folder: WM.folder, uids, action: 'move', to: f.name }); WM.checked.clear(); if (uids.includes(WM.sel)) { WM.sel = null; wmShowEmpty(); } wmRefresh(); } catch (x) { toast(x.message, true); } } })) },
+        role === 'junk' ? { icon: '📥', label: 'Not spam', action: () => wmAct('inbox', uids) } : { icon: '🚫', label: 'Spam', action: () => wmAct('spam', uids) },
+        { sep: true },
+        window.wmAddContact && !it.sent ? { icon: '👤', label: 'Add sender to contacts', action: () => wmAddContact(it.from), hidden: uids.length > 1 } : null,
+        { icon: '🗑️', label: role === 'trash' ? 'Delete for good' : 'Delete', action: () => wmAct('delete', uids) },
+    ]);
 }
 window.loadWebmail = loadWebmail;

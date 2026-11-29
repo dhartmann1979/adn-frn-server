@@ -163,9 +163,14 @@ function card(n) {
         <div class="nc-txt"><div class="nc-meta">${n.pinned ? `<span class="nc-pin">📌 ${esc(t('Pinned'))}</span>` : ''}<span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>
             <span>${esc(fmtDate(n.published_at))}</span>${n.author_name ? `<span>· ✍️ ${esc(n.author_name)}</span>` : ''}</div>
         <h3>${n.icon ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h3>
-        ${n.teaser ? `<div class="teaser" translate="no">${esc(n.teaser)}</div>` : n.body ? `<div class="teaser" translate="no">${esc(n.body.replace(/[#*>`_\[\]]/g, '').slice(0, 260))}${n.body.length > 260 ? ' …' : ''}</div>` : ''}
+        ${n.teaser ? `<div class="teaser" translate="no">${esc(n.teaser)}</div>` : n.body ? (() => { const t = plain(n); return `<div class="teaser" translate="no">${esc(t.slice(0, 260))}${t.length > 260 ? ' …' : ''}</div>`; })() : ''}
         ${n.body ? `<div class="nc-more">${esc(t('Read more'))} →</div>` : ''}</div>
     </article>`;
+}
+// 2.38: news from the N8 Editor are HTML (cleaned by the server), older ones Markdown
+function plain(n) {
+    if (n.body_format !== 'html') return n.body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[#*>`_\[\]{}]/g, '').replace(/\/(klein|groß|riesig)/g, '');
+    const d = document.createElement('div'); d.innerHTML = n.body; return d.textContent.replace(/\s+/g, ' ').trim();
 }
 function renderList() {
     $('newsHead').textContent = t('Latest news');
@@ -190,7 +195,7 @@ function renderArticle(n) {
             ${n.updated_at && n.published_at && n.updated_at - n.published_at > 600 ? `<span>· ${esc(t('updated'))} ${esc(fmtDate(n.updated_at))}</span>` : ''}</div>
         <h2>${n.icon ? `<span>${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h2>
         ${n.teaser ? `<div class="teaser" translate="no">${esc(n.teaser)}</div>` : ''}
-        <div class="md" translate="no">${side ? img : ''}${PortalMD.render(n.body)}</div>
+        <div class="md ${n.body_format === 'html' ? 'md-html' : ''}" translate="no">${side ? img : ''}${n.body_format === 'html' ? n.body : PortalMD.render(n.body)}</div>
     </article>`;
 }
 async function load(append) {
@@ -236,15 +241,17 @@ setInterval(() => { if (!location.pathname.startsWith('/news/') && !document.hid
 
 // 🖼️ 2.34: pictures in the text open large (lightbox) – arrows/keys walk through the pictures of the article
 document.addEventListener('click', e => {
-    const a = e.target.closest('a[data-md-img]');
+    // older news: <a data-md-img><img>, N8-Editor news: the <img> itself
+    const a = e.target.closest('a[data-md-img]') || (e.target.tagName === 'IMG' && e.target.closest('.md-html') ? e.target : null);
     if (!a || e.ctrlKey || e.metaKey || e.button) return;
     e.preventDefault();
-    const all = [...(a.closest('.md') || document).querySelectorAll('a[data-md-img]')];
-    let i = all.indexOf(a);
+    const sel = a.tagName === 'IMG' ? '.md-html img' : 'a[data-md-img]';
+    const all = [...(a.closest('.md') || document).querySelectorAll(sel)].map(x => x.tagName === 'IMG' ? { href: x.src, img: x } : { href: x.href, img: x.querySelector('img') });
+    let i = all.findIndex(x => x.img === (a.tagName === 'IMG' ? a : a.querySelector('img')));
     const box = document.createElement('div');
     box.className = 'md-lightbox';
     const show = () => {
-        const img = all[i].querySelector('img');
+        const img = all[i].img;
         box.innerHTML = `<div><img src="${esc(all[i].href)}" alt="${esc(img.alt)}">${img.alt ? `<div class="cap">${esc(img.alt)}</div>` : ''}</div>`
             + (all.length > 1 ? '<button class="nav prev" aria-label="◀">‹</button><button class="nav next" aria-label="▶">›</button>' : '');
     };
