@@ -2655,12 +2655,19 @@ def links_payload(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return {**cfg, "links": links}
 
 
-def _portal_self() -> Dict[str, str]:
-    """🔗 2.39: how the other N8 systems link back to this portal – the portal domain (www…) if set, else the dashboard address."""
+def _portal_self() -> Optional[Dict[str, Any]]:
+    """🔗 2.39: how the other N8 systems link back to this portal – the portal domain (www…) if set, else the dashboard address.
+    With Master & Backup only the master sends the links (with the backup as second entry); the backup sends none."""
     s = ctx.settings.all()
+    if s.get("cluster.role") == "backup":
+        return None
     dom = (s.get("portal.domain") or "").strip().lower()
     url = f"https://{dom}" if dom and s.get("https.enabled") else (f"http://{dom}" if dom else _web_base())
-    return {"title": (s.get("portal.title") or s.get("dashboard.title") or "ADN-FRN-Server")[:60], "url": url.rstrip("/") + "/"}
+    out: Dict[str, Any] = {"title": (s.get("portal.title") or s.get("dashboard.title") or "ADN-FRN-Server")[:60], "url": url.rstrip("/") + "/"}
+    peer = (s.get("cluster.peer_url") or "").rstrip("/")
+    if s.get("cluster.role") == "master" and peer:
+        out["partner"] = {"title": "FRN Backup", "url": peer + "/"}
+    return out
 
 
 def partner_link() -> Optional[Dict[str, Any]]:

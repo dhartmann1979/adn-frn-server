@@ -946,3 +946,20 @@ N8Kit.i18n.add({ base: 'en', de: {
     [/^(\S+) is not one of the mail domains \((.*)\)\.?$/, '$1 ist keine der Mail-Domains ($2).'], [/^Could not save \((\d+)\): (.*)$/, 'Konnte nicht speichern ($1): $2'],
     [/^Text: at most (\d+) kB\.?$/, 'Text: höchstens $1 kB.'],
 ] });
+// 2.39: 🗂️ gallery of the authoring system, N8schicht logo set, links of the N8 network
+N8Kit.i18n.add({ base: 'en', de: {
+    'Gallery': 'Galerie', 'Pictures, icons and logos for the news – with the N8schicht logo set': 'Bilder, Icons und Logos für die News – mit dem N8schicht-Logo-Set',
+    'All': 'Alle', 'Logos': 'Logos', 'Icons': 'Icons', 'Pictures': 'Bilder', 'Picture': 'Bild', 'Logo': 'Logo',
+    'Kind of new files': 'Art neuer Dateien', 'Upload': 'Hochladen', 'Restore logo set': 'Logo-Set wiederherstellen',
+    'Drop files here or paste a picture (Ctrl+V) – JPEG, PNG, WebP, GIF, SVG, at most 2 MB': 'Dateien hierher ziehen oder ein Bild einfügen (Strg+V) – JPEG, PNG, WebP, GIF, SVG, höchstens 2 MB',
+    'Nothing here yet': 'Hier ist noch nichts', 'Copy address': 'Adresse kopieren', 'Rename': 'Umbenennen', 'Kind': 'Art', 'Address': 'Adresse',
+    'Download': 'Herunterladen', 'Show': 'Anzeigen', 'file added': 'Datei hinzugefügt', 'files added': 'Dateien hinzugefügt',
+    'Remove this logo from the gallery? (comes back with „Restore logo set“)': 'Dieses Logo aus der Galerie entfernen? (kommt mit „Logo-Set wiederherstellen“ zurück)',
+    'Remove this file from the gallery? News that use it show nothing there any more.': 'Diese Datei aus der Galerie entfernen? News, die sie benutzen, zeigen dort dann nichts mehr.',
+    'Choose from the gallery': 'Aus der Galerie wählen', 'From the gallery': 'Aus der Galerie', 'Click a picture to insert it': 'Ein Klick auf ein Bild fügt es ein',
+    'Only JPEG, PNG, WebP, GIF or SVG': 'Nur JPEG, PNG, WebP, GIF oder SVG', 'Damaged file': 'Beschädigte Datei', 'Empty file': 'Leere Datei',
+    'At most 2 MB per file': 'Höchstens 2 MB je Datei', 'The file is not what it claims to be': 'Die Datei ist nicht das, was sie vorgibt',
+    'SVG: the file is not UTF-8 text': 'SVG: die Datei ist kein UTF-8-Text', 'SVG: this is not an SVG file': 'SVG: das ist keine SVG-Datei',
+    'SVG: scripts, event attributes, external references and embedded HTML are not allowed': 'SVG: Skripte, Ereignis-Attribute, externe Verweise und eingebettetes HTML sind nicht erlaubt',
+    'Kind: picture, icon or logo': 'Art: Bild, Icon oder Logo', 'No such entry': 'Diesen Eintrag gibt es nicht',
+}, rules: [[/^The gallery is full \((\d+) entries\) – remove some first\.?$/, 'Die Galerie ist voll ($1 Einträge) – erst einige entfernen.']] });

@@ -30,10 +30,35 @@ Seit 2.13.0 läuft das Update wie in N8 Crosslink und den anderen N8schicht-Proj
    fehlende nach** (seit 2.17.1: `certbot` für Let's Encrypt, Java, `python3-venv`, `python3-pip`, `curl`, `unzip`, `sudo`,
    `ca-certificates` – apt wartet höchstens 2 Minuten auf eine laufende Paketinstallation; klappt es nicht, steht der Befehl
    im Update-Protokoll), installiert die Python-Pakete, schreibt die
-   Konfiguration des FRN-Servers, **prüft und korrigiert Berechtigungen und sudo**, startet FRN-Server und Dashboard neu und ruft die
-   Weboberfläche auf.
+   Konfiguration des FRN-Servers, **prüft und korrigiert Berechtigungen und sudo**, startet **nur die Dienste neu, für die sich etwas
+   geändert hat** (siehe unten) und ruft die Weboberfläche auf.
 4. Antwortet sie nicht innerhalb von 90 Sekunden, setzt er auf den alten Stand zurück und startet erneut. Das Ergebnis steht unter
    *Letztes Update*, das Protokoll unter **📜 Update-Protokoll** (`/var/lib/frnadn/update.log`).
+
+### ⚡ Nur geänderte Dienste starten neu (seit 2.39)
+
+Ein Update startet nicht mehr pauschal alles neu. Der Helfer vergleicht für jeden Dienst den alten mit dem neuen Stand:
+
+| Dienst | startet neu, wenn sich ändert … | sonst |
+|---|---|---|
+| **frnadn** (Dashboard, Portal, Webmail) | `frnadn/`, `static/`, `requirements.txt` oder seine systemd-Unit | läuft weiter |
+| **frn-server** (Java-FRN-Server) | `FRN_Server.jar`, `server.properties`, `log4j.xml`, `acl/FRNPasswd.xml` (nach `frnadn write-config`) oder seine Unit | **läuft weiter – alle Stationen bleiben verbunden** |
+
+- Doku, Tests, Skripte und Werkzeuge (`docs/`, `tests/`, `scripts/`, `tools/`, `*.md`) starten nichts neu.
+- Ein Dienst, der nicht läuft (aber aktiviert ist), wird gestartet; die Weboberfläche immer, wenn sie steht.
+- Im Update-Protokoll steht je Dienst „↻ Neustart frnadn.service – Programm geändert: frnadn/app.py“ oder „✔ frn-server.service unverändert –
+  läuft weiter“.
+- **Rollback:** Antwortet die Weboberfläche nicht, geht es zurück auf den alten Stand – und genau die Dienste, die eben neu gestartet
+  wurden, starten mit dem alten Stand wieder.
+- Vorab ansehen, was ein Update neu starten würde (ändert nichts):
+
+```bash
+sudo /opt/adn-frn-server/scripts/n8-admin.sh restart-plan
+```
+
+Das gilt in **allen N8schicht-Projekten** gleich (N8 Admin-Kit): Bei HBlink4-FreeRadioID bleibt der DMR-Server verbunden, wenn sich nur
+das Dashboard ändert; beim N8 Hotspot bleiben MMDVMHost und DMRGateway offen; N8 Crosslink startet nicht neu, wenn sich am Programm nichts
+geändert hat. Jedes Projekt beschreibt seine Dienste in `scripts/n8-admin.conf` (`N8_RESTART_PATHS`, `N8_RESTART_WATCH`).
 
 Einmalig nach dem Update von 2.12 oder älter (dort gehörte das Programm noch dem Dienst):
 

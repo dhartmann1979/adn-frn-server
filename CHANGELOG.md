@@ -2,6 +2,65 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.39.0 – 2026-11-29
+
+### 🌙 N8schicht-Logo-Set · 🗂️ Galerie im Autorensystem · ⚡ Updates starten nur geänderte Dienste neu · 🔗 N8-Systeme über Kreuz in der Link-Liste
+
+**🌙 N8schicht-Logo-Set**
+- Ein einheitliches Set für alle N8schicht-Projekte im bekannten Stil (Nachthimmel, Mondsichel, Antenne, „N8“, Symbol, farbige Pille) für
+  **Die N8schicht, ADN-FRN-Server, HBlink4 DMR, N8 Crosslink, N8 Hotspot, N8 Gateway, N8 Mail, N8 Portal, N8 Client, N8 WalkiTalki,
+  N8 APRS, N8 Statistik**.
+- Je System: **Icon** 512×512 (SVG + PNG), **breites Logo** 1200×360 (SVG + PNG), **Symbol** ohne Hintergrund und **Mini-Badge** 128×128
+  (bis 16 px lesbar) – unter `static/n8logos/`, dazu `set.json`. Erzeugt mit `tools/n8logos/make.py` (PNG über `rsvg-convert`).
+- Die SVGs liegen auch in HBlink4-FreeRadioID 1.20.0, N8 Crosslink 1.31.0 und N8 Hotspot 1.14.0.
+
+**🗂️ Galerie im Autorensystem (Admin → 📰 Portal → 🗂️ Galerie)**
+- Bilder, Icons und Logos für die News hinterlegen und **entfernen**: Hochladen (mehrere, Hineinziehen, Strg+V), Art wählen
+  (Bild · Icon · Logo), Filter mit Anzahl, Suche, Anzeigen, Adresse kopieren, Herunterladen, Umbenennen – auch per Rechtsklick.
+- **Das Logo-Set ist von Anfang an drin** (48 Einträge, beim Start ergänzt und aktualisiert). Entfernte Logos des Sets werden nur
+  ausgeblendet; **♻️ Logo-Set wiederherstellen** holt sie zurück.
+- JPEG, PNG, WebP, GIF und **SVG** (höchstens 2 MB). SVG wird geprüft: keine Skripte, Ereignis-Attribute, externen Verweise,
+  `foreignObject` oder Entities; Dateiinhalt muss zum Typ passen. Auslieferung unter `/api/portal/media/<n>` mit
+  `Content-Security-Policy: default-src 'none'; …; sandbox` und `nosniff`.
+- **Im N8 Editor:** 🗂️ *Aus der Galerie wählen* (Werkzeugleiste und Rechtsklick) – eigene Ebene über dem News-Editor mit Filter, Suche und
+  Hochladen. Auch das **Themenbild** kann aus der Galerie kommen. Im **Webmail** (Admins) als PNG, weil Mailprogramme kein SVG zeigen.
+- Neue Tabelle `media` (base64 wie `news_images`), geht mit **Master & Backup** beim Abgleich mit. HTML-Säuberung der News erlaubt
+  `/api/portal/media/<n>` als Bildquelle. API: `GET/POST /api/admin/gallery`, `POST /api/admin/gallery/<id>` (umbenennen, Art),
+  `DELETE /api/admin/gallery/<id>`, `POST /api/admin/gallery/restore`. Protokoll `gallery_added|removed|restored`.
+
+**⚡ Updates: nur geänderte Dienste neu starten – in allen N8schicht-Projekten (N8 Admin-Kit)**
+- `scripts/n8-admin.sh update` startet nicht mehr alles neu, sondern nur Dienste, für die sich etwas geändert hat:
+  - **frnadn** bei Änderungen an `frnadn/`, `static/`, `requirements.txt` oder seiner Unit;
+  - **frn-server** (Java) nur, wenn sich `FRN_Server.jar`, `server.properties`, `log4j.xml`, `acl/FRNPasswd.xml` oder seine Unit ändern –
+    **ein Dashboard-Update trennt keine Station mehr**;
+  - Doku, Tests, Skripte, Werkzeuge: kein Neustart; ein aktivierter, aber stehender Dienst wird gestartet.
+- Technik: `git diff` alter → neuer Stand gegen `N8_RESTART_PATHS`, Prüfsummen der Units (samt Drop-ins) und von `N8_RESTART_WATCH`
+  vor und nach dem Update, `n8_need_restart` für Nacharbeiten. Grund je Dienst im Update-Protokoll; beim Rollback starten genau die eben
+  neu gestarteten Dienste wieder. Neu: **`n8-admin.sh restart-plan [ALT NEU]`** zeigt vorab, was neu starten würde.
+- Gleich ausgerollt in HBlink4-FreeRadioID 1.20.0 (DMR-Server bleibt bei Dashboard-Updates verbunden), N8 Hotspot 1.14.0
+  (Weboberfläche, DMRGateway, MMDVMHost einzeln) und N8 Crosslink 1.31.0 (kein Neustart, wenn sich am Programm nichts geändert hat).
+
+**🔗 Die N8-Systeme über Kreuz in der Link-Liste**
+- Wie Master und Backup stehen jetzt alle Systeme mit Widget **oben in der Link-Liste** – mit ihrem **Mini-Badge** aus dem Logo-Set
+  (N8 Hotspot und N8 Gateway nur für Besucher im LAN). Gilt für Dashboard und Portal-Seite.
+- **Reihenfolge:** Master & Backup immer auf Platz 1, danach die Systeme in der Reihenfolge der Widgets (Verschieben ändert auch die Links).
+- **Und zurück:** Bei jedem Feed-Abruf schickt das Portal die Liste mit (sich selbst – Portal-Domain bzw. Dashboard-Adresse –, bei Master &
+  Backup auch den Backup, und alle anderen Systeme, nie das gefragte selbst). HBlink4-FreeRadioID, N8 Crosslink und N8 Hotspot zeigen sie oben
+  in ihrer Link-Liste; nach 24 h ohne Abruf verschwinden sie. Der Backup fragt mit ab, schickt aber keine Liste.
+- `n8feed.py` (in allen N8-Systemen gleich): `fetch(…, data)`, `answer_request(…, on_data)`, `links_from()` (prüft: bekannte Systeme, nur
+  http/https, höchstens 8), `NetLinks` (Datei `n8net.json`, 24 h).
+
+**🔧 Behoben**
+- **News speichern im Autorensystem (2.38.0):** Beim Umbau auf den N8 Editor gingen die Knöpfe fürs Themenbild verloren – *Bild wählen* tat
+  nichts, und **Speichern brach mit einem Skriptfehler ab**. Themenbild wählen, entfernen (und neu: aus der Galerie) funktionieren wieder.
+
+**Doku & Tests**
+- [`docs/de/portal.md`](docs/de/portal.md): *Galerie*, *Das N8schicht-Logo-Set*, *Über Kreuz in der Link-Liste*;
+  [`docs/de/updates.md`](docs/de/updates.md): *Nur geänderte Dienste starten neu*. 7 neue Bilder.
+- Neue Tests `tests/test_gallery.py` (Logo-Set vorhanden, Ausblenden/Wiederherstellen, Hochladen/Umbenennen/Löschen, sechs bösartige SVGs
+  abgelehnt, falsche Dateien, Rechte, News mit Galerie-Bild), `tests/test_restart_plan.py` (Neustart-Entscheidung gegen ein echtes
+  git-Repository mit nachgebautem systemctl), `tests/test_widgets.py::test_network_links_across`.
+
 ## 2.38.0 – 2026-11-29
 
 ### ✉️ N8 Mail: 📅 Kalender & 👤 Kontakte (CalDAV/CardDAV, Outlook-kompatible Einladungen) · ✍️ N8 Editor im Webmail und Autorensystem · Signaturen auf dem Server · freie Aliase je Benutzer · Rechtsklickmenü

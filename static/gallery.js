@@ -35,7 +35,7 @@
         return n;
     }
     const tile = (it, pick) => `<div class="gal-tile" data-id="${it.id}" tabindex="0" title="${h(it.name)}">
-        <div class="gal-img ${it.kind}"><img src="${h(it.url)}" alt="${h(it.name)}" loading="lazy"></div>
+        <div class="gal-img k-${it.kind}"><img src="${h(it.url)}" alt="${h(it.name)}" loading="lazy"></div>
         <div class="gal-name" translate="no">${h(it.name)}</div>
         <div class="gal-meta"><span>${T(KIND1[it.kind])}</span>${it.builtin ? '<span class="badge">N8schicht</span>' : ''}<span class="dim">${it.width && it.height ? it.width + '×' + it.height + ' · ' : ''}${it.mime === 'image/svg+xml' ? 'SVG' : kb(it.bytes)}</span></div>
         ${pick ? '' : `<div class="gal-acts"><button class="btn small" data-a="copy" title="${h(T('Copy address'))}">📋</button><button class="btn small" data-a="edit" title="${h(T('Rename'))}">✏️</button><button class="btn small danger" data-a="del" title="${h(T('Remove'))}">🗑️</button></div>`}</div>`;
@@ -91,7 +91,7 @@
         };
     };
     function preview(it) {
-        modal(`<h3>🗂️ <span translate="no">${h(it.name)}</span></h3><div class="gal-preview ${it.kind}"><img src="${h(it.url)}" alt="${h(it.name)}"></div>
+        modal(`<h3>🗂️ <span translate="no">${h(it.name)}</span></h3><div class="gal-preview k-${it.kind}"><img src="${h(it.url)}" alt="${h(it.name)}"></div>
             <div class="kv"><div class="row"><span>${h(T('Address'))}</span><code translate="no">${h(location.origin + it.url)}</code></div>
             <div class="row"><span>${h(T('Kind'))}</span><span>${T(KIND1[it.kind])}${it.builtin ? ' · N8schicht logo set' : ''}</span></div>
             <div class="row"><span>${h(T('Size'))}</span><span>${it.width && it.height ? it.width + ' × ' + it.height + ' · ' : ''}${kb(it.bytes)} · ${h(it.mime)}</span></div></div>

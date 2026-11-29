@@ -102,6 +102,10 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <td width="50%"><img src="docs/images/webmail-editor.png" alt="N8 Editor"><br><b>✍️ N8 Editor</b> im Webmail und Autorensystem: Schriften, Größen, Ausrichtung, Bilder frei skalieren und platzieren, Signaturen.</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/admin-galerie.png" alt="Galerie"><br><b>🗂️ Galerie</b> im Autorensystem: Bilder, Icons und Logos für die News – mit dem N8schicht-Logo-Set.</td>
+<td width="50%"><img src="docs/images/n8-logo-set.png" alt="N8schicht-Logo-Set"><br><b>🌙 N8schicht-Logo-Set</b>: Icon, Logo, Symbol und Mini-Badge für alle N8schicht-Systeme (<code>static/n8logos/</code>).</td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/images/portal.png" alt="Portal-Seite"><br><b>📰 Portal-Seite</b>: News der Betreiber, eigene Domain mit Let's Encrypt, RSS – nur Admins sind Autoren. Am Rand 🧩 Widgets mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway.</td>
 <td width="50%"><img src="docs/images/admin-news-editor.png" alt="News-Editor"><br><b>📝 News-Editor</b> mit Vorschau, Kategorien, Anheften, Entwurf/Veröffentlichen.</td>
 </tr>

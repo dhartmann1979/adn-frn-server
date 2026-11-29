@@ -78,6 +78,54 @@ müssen von diesem Server stammen (`/api/portal/images/<Nummer>`). Grenze: 300 k
 **Ältere News** (Markdown, bis 2.37) werden weiter unverändert angezeigt. Beim Öffnen im Editor werden sie umgewandelt und beim
 Speichern als HTML abgelegt. Die Markdown-Regeln unten gelten weiter für den **Begrüßungstext** der Portal-Seite.
 
+#### 🗂️ Galerie: Bilder, Icons und Logos (seit 2.39)
+
+<p align="center"><img src="../images/admin-galerie.png" alt="Admin → Portal → Galerie" width="95%"></p>
+
+**📰 Portal → 🗂️ Galerie** sammelt alles, was in News wiederkehrt – Bilder, Icons und Logos – und enthält von Anfang an das
+**N8schicht-Logo-Set** (siehe unten).
+
+- **Hochladen:** 📤 Hochladen (mehrere auf einmal), Dateien **hineinziehen** oder ein Bild **einfügen (Strg+V)**. Vorher die **Art** wählen:
+  🖼️ Bild · ✳️ Icon · 🏷️ Logo. Erlaubt: JPEG, PNG, WebP, GIF und **SVG**, höchstens 2 MB; Fotos werden im Browser auf höchstens 1600 px
+  verkleinert, SVG bleibt, wie es ist.
+- **SVG wird geprüft:** keine Skripte, keine `on…`-Attribute, keine externen Verweise (`href`, `url(…)`), kein `foreignObject`, keine
+  Entities. Ausgeliefert wird jede Datei mit `Content-Security-Policy: … sandbox` – auch direkt geöffnet läuft nichts.
+- **Filter** Alle · Logos · Icons · Bilder mit Anzahl, **Suche** nach Name oder System.
+- Je Eintrag (Maus drüber oder **Rechtsklick**): 🔍 Anzeigen, 📋 Adresse kopieren, ⬇️ Herunterladen, ✏️ Umbenennen (Name, Art), 🗑️ Entfernen.
+- **Entfernen:** Hochgeladenes wird gelöscht. Logos des Sets werden nur **ausgeblendet** – **♻️ Logo-Set wiederherstellen** holt sie zurück.
+- Jede Datei hat eine feste Adresse `/api/portal/media/<Nummer>` – öffentlich, damit News sie zeigen können. Gespeichert in SQLite
+  (Tabelle `media`); mit **Master & Backup** geht die Galerie beim Abgleich mit aufs Backup, im 💾 Backup ist sie ohnehin.
+- Protokoll: `gallery_added`, `gallery_removed`, `gallery_restored`.
+
+<p align="center"><img src="../images/admin-galerie-logos.png" alt="Galerie, Filter Logos" width="95%"></p>
+
+**In der News:** Im Editor **🗂️ Aus der Galerie wählen** (Werkzeugleiste oder Rechtsklick) – eine Auswahl öffnet sich über dem Editor,
+mit Filter, Suche und Hochladen; ein Klick fügt das Bild an der Cursor-Stelle ein. Danach wie jedes Bild frei skalieren und platzieren.
+Auch das **Themenbild** kann aus der Galerie kommen (*🗂️ Aus der Galerie* neben *Bild wählen*; SVG-Logos werden dafür in ein Bild umgewandelt).
+
+<p align="center"><img src="../images/editor-galerie-auswahl.png" alt="Aus der Galerie wählen" width="48%"> <img src="../images/editor-galerie-logo.png" alt="Logo in der News" width="48%"></p>
+
+Im **Webmail** können Admins ebenfalls aus der Galerie einfügen – dort als PNG, weil Mailprogramme kein SVG zeigen.
+
+#### 🌙 Das N8schicht-Logo-Set
+
+<p align="center"><img src="../images/n8-logo-set.png" alt="N8schicht-Logo-Set" width="95%"></p>
+
+Ein einheitliches Set für alle N8schicht-Projekte – Nachthimmel, Mondsichel, Antenne, „N8“, Symbol und farbige Pille:
+**Die N8schicht, ADN-FRN-Server (FRN), HBlink4 DMR, N8 Crosslink, N8 Hotspot, N8 Gateway, N8 Mail, N8 Portal, N8 Client,
+N8 WalkiTalki, N8 APRS, N8 Statistik**. Je System:
+
+| Datei | Größe | wofür |
+|---|---|---|
+| `<system>.svg` / `.png` | 512 × 512 | App-Icon, Favicon, Kachel |
+| `<system>-logo.svg` / `.png` | 1200 × 360 | breites Logo für News-Köpfe, Doku, soziale Netze |
+| `<system>-symbol.svg` | 160 × 170 | nur das Symbol, ohne Hintergrund |
+| `<system>-mini.svg` | 128 × 128 | Mini-Badge für Link-Listen, bis 16 px lesbar |
+
+Die Dateien liegen unter `static/n8logos/` (auch direkt unter `https://<domain>/static/n8logos/…`), dazu `set.json` mit Titeln und
+Untertiteln. Erzeugt werden sie mit `python3 tools/n8logos/make.py` (PNG mit `rsvg-convert`); dieselben SVGs liegen in HBlink4-FreeRadioID,
+N8 Crosslink und N8 Hotspot – die Link-Listen über Kreuz nutzen sie. In der Galerie sind alle SVG-Varianten (48 Einträge) von Anfang an da.
+
 #### 🖼️ Kopfbild: Layout, Größe, Ausschnitt (seit 2.36)
 
 Unter dem Themenbild stehen drei Auswahlen – sie bestimmen, wie das Bild **im Artikel** erscheint (auf der Karte ist es immer oben):
@@ -277,6 +325,25 @@ dort „Stand …“ mit der Zeit der letzten Daten).
   legt man einfach keins an.
 - Mit **Master & Backup** gehen die Widgets (mit Schlüsseln, verschlüsselt) beim Abgleich auch auf das Backup.
 - Jede Änderung steht im 📜 Protokoll (`widget_saved`, `widget_order`, `widget_deleted`).
+
+### 🔗 Über Kreuz in der Link-Liste (seit 2.39)
+
+<p align="center"><img src="../images/links-n8-netz.png" alt="Link-Liste mit den N8-Systemen" width="62%"></p>
+
+Wie Master und Backup stehen die verbundenen Systeme **über Kreuz oben in der Link-Liste**, jeweils mit ihrem **Logo** aus dem
+N8schicht-Logo-Set – ein Klick, und man ist im anderen System, und von dort genauso zurück:
+
+- **Hier im Portal:** jedes System mit eingeschaltetem Widget und Adresse (Titel = Titel des Widgets bzw. des Systems). N8 Hotspot und
+  N8 Gateway sehen nur Besucher aus dem lokalen Netz (ihre Adressen sind LAN-Adressen).
+- **In den anderen Systemen:** Das Portal schickt bei jedem Abruf die Liste mit – sich selbst (Portal-Domain, sonst Dashboard-Adresse; bei
+  **Master & Backup** den Master **und** den Backup) und alle anderen Systeme mit Widget, aber nie das gefragte System selbst. HBlink4-
+  FreeRadioID (ab 1.20.0), N8 Crosslink (ab 1.31.0) und N8 Hotspot (ab 1.14.0) zeigen sie oben in ihrer Link-Liste.
+- Die Liste reist **im verschlüsselten Feed** (nur mit gültigem Sync-Schlüssel), wird dort geprüft (bekannte Systeme, nur http/https,
+  höchstens 8), in `n8net.json` gehalten und verschwindet nach **24 Stunden** ohne Abruf von selbst. Nur der Master schickt sie; der
+  Backup fragt die Live-Daten ab, ändert die Liste aber nicht.
+- **Reihenfolge:** Master & Backup stehen immer auf **Platz 1**, danach die Systeme **in der Reihenfolge der Widgets** (Verschieben unter
+  🧩 Widgets ändert auch die Link-Liste – hier und in den anderen Systemen). Eigene Links (*Darstellung → 🔗 Links*) folgen darunter,
+  doppelte Adressen erscheinen nur einmal. Nichts einzustellen.
 
 ### Schnittstelle (für N8 Gateway und weitere Systeme)
 

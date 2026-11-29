@@ -169,6 +169,8 @@ class NetLinks:
         self.path = path
 
     def store(self, data: Any) -> None:
+        if not isinstance(data, dict) or "links" not in data:
+            return                                    # e.g. the FRN backup – it asks too, but only the master sends the links
         links = links_from(data)
         old = self.read(raw=True)
         if old.get("links") == links and time.time() - float(old.get("time") or 0) < 600:
@@ -192,7 +194,7 @@ class NetLinks:
 
     def items(self, viewer_local: bool = True, logo_base: str = "/static/n8logos/") -> List[Dict[str, Any]]:
         """Entries for the link list: logo of the system, local-only systems (hotspot, gateway) only for viewers in the LAN."""
-        return [{"label": x["title"], "url": x["url"], "icon": NET_ICONS.get(x["system"], "🔗"), "logo": f"{logo_base}{x['system']}.svg",
+        return [{"label": x["title"], "url": x["url"], "icon": NET_ICONS.get(x["system"], "🔗"), "logo": f"{logo_base}{x['system']}-mini.svg",
                  "system": x["system"], "new_tab": True, "site_icon": False, "auto": "n8net"}
                 for x in self.read().get("links", []) if viewer_local or not x.get("local")]
 

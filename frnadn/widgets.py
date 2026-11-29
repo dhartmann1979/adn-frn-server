@@ -176,6 +176,8 @@ def network(db, portal: Optional[Dict[str, Any]] = None, exclude: Optional[int] 
     """The portal itself and every remote system with a widget (enabled, with address) – for the link lists across the systems.
     ``portal``: {"title", "url"} of this server; ``exclude``: the widget that gets the list (it does not link to itself)."""
     out = [{"system": "frn", "title": portal["title"], "url": portal["url"], "local": False}] if portal and portal.get("url") else []
+    if portal and portal.get("partner"):                                  # Master & Backup: the backup is in the list too
+        out.append({"system": "frn", "title": portal["partner"]["title"], "url": portal["partner"]["url"], "local": False})
     for r in db.q("SELECT id, kind, title, url, data FROM portal_widgets WHERE enabled=1 AND url!='' ORDER BY position, id"):
         if r["kind"] not in REMOTE or r["id"] == exclude:
             continue
@@ -190,7 +192,7 @@ def network(db, portal: Optional[Dict[str, Any]] = None, exclude: Optional[int] 
 
 def link_items(db, viewer_local: bool) -> List[Dict[str, Any]]:
     """Entries for the link list of the portal: every system with a widget, with its N8schicht logo (local-only ones only in the LAN)."""
-    return [{"label": x["title"], "url": x["url"], "icon": n8feed.NET_ICONS.get(x["system"], "🔗"), "logo": f"/static/n8logos/{x['system']}.svg",
+    return [{"label": x["title"], "url": x["url"], "icon": n8feed.NET_ICONS.get(x["system"], "🔗"), "logo": f"/static/n8logos/{x['system']}-mini.svg",
              "system": x["system"], "new_tab": True, "site_icon": False, "auto": "n8net"}
             for x in network(db) if viewer_local or not x["local"]]
 
@@ -205,7 +207,7 @@ def fetch_one(db, wid: int, agent: str = "adn-frn-server", portal: Optional[Dict
     try:
         if w["kind"] in LOCAL_ONLY:
             check_url(w["url"], w["kind"])      # the address may have changed in the DNS
-        data = n8feed.fetch(w["url"], w["key"], 12, agent, {"links": network(db, portal, wid)})   # 🔗 2.39: the links go along
+        data = n8feed.fetch(w["url"], w["key"], 12, agent, {"links": network(db, portal, wid)} if portal else {})   # 🔗 2.39: the links go along
         if data.get("feed") != 1:
             raise n8feed.FeedError("this is not a portal feed of an N8 system")
         db.x("UPDATE portal_widgets SET data=?, fetched_at=?, ok_at=?, error='' WHERE id=?",

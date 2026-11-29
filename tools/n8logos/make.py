@@ -7,6 +7,7 @@ Per system three files (SVG, plus PNG renders with rsvg-convert if present):
   <id>.svg / <id>.png             app icon / badge 512×512 (favicon, link list, news)
   <id>-logo.svg / <id>-logo.png   wide logo 1200×360 (header of a news item, docs, social media)
   <id>-symbol.svg                 the symbol alone on transparent background (inline icon)
+  <id>-mini.svg                   small badge (symbol on the night sky) – link lists, favicons, readable down to 16 px
 The same files are copied into every N8schicht repository (link lists use them across the systems).
 """
 from __future__ import annotations
@@ -161,13 +162,29 @@ def symbol(sid, title, glyph, cols):
 '''
 
 
+def mini(sid, title, glyph, cols):
+    """Small badge for link lists and favicons: only the symbol on the night sky, readable down to 16 px."""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="{title}">
+  <!-- N8schicht logo set: {sid}, mini badge (tools/n8logos/make.py) -->
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14204a"/><stop offset="0.55" stop-color="#0c1230"/><stop offset="1" stop-color="#251055"/></linearGradient>
+    <linearGradient id="pill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{cols[0]}"/><stop offset="1" stop-color="{cols[1]}"/></linearGradient>
+    <linearGradient id="moon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#ff9f0a"/></linearGradient>
+    <clipPath id="b"><rect width="128" height="128" rx="30"/></clipPath></defs>
+  <rect width="128" height="128" rx="30" fill="url(#sky)"/>
+  <g clip-path="url(#b)"><rect y="114" width="128" height="14" fill="url(#pill)"/></g>
+  <path d="M24 14 a14 14 0 1 0 12 22 a11 11 0 1 1 -12 -22z" fill="url(#moon)"/>
+  <g transform="translate(68 62) scale(0.62)">{G[glyph]}</g>
+</svg>
+'''
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     rsvg = shutil.which("rsvg-convert")
     meta = []
     for sid, title, tag, glyph, label, cols in SET:
         files = {f"{sid}.svg": icon(sid, title, glyph, label, cols), f"{sid}-logo.svg": wide(sid, title, tag, glyph, label, cols),
-                 f"{sid}-symbol.svg": symbol(sid, title, glyph, cols)}
+                 f"{sid}-symbol.svg": symbol(sid, title, glyph, cols), f"{sid}-mini.svg": mini(sid, title, glyph, cols)}
         for name, text in files.items():
             (OUT / name).write_text(text, encoding="utf-8")
         if rsvg:

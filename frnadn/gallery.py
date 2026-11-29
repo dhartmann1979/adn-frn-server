@@ -3,7 +3,7 @@
 * Admins upload pictures (JPEG, PNG, WebP, GIF) and icons/logos (also SVG – checked: no scripts, no event attributes,
   no external references, no foreignObject), give them a name and a kind (picture · icon · logo) and remove them again.
 * The **N8schicht logo set** (``static/n8logos``, made by ``tools/n8logos/make.py``) is in the gallery from the start: for
-  every N8schicht system the app icon, the wide logo and the symbol. Removing one of them only hides it (``hidden``) –
+  every N8schicht system the app icon, the wide logo, the symbol and the mini badge. Removing one of them only hides it (``hidden``) –
   „Restore logo set“ brings them back; Master & Backup see the same gallery (the table is synced like the news).
 * Every entry has a public address ``/api/portal/media/<id>`` – that is what the editor puts into a news item.
 """
@@ -24,8 +24,8 @@ MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",),
 SVG_BAD = re.compile(r"<\s*(script|foreignObject|iframe|object|embed|audio|video|handler|listener)\b|\bon[a-z]+\s*=|javascript\s*:|"
                      r"<!ENTITY|<!DOCTYPE|(?:xlink:)?href\s*=\s*[\"'](?!#|data:image/(?:png|jpeg|webp|gif);)|url\(\s*[\"']?(?!#)|@import",
                      re.I)
-KIND_OF = {"": "logo", "logo": "logo", "symbol": "icon"}
-VARIANT = {"": "Icon", "logo": "Logo (breit)", "symbol": "Symbol"}
+KIND_OF = {"": "logo", "logo": "logo", "symbol": "icon", "mini": "icon"}
+VARIANT = {"": "Icon", "logo": "Logo (breit)", "symbol": "Symbol", "mini": "Mini-Badge"}
 
 
 class GalleryError(Exception):
@@ -166,7 +166,7 @@ def logo_set(static: Path) -> List[Dict[str, Any]]:
         return []
     out = []
     for s in meta:
-        for var in ("", "logo", "symbol"):
+        for var in ("", "logo", "symbol", "mini"):
             f = f"{s['id']}{'-' + var if var else ''}.svg"
             if (static / "n8logos" / f).exists():
                 out.append({"file": f, "system": s["id"], "kind": KIND_OF[var], "name": f"{s['title']} – {VARIANT[var]}"})

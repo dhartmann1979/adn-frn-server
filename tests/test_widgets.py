@@ -100,7 +100,7 @@ def test_network_links_across(client, monkeypatch, tmp_path):
     links = client.get("/api/links").json()["links"]       # the test client is no LAN address – the hotspot (LAN only) is missing
     auto = [x for x in links if x.get("auto") == "n8net"]
     assert [x["system"] for x in auto] == ["hblink4", "crosslink"]
-    assert auto[0]["logo"] == "/static/n8logos/hblink4.svg" and auto[0]["label"] == "DMR Die N8schicht" and auto[1]["label"] == "Crosslink"
+    assert auto[0]["logo"] == "/static/n8logos/hblink4-mini.svg" and auto[0]["label"] == "DMR Die N8schicht" and auto[1]["label"] == "Crosslink"
     assert [x["system"] for x in widgets.link_items(client.A.ctx.db, viewer_local=True)] == ["hblink4", "crosslink", "hotspot"]
     # what the system with the widget gets: the portal and the others, not itself
     got.clear()
@@ -112,6 +112,22 @@ def test_network_links_across(client, monkeypatch, tmp_path):
     net = n8feed.NetLinks(tmp_path / "net.json")
     net.store(got[-1])
     items = net.items(viewer_local=False)
-    assert [x["system"] for x in items] == ["frn", "hblink4"] and items[0]["logo"] == "/static/n8logos/frn.svg"
+    assert [x["system"] for x in items] == ["frn", "hblink4"] and items[0]["logo"] == "/static/n8logos/frn-mini.svg"
     assert len(net.items(viewer_local=True)) == 3
     assert a["id"]
+
+
+def test_link_order_partner_first_then_widget_order(client, monkeypatch):
+    """Master/Backup always first, then the systems in the order of the widgets (also in what the others get)."""
+    monkeypatch.setattr(n8feed, "fetch", fake_system(n8feed.summary("hblink4", "x", "1")))
+    client.A.ctx.settings.update({"cluster.role": "master", "cluster.peer_url": "https://frn-backup.example.org"}, "t")
+    a = client.post("/api/admin/portal/widgets", json={"kind": "hblink4", "url": "https://dmr.example.org", "key": KEY, "title": "DMR"}, headers=H).json()["widget"]
+    b = client.post("/api/admin/portal/widgets", json={"kind": "crosslink", "url": "https://x.example.org", "key": KEY, "title": "XL"}, headers=H).json()["widget"]
+    labels = lambda: [x["label"] for x in client.get("/api/links").json()["links"]][:3]  # noqa: E731
+    assert labels() == ["FRN Backup", "DMR", "XL"]
+    ids = [w["id"] for w in client.get("/api/admin/portal/widgets").json()["widgets"]]
+    ids.remove(b["id"]); ids.insert(0, b["id"])
+    client.post("/api/admin/portal/widgets/order", json={"ids": ids}, headers=H)
+    assert labels() == ["FRN Backup", "XL", "DMR"]
+    sent = widgets.network(client.A.ctx.db, client.A._portal_self(), a["id"])
+    assert [x["title"] for x in sent][1:] == ["FRN Backup", "XL"] and sent[0]["system"] == "frn"
