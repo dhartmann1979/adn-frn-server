@@ -389,6 +389,8 @@ function onEvent(ev) {
         case 'heard_update': clearTimeout(heardT); heardT = setTimeout(async () => { S.live = await api('GET', '/api/live'); renderLive(); }, 800); break;
         case 'visit': if (S.live) { S.live.visits.unshift(ev.entry); S.live.visits.length = Math.min(S.live.visits.length, 25); renderFeed(true); } break;
         case 'chat': S.chat.entries.unshift(ev.entry); if (S.tab === 'chat') renderChat(); break;
+        case 'chat_deleted': S.chat.entries = S.chat.entries.filter(x => x.id !== ev.id); if (S.tab === 'chat') renderChat(); break;
+        case 'chat_cleared': if (S.tab === 'chat') loadChat(); break;
         case 'server': if (S.live) { S.live.server = ev.server; renderChips(); } break;
         case 'info': api('GET', '/api/info').then(i => { S.info = { ...S.info, ...i }; renderHeader(); }); break;
         case 'links': loadPublicLinks(); break;
@@ -768,12 +770,53 @@ $('dirMore').addEventListener('click', () => { DIR.limit = 100000; renderDirecto
 bindSeg('dirFilter', v => { DIR.filter = v; DIR.limit = 100; renderDirectory(); });
 
 // ---------------------------------------------------------------- chat
-async function loadChat() { try { S.chat.entries = (await api('GET', '/api/chat?limit=200')).entries; renderChat(); } catch (e) { $('chatList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; } }
+async function loadChat() {
+    try { S.chat.entries = (await api('GET', '/api/chat?limit=200')).entries; renderChat(); } catch (e) { $('chatList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    if (isAdmin()) loadChatCompose(); else $('chatCompose').classList.add('hidden');
+}
+// 💬 2.37: admins write in the room chat – the dashboard logs in to the room as a small FRN client (Settings → 💬 Room chat)
+async function loadChatCompose() {
+    let d; try { d = S.chat.adm = await api('GET', '/api/admin/chat'); } catch (e) { return; }
+    const el = $('chatCompose'); el.classList.remove('hidden');
+    const cur = S.chat.room !== 'all' && d.rooms.includes(S.chat.room) ? S.chat.room : (S.chat.to || d.rooms.find(r => !/^test$/i.test(r)) || d.rooms[0] || '');
+    const cl = d.clean || {}, plan = { daily: 'every day', weekly: 'every week', monthly: 'every month' }[cl.mode];
+    const ready = d.enabled && d.configured;
+    el.innerHTML = `<form class="chat-form" id="chatForm" onsubmit="event.preventDefault(); sendChat()">
+        <select id="chatRoom" title="Room">${d.rooms.map(r => `<option ${r === cur ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+        <input type="text" id="chatText" maxlength="400" autocomplete="off" placeholder="${esc(ready ? 'Message to everybody in the room …' : 'Set up first: Settings → 💬 Room chat')}" ${ready ? '' : 'disabled'} translate="no">
+        <button class="btn primary" id="chatSendBtn" ${ready ? '' : 'disabled'}>📤 <span>Send</span></button>
+        <button type="button" class="btn" onclick="clearChat()" title="Clean up">🧹 <span>Clean up</span></button></form>
+        <div class="chat-info dim">${ready ? `✍️ <span>You write as</span> <b translate="no">${esc((d.callsign || '').toUpperCase())}</b>${d.sign ? ` <span>with</span> <code translate="no">[${esc(S.me.username)}]</code>` : ''}${connInfo(d)}`
+            : `⚙️ <span>Writing needs an FRN account of its own</span> – <a href="#" onclick="showTab('admin','settings:chat');return false">Settings → 💬 Room chat</a>`}
+            · 🧹 ${plan ? `<span>Clean-up</span> <span>${esc(plan)}</span> – <span>next</span> ${esc(fmtDate(cl.next))}` : `<span>Messages are kept</span> ${esc(cl.days)} <span>days</span>`}
+            · ${num(d.count)} <span>messages</span></div>`;
+    $('chatRoom').onchange = e => { S.chat.to = e.target.value; };
+}
+function connInfo(d) {                // rooms where the chat account is logged in right now
+    const c = (d.rooms_state || []);
+    return c.length ? ` · 🔗 <span>in the room</span> <span translate="no">${esc(c.map(x => x.room).join(', '))}</span>` : '';
+}
+async function sendChat() {
+    const t = $('chatText'), room = $('chatRoom').value, txt = t.value.trim();
+    if (!txt) return;
+    $('chatSendBtn').disabled = true;
+    try { await api('POST', '/api/admin/chat/send', { room, text: txt }); t.value = ''; S.chat.to = room; toast(`📤 → ${room}`); }
+    catch (e) { toast(e.message, true); }
+    $('chatSendBtn').disabled = false; t.focus();
+}
+async function clearChat() {
+    const room = S.chat.room !== 'all' ? S.chat.room : '';
+    if (!await confirmBox({ title: room ? `Clean up the chat of ${room}?` : 'Clean up the whole chat?', body: 'The stored messages are deleted from the dashboard (the FRN clients keep theirs). This cannot be undone.' }, 'Delete', 'danger')) return;
+    try { const r = await api('POST', '/api/admin/chat/clear', { room }); toast(`🧹 ${r.deleted}`); loadChat(); } catch (e) { toast(e.message, true); }
+}
+async function delChat(id) {
+    try { await api('DELETE', `/api/admin/chat/${id}`); } catch (e) { toast(e.message, true); }
+}
 function renderChat() {
     const names = [...new Set(S.chat.entries.map(e => e.net || e.room))];
     $('chatFilter').innerHTML = [['all', 'All'], ...names.slice(0, 6).map(n => [n, n])].map(([v, l]) => `<button data-v="${esc(v)}" class="${S.chat.room === v ? 'active' : ''}">${esc(l)}</button>`).join('');
     const rows = S.chat.entries.filter(e => S.chat.room === 'all' || (e.net || e.room) === S.chat.room);
-    $('chatList').innerHTML = rows.length ? rows.map(e => `<div class="msg">${avatar(e.callsign || '?', 'sm')}<div class="bubble"><div class="h"><b>${esc(e.callsign || 'unknown')}</b> · ${esc(e.net || e.room)} · ${fmtDate(e.ts)}${e.private ? ' · 🔒 private' : ''}</div>
+    $('chatList').innerHTML = rows.length ? rows.map(e => `<div class="msg">${avatar(e.callsign || '?', 'sm')}<div class="bubble"><div class="h"><b>${esc(e.callsign || 'unknown')}</b> · ${esc(e.net || e.room)} · ${fmtDate(e.ts)}${e.private ? ' · 🔒 private' : ''}${isAdmin() && e.id ? ` <button class="msg-del" title="Delete" onclick="delChat(${+e.id})">✕</button>` : ''}</div>
         <div class="txt">${esc(e.text)}</div></div></div>`).join('') : '<div class="empty">No messages yet.</div>';
 }
 $('chatFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.chat.room = b.dataset.v; renderChat(); });

@@ -126,6 +126,43 @@ Alle gehörten Stationen mit Suche (Rufzeichen, Name, Ort, Land) und Filtern *On
 
 Öffentliche Textnachrichten aus den Räumen. Wer den Chat sieht, stellt der Admin ein (Vorgabe: nur Admins). Private Nachrichten zwischen Stationen werden nicht gespeichert.
 
+### ✍️ Als Admin schreiben (seit 2.37)
+
+<p align="center"><img src="../images/chat-schreiben.png" alt="Raum-Chat: als Admin schreiben" width="95%"></p>
+
+- Angemeldete **Admins** sehen über dem Chat eine Eingabezeile: **Raum wählen**, Text eingeben, **📤 Senden** (oder Enter). Die Nachricht
+  geht an **alle im Raum** – in jedem FRN-Client, wie von einer Station geschrieben – und erscheint sofort auch im Dashboard.
+- **Wie das geht:** Der Java-FRN-Server nimmt Textnachrichten nur von FRN-Clients an. Das Dashboard meldet sich deshalb mit einem
+  **eigenen FRN-Konto** als kleiner PC-Client im Raum an (Rufzeichen und Name wie eingestellt, „PC Only“), schreibt und bleibt einige
+  Minuten im Raum (Vorgabe 10 min, oder dauerhaft), damit weitere Nachrichten sofort rausgehen. Danach meldet es sich ab.
+- **Absender:** das eingestellte Rufzeichen (z. B. `DL0ADN`), auf Wunsch mit dem Namen des Admins davor: `[dennis] Hallo Runde`.
+- Höchstens 400 Zeichen, eine Zeile, `<` `>` werden ersetzt; höchstens 20 Nachrichten pro Minute je Admin. Jede Nachricht steht im 📜 Protokoll (`chat_sent`).
+- **✕** an jeder Nachricht löscht sie (nur Admins, nur im Dashboard), **🧹 Bereinigen** leert den Chat des gewählten Raums bzw. ganz.
+
+**Einrichten:** *⚙️ Einstellungen → 💬 Raum-Chat*
+
+<p align="center"><img src="../images/admin-chat-einstellungen.png" alt="Einstellungen → Raum-Chat" width="90%"></p>
+
+| Einstellung | Standard | Wirkung |
+|---|---|---|
+| Admins dürfen im Chat schreiben | an | Eingabezeile im Reiter 💬 Chat |
+| Absender (Rufzeichen) / Name | – / Dashboard | so erscheint der Schreiber in den Clients |
+| FRN-Konto: E-Mail / Passwort | – | **ein eigenes FRN-Konto** für den Chat – am SystemManager über *📧 FRN-Passwort anfordern* (eigenes Rufzeichen/Name, z. B. „Dashboard“), Stand-alone unter *🔑 FRN-Konten*. Nicht das Konto des Servers – der SystemManager lässt dasselbe Konto nicht doppelt zu |
+| Name des Admins vor dem Text | an | `[benutzer] Text` |
+| Nach dem Schreiben im Raum bleiben | 10 min | 2 · 5 · 10 · 30 · 60 min oder **immer** (dann steht das Rufzeichen dauerhaft in der Teilnehmerliste) |
+
+### 🧹 Geplante Bereinigung (seit 2.37)
+
+| Einstellung | Standard | Wirkung |
+|---|---|---|
+| Chat-Verlauf bereinigen | nur nach Tagen | **Nur nach den Tagen unter 🗄️ Daten** (wie bisher, Vorgabe 30) · **jeden Tag um …** · **jede Woche am …** · **jeden Monat am 1. um …** |
+| Wochentag / Zeit | Montag / 04:00 | wann (Ortszeit des Servers) |
+| Letzte Stunden behalten | 0 | 0 = Chat ganz leeren, sonst bleiben die letzten N Stunden |
+
+Die Bereinigung läuft zur geplanten Zeit einmal (nicht schon beim Einschalten des Plans); über der Eingabezeile steht, wann die nächste ist.
+Gelöscht wird nur, was das Dashboard gespeichert hat – die FRN-Clients behalten ihren Verlauf. Protokoll: `chat_cleaned`, `chat_deleted`.
+Die Einstellungen *💬 Raum-Chat* gelten je Server (bei Master & Backup braucht jeder sein eigenes Chat-Konto).
+
 ## Login
 
 <p align="center"><img src="../images/login.png" alt="Login" width="40%"></p>

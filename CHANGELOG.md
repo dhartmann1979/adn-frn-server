@@ -2,6 +2,39 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.37.0 – 2026-11-29
+
+### 💬 Als Admin im Raum-Chat schreiben · 🧹 geplante Bereinigung des Chat-Verlaufs
+
+**✍️ Schreiben im Serverchat**
+- Im Reiter **💬 Chat** haben angemeldete **Admins** jetzt eine Eingabezeile: Raum wählen, Text eingeben, **📤 Senden**. Die Nachricht geht
+  an alle im Raum – in jedem FRN-Client – und erscheint auch sofort im Dashboard.
+- Der Java-FRN-Server nimmt Textnachrichten nur von FRN-Clients an. Neues Modul `frnadn/frn/chatclient.py`: Das Dashboard meldet sich mit
+  einem **eigenen FRN-Konto** als kleiner PC-Client (`CL 2`, „PC Only“, Beschreibung „ADN-FRN Dashboard“) im gewählten Raum an, sendet
+  `TM:<ID></ID><MS>…</MS>` an alle, hält die Verbindung mit `P` am Leben und bleibt eine einstellbare Zeit im Raum (Vorgabe 10 min,
+  oder dauerhaft) – danach meldet es sich ab. Bricht die Verbindung ab (Neustart des FRN-Servers), baut die nächste Nachricht sie neu auf.
+- Absender = eingestelltes Rufzeichen und Name; wahlweise mit dem Admin davor: `[dennis] Hallo Runde`. Eine Zeile, höchstens 400 Zeichen,
+  `<`/`>` werden ersetzt, höchstens 20 Nachrichten pro Minute je Admin. Klare Meldungen bei falschem Passwort, gesperrtem Konto oder
+  nicht erreichbarem FRN-Server.
+- **✕** an jeder Nachricht löscht sie aus dem Dashboard, **🧹 Bereinigen** leert den Chat des gewählten Raums oder ganz (mit Rückfrage).
+  Nur Admins; Benutzer und Besucher lesen nur.
+
+**⚙️ Einstellungen → 💬 Raum-Chat (neuer Zweig)**
+- Admins dürfen schreiben (an/aus) · Absender (Rufzeichen) · Name · **FRN-Konto E-Mail/Passwort** (eigenes Konto: am SystemManager über
+  📧 FRN-Passwort anfordern, Stand-alone unter 🔑 FRN-Konten) · Name des Admins vor dem Text · Im Raum bleiben (2–60 min oder immer).
+- Die Einstellungen `chat.*` werden bei Master & Backup **nicht** abgeglichen – jeder Server braucht sein eigenes Chat-Konto.
+
+**🧹 Geplante Bereinigung**
+- **Chat-Verlauf bereinigen:** nur nach den Tagen unter 🗄️ Daten (wie bisher) · **jeden Tag um …** · **jede Woche am …** (Wochentag) ·
+  **jeden Monat am 1. um …**; dazu *Letzte Stunden behalten* (0 = ganz leeren). Geprüft jede Minute; eine fällige Bereinigung läuft
+  genau einmal – nicht schon im Moment, in dem der Plan eingeschaltet wird. Über der Eingabezeile: nächste Bereinigung und Anzahl der Nachrichten.
+- Protokoll: `chat_sent`, `chat_deleted`, `chat_cleaned` (auch für die geplanten Läufe). Live-Aktualisierung aller offenen Dashboards.
+
+**Doku & Tests**
+- [`docs/de/dashboard.md`](docs/de/dashboard.md): „✍️ Als Admin schreiben“ und „🧹 Geplante Bereinigung“ mit Bildern.
+- Neue Tests `tests/test_chat_send.py`: Anmeldung und Senden gegen einen nachgebauten FRN-Server (Login-Zeile, `RX0`, `TM`, im Raum bleiben,
+  Abmelden nach der Wartezeit, falsches Passwort), Zeitplan (täglich, wöchentlich, monatlich), API (Schreiben, Löschen, Bereinigen, Plan, Rechte).
+
 ## 2.36.1 – 2026-11-29
 
 ### 📮 MX-Test: Zustellung zu Gmail, Outlook, Yahoo, iCloud, T-Online, GMX, WEB.DE und Posteo prüfen

@@ -85,6 +85,8 @@ class Ctx:
         self.live.server = self.server
         self.live.chat_mode = self.settings.get("dashboard.chat")
         self.system = System(demo=DEMO)
+        from .frn.chatclient import ChatSender
+        self.chat = ChatSender(self.settings)       # 💬 2.37: admins write in the room chat (as a small FRN client)
         self.n8 = N8Admin(DATA, demo=DEMO)      # Dienste, Berechtigungen, „Update jetzt“ über scripts/n8-admin.sh
         if DEMO and not (DATA / "n8-admin.json").exists():   # Demo: was scripts/n8-admin.sh sudo-setup schreiben würde
             all5 = ["start", "stop", "restart", "enable", "disable"]
@@ -1229,6 +1231,129 @@ async def api_chat(request: Request, limit: int = 100):
     hid = ctx.hidden_for(u)
     rows = ctx.db.q("SELECT * FROM chat ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 500),))
     return {"entries": [dict(r) for r in rows if r["net"] not in hid]}
+
+
+# ---------------------------------------------------------------- 💬 2.37: admins write in the room chat, planned clean-up
+def chat_schedule(s: Dict[str, Any], now: Optional[float] = None) -> Dict[str, Optional[float]]:
+    """Last and next planned clean-up (local time of the server) – None for mode "days"."""
+    import datetime as _dt
+    mode = s.get("chat.clean_mode") or "days"
+    if mode == "days":
+        return {"last": None, "next": None}
+    now = now or time.time()
+    hh, mm = (int(x) for x in str(s.get("chat.clean_time") or "04:00").split(":"))
+    t = _dt.datetime.fromtimestamp(now)
+    cand = t.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if mode == "daily":
+        last = cand if cand <= t else cand - _dt.timedelta(days=1)
+        nxt = last + _dt.timedelta(days=1)
+    elif mode == "weekly":
+        wd = int(s.get("chat.clean_weekday") or 1) % 7                    # 0 = Sunday … 6 = Saturday
+        back = (cand.isoweekday() % 7 - wd) % 7
+        last = cand - _dt.timedelta(days=back)
+        if last > t:
+            last -= _dt.timedelta(days=7)
+        nxt = last + _dt.timedelta(days=7)
+    else:                                                                 # monthly, on the 1st
+        first = cand.replace(day=1)
+        last = first if first <= t else (first - _dt.timedelta(days=1)).replace(day=1)
+        nxt = (last.replace(day=28) + _dt.timedelta(days=4)).replace(day=1)
+    return {"last": last.timestamp(), "next": nxt.timestamp()}
+
+
+def chat_clear(room: str = "", keep_h: float = 0) -> int:
+    sql, args = "DELETE FROM chat WHERE ts < ?", [time.time() - keep_h * 3600]
+    if room:
+        sql += " AND net = ?"
+        args.append(room)
+    return ctx.db.x(sql, args).rowcount
+
+
+async def chat_scheduled() -> None:
+    """Every minute: a planned clean-up that is due runs once (not at the moment the plan is switched on)."""
+    s = ctx.settings.all()
+    sch = chat_schedule(s)
+    key = "chat.cleaned_at"
+    if sch["last"] is None:
+        ctx.db.kv_set(key, "")
+        return
+    done = ctx.db.kv_get(key)
+    if not done:
+        ctx.db.kv_set(key, str(time.time()))
+        return
+    if float(done) < sch["last"]:
+        n = await asyncio.to_thread(chat_clear, "", float(s.get("chat.clean_keep_h") or 0))
+        ctx.db.kv_set(key, str(time.time()))
+        ctx.auth.audit("chat_cleaned", "plan", f"{n} Nachrichten ({s.get('chat.clean_mode')})", "")
+        await push({"type": "chat_cleared"})
+
+
+def _chat_rooms() -> List[str]:
+    return [r["name"] for r in ctx.store.rooms()]
+
+
+@app.get("/api/admin/chat")
+async def admin_chat_state(request: Request):
+    need_admin(request)
+    s = ctx.settings.all()
+    sch = chat_schedule(s)
+    try:
+        done = float(ctx.db.kv_get("chat.cleaned_at") or 0) or None
+    except ValueError:
+        done = None
+    return {**ctx.chat.state(), "enabled": bool(s.get("chat.send_enabled")), "rooms": _chat_rooms(), "callsign": s.get("chat.callsign") or "",
+            "sign": bool(s.get("chat.sign")), "clean": {"mode": s.get("chat.clean_mode"), "next": sch["next"], "last_run": done,
+                                                        "keep_h": s.get("chat.clean_keep_h"), "days": s.get("data.chat_days")},
+            "count": ctx.db.q("SELECT COUNT(*) AS n FROM chat")[0]["n"], "record": s.get("dashboard.chat")}
+
+
+@app.post("/api/admin/chat/send")
+async def admin_chat_send(request: Request):
+    from .frn.chatclient import ChatError
+    u = need_admin(request)
+    b = await body(request)
+    room = str(b.get("room") or "")
+    if room not in _chat_rooms():
+        raise HTTPError(400, "Unknown room.")
+    if not ctx.settings.get("chat.send_enabled"):
+        raise HTTPError(403, "Writing in the chat is switched off (Settings → 💬 Room chat).")
+    try:
+        if DEMO:                                    # demo without Java: straight into the chat list
+            from .frn.chatclient import clean_text
+            s = ctx.settings.all()
+            txt = clean_text(f"[{u['username']}] {b.get('text')}" if s.get("chat.sign") else str(b.get("text") or ""))
+            c = type("C", (), {"cid": "dashboard", "callsign": (s.get("chat.callsign") or "DASHBOARD").upper()})()
+            ctx.live.chat(room, c, txt, False)
+            r = {"room": room, "text": txt, "callsign": c.callsign}
+        else:
+            r = await ctx.chat.send(room, str(b.get("text") or ""), u["username"])
+    except ChatError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("chat_sent", u["username"], f"{room}: {r['text'][:120]}", ip_of(request))
+    return {"ok": True, **r}
+
+
+@app.delete("/api/admin/chat/{cid}")
+async def admin_chat_delete(cid: int, request: Request):
+    u = need_admin(request)
+    if ctx.db.x("DELETE FROM chat WHERE id = ?", (int(cid),)).rowcount == 0:
+        raise HTTPError(404, "No such message.")
+    ctx.auth.audit("chat_deleted", u["username"], f"#{cid}", ip_of(request))
+    await push({"type": "chat_deleted", "id": int(cid)})
+    return {"ok": True}
+
+
+@app.post("/api/admin/chat/clear")
+async def admin_chat_clear(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    room = str(b.get("room") or "")
+    if room and room not in _chat_rooms():
+        raise HTTPError(400, "Unknown room.")
+    n = await asyncio.to_thread(chat_clear, room, float(b.get("keep_h") or 0))
+    ctx.auth.audit("chat_cleared", u["username"], f"{n} Nachrichten" + (f" in {room}" if room else ""), ip_of(request))
+    await push({"type": "chat_cleared"})
+    return {"ok": True, "deleted": n}
 
 
 @app.websocket("/ws")
@@ -3403,6 +3528,9 @@ async def background() -> None:
                 ctx.live.sample()
             if n % 720 == 5:
                 await asyncio.to_thread(cleanup)
+            if n % 12 == 3:                             # 💬 every minute: planned chat clean-up, leave idle chat rooms
+                await chat_scheduled()
+                await ctx.chat.tidy()
         except Exception:
             log.exception("background")
         n += 1
