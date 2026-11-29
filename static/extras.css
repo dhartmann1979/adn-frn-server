@@ -405,3 +405,5 @@ body.author-mode #tabAdminBtn.active { box-shadow: none; }
 .dl-form .row { margin: 0; }
 .dl-form .switch-row { margin-top: 2px; }
 .dl-file { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mcp-url { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 14px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(90, 200, 250, .08); border: 1px solid rgba(90, 200, 250, .25); } .mcp-url code { font-size: 14px; font-weight: 700; }

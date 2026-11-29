@@ -134,8 +134,414 @@ N8 Crosslink und N8 Hotspot – die Link-Listen über Kreuz nutzen sie. In der G
 - **Anwendungen:** Favicon, Apple-Touch-Icon, App-Icons 192/512 und `site.webmanifest` jeder Weboberfläche kommen aus dem Set
   (`brand.py icons <set> <system> <ziel>`; 16/32 px aus dem Mini-Badge, ab 180 px das volle Icon).
 - **Handbücher, Doku und Anleitungen:** oben auf jeder Seite das breite Logo des Systems, unten die Leiste *Teil der N8schicht-Familie*
-  mit den Mini-Badges aller Projekte (verlinkt) – in allen neun Sprachen der Anleitungen (`brand.py docs …`, wiederholbar, zwischen
-  `<!-- n8logo -->` / `
+  mit den Mini-Badges aller Projekte (verlinkt) – in allen neun Sprachen der Anleitungen (`brand.py docs …`, wiederholbar; das Werkzeug
+  erkennt seine eigenen HTML-Kommentar-Markierungen nur, wenn sie allein in einer Zeile am Anfang bzw. am Ende der Seite stehen).
+
+#### 🖼️ Kopfbild: Layout, Größe, Ausschnitt (seit 2.36)
+
+Unter dem Themenbild stehen drei Auswahlen – sie bestimmen, wie das Bild **im Artikel** erscheint (auf der Karte ist es immer oben):
+
+| Einstellung | Auswahl |
+|---|---|
+| **Layout** | Breit oben (21:9, Standard) · Flaches Banner (4:1) · Klassisch (16:9) · Ganzes Bild, ohne Zuschnitt · Links neben dem Text · Rechts neben dem Text · Nur auf der Karte |
+| **Größe** | Klein · Mittel · Groß · Sehr groß – Höhe bei breiten Layouts, Breite (26–62 %) neben dem Text |
+| **Ausschnitt beim Zuschnitt** | Oben · Mitte · Unten – welcher Teil sichtbar bleibt (auch auf der Karte) |
+
+<p align="center"><img src="../images/admin-news-kopfbild.png" alt="Editor mit Kopfbild-Einstellungen und Werkzeugleiste" width="90%"></p>
+
+#### ✏️ Markdown: Werkzeugleiste und Schriftgrößen (2.36–2.37, Begrüßungstext)
+
+Über dem Text: **B** · *I* · H2 · H3 · **A− · A+ · A++** (Schriftgröße) · Liste · nummerierte Liste · Zitat · Link · Linie – setzt die
+Zeichen um die Markierung bzw. an die Cursor-Stelle. Schriftgrößen im Text: `{klein}…{/klein}`, `{groß}…{/groß}`, `{riesig}…{/riesig}`.
+
+Formatierung im Text (auch im Begrüßungstext):
+
+| Schreiben | ergibt |
+|---|---|
+| `**fett**` · `*kursiv*` · `` `Code` `` | **fett** · *kursiv* · `Code` |
+| `[Text](https://…)` oder einfach `https://…` | Link (öffnet in neuem Tab) |
+| `# Überschrift` · `## …` · `### …` | Zwischenüberschriften |
+| `- Punkt` · `1. Punkt` | Listen |
+| `> Zitat` · `---` | Hinweis-Kasten · Trennlinie |
+| Leerzeile | neuer Absatz |
+
+| `{klein}…{/klein}` · `{groß}…{/groß}` · `{riesig}…{/riesig}` | kleinere, größere, sehr große Schrift (seit 2.36) |
+| `![Beschreibung](bild:12)` | Bild im Text (seit 2.34, siehe unten) – mit Größe und Lage seit 2.36 |
+
+Alles andere wird **als Text** angezeigt: HTML oder Skripte eines Autors erreichen nie einen Besucher (der Text wird erst vollständig
+maskiert, dann formatiert). Grenzen: Titel 140, Anreißer 400, Text 20 000 Zeichen.
+
+## ⚙️ Portal-Seite
+
+<p align="center"><img src="../images/admin-portal.png" alt="Admin → Portal → Portal-Seite" width="95%"></p>
+
+| Einstellung | Standard | Wirkung |
+|---|---|---|
+| Portal-Seite an | an | aus = `/portal` leitet auf das Dashboard, die Portal-Domain zeigt das Dashboard |
+| Titel des Portals | leer | leer = Titel des Dashboards |
+| Untertitel | leer | steht über dem Titel und in der Kopfzeile |
+| Begrüßungstext | leer | steht über den News, Formatierung wie oben |
+| Räume und Stationen online zeigen | an | Seitenkasten *Räume* (nur bei öffentlichem Dashboard) |
+| Zahlen von heute zeigen | an | Seitenkasten *Heute* und Kennzahlen oben |
+| News je Seite | 8 | 3–30 |
+
+Mit **Master & Backup** gehen News und diese Einstellungen beim stündlichen Abgleich mit zum Backup – nur die Portal-Domain bleibt je
+Server eigen.
+
+### 🖼️ Bilder im Text
+
+Seit **2.34.0** kann jede News beliebig viele Bilder im Text haben (höchstens 40) – zusätzlich zum Themenbild.
+
+<p align="center"><img src="../images/admin-news-bilder.png" alt="News-Editor mit Bildern im Text" width="90%"></p>
+
+- Im Editor unter dem Text: **🖼️ Bilder im Text** mit **📤 Bilder hinzufügen** (mehrere auf einmal). Bilder lassen sich auch direkt
+  **in den Text ziehen** oder mit **Strg+V einfügen** (z. B. ein Screenshot).
+- Jedes Bild wird **im Browser verkleinert** (höchstens 1600 × 1200 px, WebP/JPEG), sofort in **SQLite** gespeichert (Tabelle
+  `news_images`) und an der Cursor-Stelle als `![Beschreibung](bild:12)` eingefügt. Die Beschreibung (aus dem Dateinamen, im Text
+  änderbar) ist Alternativtext und Bildunterschrift.
+- Je Bild **Größe** (voll · groß · mittel · klein) und **Lage** (mitte · links · rechts) wählen, dann **＋ Einfügen** – setzt das Bild an die Cursor-Stelle, **🗑** löscht es (auch aus dem Text). ✓ = steht im Text.
+- Darstellung:
+
+  | Schreiben | ergibt |
+  |---|---|
+  | `![Mast](bild:12)` allein in einer Zeile | Bild über die ganze Breite mit Bildunterschrift |
+  | **Größe** (seit 2.36): `klein` · `mittel` · `groß` · `voll` oder `40%` | 35 % · 55 % · 80 % · 100 % bzw. 10–100 % der Breite, zentriert |
+  | **Lage**: `rechts` · `links` · `mitte` | rechts bzw. links mit Textumfluss (Standardbreite 45 %), sonst zentriert |
+  | kombiniert: `![Shack](bild:13 mittel rechts)` · `![Mast](bild:14 klein links)` · `![Feld](bild:15 70%)` | |
+  | `![a](bild:15) ![b](bild:16) ![c](bild:17)` in einer Zeile | **Galerie** (2–4 nebeneinander) |
+  | `… im Satz ![x](bild:18) …` | kleines Bild in der Zeile |
+
+- Auf der Portal-Seite öffnet ein Klick das Bild **groß** (Pfeile/Tasten ◀ ▶ blättern durch alle Bilder des Artikels, Esc schließt).
+- **Bilder eines Entwurfs** sehen nur Admins; Besucher bekommen nur Bilder veröffentlichter News (`/api/portal/images/<Nummer>`).
+- Beim **Speichern** werden Bilder der News entfernt, die nicht mehr im Text stehen; **Löschen** einer News löscht auch ihre Bilder.
+  Bilder einer anderen News lassen sich nicht übernehmen.
+- Wie das Themenbild: nur **JPEG, PNG oder WebP**, höchstens 1,5 MB, der Inhalt wird geprüft (kein SVG, kein HTML).
+- **Master & Backup**: die Bilder gehen beim Abgleich mit auf das Backup; im **💾 Backup** sind sie ohnehin (Datenbank).
+- Protokoll: `news_image_added`, `news_image_deleted`.
+
+<p align="center"><img src="../images/portal-news-bilder.png" alt="Artikel mit Bildern und Galerie" width="62%"> <img src="../images/portal-bild-gross.png" alt="Bild groß" width="34%"></p>
+
+<p align="center"><img src="../images/portal-news-groessen.png" alt="Artikel mit Banner und Bildern in verschiedenen Größen" width="70%"></p>
+
+## ✍️ Autorensystem-Zentrale mit Besucherstatistik (seit 2.41)
+
+Wer als **Admin** angemeldet ist, sieht in der Kopfzeile – im Dashboard wie auf der Portal-Seite – den Menüpunkt **✍️ Autorensystem**.
+Er öffnet die **Zentrale**: links nur der Baum des Autorensystems, rechts die Übersicht.
+
+<p align="center"><img src="../images/autorensystem-ganz.png" alt="Autorensystem-Zentrale" width="95%"></p>
+
+| Bereich | Was es dort gibt |
+|---|---|
+| 📊 **Übersicht** | Schnellknöpfe (＋ Neue News, Galerie, Downloads, Claude, Portal-Seite öffnen), Eckdaten (veröffentlicht/Entwürfe, Bilder in der Galerie, Downloads und Klicks, Tokens) und die **Besucherstatistik** |
+| 📝 News | schreiben, bearbeiten, veröffentlichen ([Schreiben](#schreiben)) |
+| 🗂️ Galerie | Bilder, Icons und das N8schicht-Logo-Set ([Galerie](#️-galerie-bilder-icons-und-logos-seit-239)) |
+| ⬇️ Downloads | die [Download-Datenbank](#️-downloads-link-oder-datei-seit-241) |
+| ⚙️ Portal-Seite · 🧩 Widgets | Einstellungen der Seite und die Kästen am Rand |
+| 🤖 Claude & MCP | [Claude anbinden](#-claude--mcp-releases-automatisch-vorstellen-seit-240) |
+
+Der Punkt **⚙️ Admin** bleibt wie gehabt für alles andere (Server, Räume, Benutzer, System); dort steht das Autorensystem ebenfalls als Gruppe im Baum.
+
+### 📈 Besucher der Portal-Seite
+
+Zeitraum oben rechts: **7 Tage · 30 Tage · 90 Tage · 1 Jahr**.
+
+- **Vier Kennzahlen:** Besucher heute (und wie viele davon einen Artikel geöffnet haben), Besucher im Zeitraum mit Ø je Tag,
+  **Artikel geöffnet** (Besucher mit mindestens einem Artikel, Anteil in %, Artikel gelesen insgesamt) und die
+  **durchschnittliche Verweildauer** auf der Seite samt Zahl der Seitenaufrufe.
+- **Verlauf je Tag:** Balken *Besucher* (hell) und *haben einen Artikel geöffnet* (kräftig), dazu die gelbe Linie *Ø Verweildauer*.
+- **🌍 Woher die Besucher kommen:** kleine **Weltkarte** – je mehr Besucher, desto kräftiger das Land; mit der Maus über ein Land zeigt
+  Besucher und Leser. Darunter die **Regionen** (Bundesland/Kanton/Bundesstaat), wenn die Herkunft auf *Land und Region* steht.
+- **🏳️ Länder** als Liste mit Spalten *Besucher* und *Leser*; Besucher aus dem eigenen Netz stehen als 🏠 *Lokales Netz*.
+- **🏆 Meistgelesene Artikel** (Leser, Aufrufe, Ø Zeit), **🕒 Tageszeit** (Besucher je Stunde) und **🔗 Kamen von** (nur der Rechnername der verweisenden Seite).
+
+<p align="center"><img src="../images/autorensystem-weltkarte.png" alt="Weltkarte und Länder" width="95%"></p>
+
+**Datenschutz – so wird gezählt**
+
+- **Keine Cookies, kein Fingerprint, keine IP-Adressen in der Datenbank.** Ein Besucher ist eine Nummer aus
+  `SHA-256(Tages-Salz + IP + Browser)`; das Salz liegt nur im Arbeitsspeicher und ist **jeden Tag neu** – über Tage hinweg ist niemand wiederzuerkennen.
+- Die Seite schickt beim Öffnen, alle 30 s (nur solange sie sichtbar ist) und beim Verlassen einen kleinen **Beacon** (`POST /portal/beacon`)
+  mit Seite, Artikel und Sekunden; mehr als 120 s je Meldung zählen nicht. Bots (nach Browserkennung) und Admins werden nicht gezählt
+  (*Admins mitzählen* lässt sich einschalten). Höchstens 240 Meldungen je Besucher und Stunde.
+- **Land und Region** kommen aus einer **lokalen** Datenbank (DB-IP *IP to Country/City Lite*, CC BY 4.0) unter `<data>/geoip/` – es wird
+  nichts an einen fremden Dienst geschickt. Der Server lädt sie **einmal im Monat** selbst; **🔄 Jetzt laden** holt sie sofort.
+  Eigene MaxMind-GeoLite2-Dateien (`GeoLite2-Country.mmdb`/`GeoLite2-City.mmdb`) in diesem Ordner werden bevorzugt.
+- Aufbewahrung: Standard **400 Tage**, danach löscht der Server die Tage selbst.
+- Einstellungen unter *⚙️ Portal-Seite*: **Besucherstatistik** an/aus, **Herkunft** (*Land* · *Land und Region* · *Gar nicht*),
+  **Tage aufbewahren**, **Admins mitzählen**.
+
+Technik: Module `frnadn/pstats.py` (Zählen, Bericht) und `frnadn/geoip.py`, Tabellen `portal_visits` und `portal_reads`,
+Weltkarte `static/worldmap.json` (Natural Earth über *world-atlas*, Equal-Earth-Projektion, erzeugt mit `tools/worldmap/make.py`).
+Die Statistik wird zwischen Master und Backup nicht abgeglichen – jeder Server zählt, was bei ihm ankommt.
+
+## ⬇️ Downloads: Link oder Datei (seit 2.41)
+
+Unter **✍️ Autorensystem → ⬇️ Downloads** liegt eine **Download-Datenbank** für Programme, Images, Firmware, Handbücher und Konfigurationen.
+
+<p align="center"><img src="../images/autorensystem-downloads.png" alt="Downloads im Autorensystem" width="95%"></p>
+
+- **＋ Neuer Download:** Titel, Version, **Kategorie** (💾 Software · 🔧 Firmware · 💿 System-Image · 📘 Handbuch & Doku · ⚙️ Konfiguration ·
+  🖼️ Bilder & Medien · 📦 Sonstiges), **System** (dann steht das Logo aus dem N8schicht-Logo-Set davor), Beschreibung und die **Art**:
+  - **🔗 Link (Standard)** – nur die Adresse wird gespeichert (z. B. ein GitHub-Release), `http(s)://`.
+  - **📄 Datei** – die Datei liegt in der Datenbank des Servers, **höchstens 50 MB**; größere Dateien als Link. Der Server merkt sich
+    Größe, Typ und **SHA-256** (steht auf der Seite und im Header `X-SHA256`).
+- *🚀 Veröffentlicht* bringt den Eintrag auf die Portal-Seite; Entwürfe sieht nur ein Admin.
+- Jeder Download hat eine feste Adresse **`/dl/<Nummer>`** – ein Link leitet weiter, eine Datei wird als Anhang geliefert
+  (mit `Content-Security-Policy: sandbox` und `nosniff`). Jeder Klick wird gezählt (nicht von Admins).
+- Auf der Portal-Seite steht am Rand der Kasten **⬇️ Downloads** mit den neuesten fünf (Reihenfolge und An/Aus unter 🧩 Widgets) und
+  **Alle Downloads** führt zu **`/downloads`**, nach Kategorie gruppiert. In News lassen sich `/dl/<Nummer>` direkt verlinken.
+
+<p align="center"><img src="../images/autorensystem-download-neu.png" alt="Neuer Download" width="62%"></p>
+<p align="center"><img src="../images/portal-downloads.png" alt="Downloads auf der Portal-Seite" width="62%"> <img src="../images/portal-downloads-box.png" alt="Download-Kasten am Rand" width="34%"></p>
+
+Bei **Master & Backup** werden die Einträge abgeglichen; **Dateien bleiben auf dem Master** – auf dem Backup erscheinen Datei-Downloads
+erst, wenn sie dort neu hochgeladen werden (Links gehen überall). Technik: `frnadn/downloads.py`, Tabellen `downloads` und `download_files`.
+
+## 🤖 Claude & MCP: Releases automatisch vorstellen (seit 2.40)
+
+Claude kann über das **Model Context Protocol (MCP)** News im Autorensystem schreiben – vor allem **Release-Artikel mit Changelog,
+Logo und Screenshots** zu jedem N8schicht-Projekt. Standardmäßig landen sie als **Entwurf**; ein Admin sieht sie an und veröffentlicht.
+
+<p align="center"><img src="../images/admin-mcp.png" alt="Admin → Portal → Claude & MCP" width="95%"></p>
+
+### Einrichten (✍️ Autorensystem → 🤖 Claude & MCP)
+
+Seit **2.43** meldet sich Claude mit **OAuth 2.1** an – genau so, wie claude.ai eigene Konnektoren verbindet. Es braucht **nur die
+Adresse des Portals**, kein Token zum Abschreiben. (Die Anmeldung per festem Request-Header ist bei claude.ai noch eine Beta, die nur
+wenige Organisationen sehen – darum ging die Verbindung vorher meist nicht.)
+
+1. **MCP-Zugang an** (nur der Superadmin). Das Portal muss **öffentlich per HTTPS** erreichbar sein – claude.ai verbindet sich aus der
+   Anthropic-Cloud (`160.79.104.0/21`), nicht von deinem Rechner.
+2. Die **Adresse** steht oben in der Kachel *Claude verbinden*: immer die des **Portals**, z. B. `https://www.auf-der-nachtschicht.de/mcp`
+   (die erste Portal-Domain unter *Netz, Ports & Domains*).
+3. **claude.ai · Claude Desktop · Claude-App:** *Einstellungen → Konnektoren → Benutzerdefinierten Konnektor hinzufügen*, Name
+   „N8 Portal“, die Adresse – die **erweiterten Einstellungen leer lassen** – *Hinzufügen*, dann **Verbinden**.
+4. Es öffnet sich die **Freigabeseite des Portals**: als **Superadmin** anmelden (falls nicht schon angemeldet), **Rechte** ankreuzen
+   (*Veröffentlichen* ist aus), **Gültigkeit** wählen (30/90/365 Tage) und **✅ Erlauben**. Claude ist verbunden.
+5. **Claude Code:** `claude mcp add --transport http n8-portal https://<portal>/mcp`, dann in Claude Code `/mcp` → *n8-portal* →
+   *Authenticate* – der Browser öffnet dieselbe Freigabeseite.
+6. Für **Skripte und Tests** gibt es weiter eigene Tokens (**＋ Neues Token**, `n8mcp_…`, im Header `Authorization: Bearer …`):
+   `curl -s https://<portal>/mcp -H "Authorization: Bearer n8mcp_…" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
+7. Claude bitten, z. B.: *„Schreib einen Release-Artikel für N8 Crosslink 1.31.0 mit dem Changelog aus CHANGELOG.md und dem Screenshot
+   docs/screenshots/links-n8-netz.png.“*
+
+<p align="center"><img src="../images/mcp-oauth-freigabe.png" alt="Freigabeseite: Claude mit dem Autorensystem verbinden" width="44%"></p>
+
+Jede Verbindung steht danach in der Token-Liste als **🔐 OAuth · <Admin>** – dort lässt sie sich jederzeit **widerrufen**.
+
+### Was Claude kann (Werkzeuge)
+
+| Werkzeug | Recht | macht |
+|---|---|---|
+| `news_list`, `news_get` | `news.read` | News auflisten und lesen (auch Entwürfe) |
+| `news_create_draft` | `news.write` | News als **Entwurf** schreiben – Text in Markdown oder HTML, Bilder werden in die Galerie gelegt und platziert (links/rechts mit Textumfluss oder zentriert, Breite) |
+| `news_update` | `news.write` | Entwurf ändern; **veröffentlichte** News nur mit `news.publish` |
+| `news_publish` | `news.publish` | veröffentlichen oder zurückziehen |
+| `release_announce` | `news.write` | **Release-Artikel**: System (Logo aus dem N8schicht-Logo-Set als Kopf und Kartenbild), Version, Einleitung, „✨ Das Wichtigste“, Screenshots, „📋 Alle Änderungen“ aus dem Changelog (Markdown; relative Links wie `docs/x.md` zeigen auf das GitHub-Repository), Link; mit `downloads` auch ein Abschnitt **⬇️ Downloads** mit Links auf `/dl/<Nummer>`. Dieselbe Version noch einmal = derselbe Artikel wird aktualisiert. Sofort veröffentlichen nur mit `news.publish`. |
+| `gallery_list`, `logo_set` | `gallery.read` | Galerie und Logo-Set ansehen (Ids zum Einbauen) |
+| `gallery_upload` | `gallery.write` | Bild in die Galerie legen |
+| `downloads_list` | `downloads.read` | Download-Datenbank ansehen (auch Entwürfe) – seit 2.41 |
+| `download_save` | `downloads.write` | Download anlegen oder ändern: **als Link (Standard)** oder **als Datei** (Base64, höchstens 50 MB); veröffentlichen nur mit `news.publish` – seit 2.41 |
+
+<p align="center"><img src="../images/portal-release-artikel.png" alt="Release-Artikel von Claude" width="48%"> <img src="../images/portal-release-changelog.png" alt="Changelog im Artikel" width="48%"></p>
+
+### Sicherheit
+
+**Grundregeln**
+- **Aus**, bis der Superadmin es einschaltet – ohne Schalter antworten `/mcp`, `/oauth/*` und die `/.well-known/oauth-*`-Adressen mit 404.
+  Nur der Superadmin verbindet Claude, legt Tokens an und widerruft sie.
+- **Jede Verbindung handelt als der Admin, der sie erlaubt hat** – verliert er die Admin-Rechte (oder wird gesperrt/gelöscht), geht sie
+  nicht mehr; auch das Erneuern wird abgelehnt.
+- **Standard: nur Entwürfe.** Veröffentlichen, Zurückziehen und Ändern veröffentlichter News braucht das eigene Recht `news.publish`.
+- **Nur News, Galerie und Downloads** – keine Benutzer, Einstellungen, Mails, Räume, kein FRN-Server, kein System.
+- **Gleiche Prüfungen wie im Editor:** HTML nur mit erlaubten Formaten (`htmlsafe`), Markdown wird erst maskiert, Bilder nur über die
+  Galerie (Typ am Inhalt erkannt, SVG ohne Skripte/Verweise, höchstens 2 MB), Links nur `https://`.
+
+**OAuth 2.1 (seit 2.43, `frnadn/mcpauth.py`)**
+- **Nur Claude darf sich registrieren:** Rückkehradressen nur `https://claude.ai/api/mcp/auth_callback` (claude.com ebenso) und für
+  Claude Code `http://localhost`/`127.0.0.1` auf dem eigenen Rechner (Port beliebig, Pfad fest). Jede andere Adresse wird abgelehnt –
+  ein fremder Dienst kann sich keine Freigabe erschleichen. Höchstens 10 Registrierungen je IP und Stunde, höchstens 100 Clients.
+- **PKCE mit S256 ist Pflicht**, Codes gelten **2 Minuten** und **einmal** – wird ein Code zweimal benutzt, wird die Verbindung beendet.
+- **Freigabeseite:** zeigt deutlich, **wohin** es zurückgeht (bei Claude Code mit Warnung), nur nach Anmeldung als Superadmin
+  (Passwortsperre wie beim Login), mit **CSRF-Schutz**, nicht einbettbar (`frame-ancestors 'none'`, `X-Frame-Options: DENY`),
+  `form-action` nur zu Claude, kein Referrer.
+- **Zugangstokens gelten 1 Stunde**, Erneuerungstokens höchstens so lange wie gewählt (30/90/365 Tage) und werden **bei jeder Benutzung
+  ausgetauscht**. Taucht ein schon benutztes Erneuerungstoken wieder auf (es wurde also kopiert), wird die Verbindung **sofort beendet**.
+- Gespeichert wird von Codes und Tokens **nur der SHA-256**; Widerruf per Liste oder `POST /oauth/revoke` (RFC 7009).
+- Die Freigabe gilt nur für die eigene Ressource `https://<portal>/mcp` (Resource Indicator wird geprüft).
+
+**Transport und Netz**
+- **Nur HTTPS** (außer direkt vom Rechner selbst). **Hinter einem Reverse-Proxy** (nginx auf demselben Rechner) gelten
+  `X-Forwarded-For`/`X-Forwarded-Proto` – **von woanders nie**, sonst ließe sich HTTPS oder die IP vortäuschen (seit 2.43; vorher galt
+  hinter dem Proxy jede Anfrage als „lokal“ und die IP-Sperren griffen nicht).
+- **Origin-Prüfung** gegen fremde Webseiten (DNS-Rebinding): erlaubt sind nur Claude/Anthropic und das Portal selbst.
+- **64 Aufrufe je Minute** und Verbindung, höchstens 12 MB je Anfrage, **10 falsche Tokens je IP sperren 15 Minuten**.
+
+**Protokoll:** jede Änderung (`mcp_news_saved`, `mcp_release`, `mcp_news_published`, `mcp_gallery_added`, `mcp_download`), jede
+Freigabe und Ablehnung (`mcp_oauth_client`, `mcp_oauth_allowed`, `mcp_oauth_denied`, `mcp_oauth_connected`) und jede Abweisung
+(`mcp_refused`) mit Admin, Verbindung und IP; je Verbindung „zuletzt benutzt“, IP und Anzahl der Aufrufe. Die Kachel
+**📜 Was Claude getan hat** zeigt die letzten 40.
+
+Technik: `frnadn/mcp.py` (Werkzeuge, MCP 2025-06-18 und 2025-11-25, Streamable HTTP: JSON-RPC 2.0 per POST, Antwort als JSON, kein SSE),
+`frnadn/mcpauth.py` (OAuth: RFC 9728, RFC 8414, RFC 7591, RFC 7636, RFC 7009), Tabellen `mcp_tokens`, `mcp_clients`, `mcp_oauth`
+(werden bei Master & Backup nicht abgeglichen).
+
+## 🏠 Startseite: www → Portal, frn → Live
+
+Seit **2.34.0** ist die **📰 Portal-Seite die Startseite**. Was eine Adresse unter `/` zeigt, entscheidet in dieser Reihenfolge:
+
+1. **Eigener Eintrag** unter *🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS* („Zeigt“) – hat immer Vorrang.
+2. **Nach dem Namen**: `www.…` und die **Hauptdomain** (z. B. `auf-der-nachtschicht.de`) → 📰 Portal;
+   alles, was mit **`frn`** beginnt (`frn.auf-der-nachtschicht.de`, `frn-backup.…`) → 🎙️ Live-Dashboard.
+3. **Sonst** (IP-Adresse, andere Namen): die **Startseite** aus *📰 Portal → ⚙️ Portal-Seite* – Vorgabe **📰 Portal-Seite**,
+   umstellbar auf 🎙️ Live-Dashboard.
+
+Das **Live-Dashboard** gibt es auf jeder Adresse immer auch unter **`/dashboard`**, das Portal unter **`/portal`**. Ist die Portal-Seite
+ausgeschaltet, zeigt jede Adresse das Dashboard wie bisher.
+
+### 🧭 Menü und Anmeldung über www (seit 2.36)
+
+Alles läuft über **eine Adresse** – z. B. `https://www.auf-der-nachtschicht.de`, kein Wechsel mehr auf eine andere Domain:
+
+- Die Portal-Seite hat **dasselbe Menü wie das Dashboard**: 📰 News · 🎙️ Live · 📈 Statistik · 📇 Stationen · 💬 Chat (wenn erlaubt) ·
+  ✉️ Mail (mit Postfach) · ⚙️ Admin (Admins). Live, Statistik & Co. öffnen `/dashboard` **derselben Adresse**.
+- **🔐 Anmelden** öffnet das Anmeldefenster **direkt auf der Portal-Seite**; danach das gleiche Konto-Menü wie im Dashboard
+  (🔑 Mein Konto · ✉️ Webmail · ⚙️ Admin · ⏻ Abmelden). Die Anmeldung gilt für Portal und Dashboard dieser Adresse.
+- Im Dashboard unter `www…/dashboard` führt **📰 News** zurück zu `www…/`. Auf `frn.…` (FRN-Server) bleibt das Live-Dashboard unter `/`,
+  📰 News führt dort zur Portal-Domain.
+
+<p align="center"><img src="../images/portal-menue-angemeldet.png" alt="Portal: Menü und Konto-Menü nach der Anmeldung" width="95%"></p>
+<p align="center"><img src="../images/portal-anmelden.png" alt="Anmelden auf der Portal-Seite" width="70%"></p>
+
+<p align="center"><img src="../images/admin-portal-startseite.png" alt="Portal-Seite – Startseite einstellen" width="90%"></p>
+
+> Damit `www.…` mit HTTPS funktioniert, muss die Domain unter *🔒 Domains & HTTPS* eingetragen sein (sie kommt dann aufs
+> Let's-Encrypt-Zertifikat) – beim Eintragen schlägt der Server das Ziel nach dem Namen vor.
+
+## 🌐 Domains: Live oder Portal
+
+Seit **2.26.0** wählst du unter **🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS** für **jede Domain und Subdomain**, was sie zeigt:
+
+<p align="center"><img src="../images/admin-domains-zuordnung.png" alt="Domains & HTTPS – Spalte Zeigt" width="95%"></p>
+
+- Spalte **„Zeigt“**: **🎙️ Live-Dashboard** oder **📰 Portal (News)** – umstellen wirkt **sofort, ohne Neustart**.
+- **➕ Domain hinzufügen** fragt das Ziel gleich mit ab. Beliebig viele Domains, z. B. `frn.example.org` → Live,
+  `news.example.org` und `www.example.org` → Portal.
+- Alle Domains kommen auf **ein Let's-Encrypt-Zertifikat**; die erste ist der **🔒 Hauptname**. Beim Hinzufügen startet das Dashboard
+  neu und erweitert das Zertifikat (DNS der neuen Domain muss auf diesen Server zeigen, Port 80 erreichbar). Der HTTP-Port leitet je
+  Domain auf die richtige HTTPS-Adresse um.
+- **Entfernen** einer Domain: das Portal bleibt unter `/portal` erreichbar, das Dashboard unter `/dashboard`. Wird der Hauptname
+  entfernt, rückt die nächste Domain nach.
+- Auf einer Portal-Domain führt **🎙️ Live** zur ersten Live-Domain; im Dashboard führt **📰 News** zur ersten Portal-Domain.
+- Ist die Portal-Seite unter *📰 Portal → ⚙️ Portal-Seite* ausgeschaltet, zeigen auch Portal-Domains das Dashboard.
+
+## Schnittstellen
+
+| Pfad | Wer | Inhalt |
+|---|---|---|
+| `GET /portal`, `GET /news/<id>` | alle | Portal-Seite bzw. Artikel |
+| `GET /api/portal?offset=&category=` | alle | Titel, Begrüßung, veröffentlichte News, ggf. Räume und Zahlen von heute |
+| `GET /api/portal/news/<id>` | alle | eine veröffentlichte News |
+| `GET /portal/rss.xml` | alle | RSS 2.0 |
+| `GET /api/admin/portal` | Admins | Einstellungen und alle News (auch Entwürfe) |
+| `POST /api/admin/news` · `POST /api/admin/news/<id>/publish` · `DELETE /api/admin/news/<id>` | Admins | schreiben, (de)veröffentlichen, löschen |
+| `POST /api/admin/portal/settings` | Admins | Einstellungen `portal.*` (ohne Domain) |
+
+## 🧩 Widgets am Rand: Live-Daten der anderen N8-Systeme
+
+<p align="center"><img src="../images/portal-widgets.png" alt="Widgets am Rand der Portal-Seite" width="30%"> <img src="../images/admin-widgets.png" alt="Admin → Portal → Widgets" width="66%"></p>
+
+Seit **2.33.0** zeigt die Portal-Seite am Rand **Widgets** – die drei Kästen des eigenen FRN-Servers und die **Live-Daten der anderen
+N8-Systeme**:
+
+| Widget | woher | Inhalt |
+|---|---|---|
+| 📊 Heute · 🎙️ Räume · 📻 Verbinden | dieser FRN-Server | wie bisher |
+| 📡 **HBlink4 DMR** | HBlink4-FreeRadioID (ab 1.19.0) | Repeater & Hotspots, wer gerade spricht, Durchgänge und Sprechzeit heute, zuletzt gehört |
+| 🔀 **N8 Crosslink** | N8 Crosslink (ab 1.28.0) | Netze online (FRN/DMR/Zello), wer gerade spricht und wohin, Durchgänge/Sprechzeit/Stationen heute, zuletzt gehört |
+| 📶 **N8 Hotspot** | N8 Hotspot (ab 1.13.0) – **nur im lokalen Netz** | Netz, wer gerade spricht (RF oder Netz), Durchgänge/Sprechzeit/Stationen heute, zuletzt gehört |
+| 🛰️ **N8 Gateway** | N8 Gateway – **nur im lokalen Netz** | sobald N8 Gateway den Portal-Feed anbietet (Schnittstelle unten) |
+
+Jedes Widget hat oben einen Punkt: 🟢 läuft · 🟡 teilweise (z. B. ein Netz offline) · 🔴 aus · ⚪ keine aktuellen Daten (dann steht
+dort „Stand …“ mit der Zeit der letzten Daten).
+
+### Einrichten (✍️ Autorensystem → 🧩 Widgets)
+
+1. **＋ HBlink4 DMR** (bzw. Crosslink, Hotspot, Gateway) → Dashboard-Adresse des Systems eintragen
+   (z. B. `https://dmr.die-n8schicht.de`, beim Hotspot die LAN-Adresse wie `http://192.168.1.20`) → **🎲 Neuer Schlüssel** → **📋** kopieren.
+2. Auf dem System den Portal-Feed einschalten und den Schlüssel einfügen:
+   - **HBlink4-FreeRadioID:** Admin → Einstellungen → 🔐 Zugang zum Dashboard → *Live-Daten für die Portal-Seite* an, *Sync-Schlüssel* einfügen.
+   - **N8 Crosslink:** Admin → 🏠 Allgemein → *📰 Live-Daten für die Portal-Seite* an, *Sync-Schlüssel für das Portal* einfügen.
+   - **N8 Hotspot:** Admin → Einstellungen → 🌐 Dashboard → *Live-Daten für die Portal-Seite* an, *Sync-Schlüssel* einfügen.
+3. Hier **💾 Speichern** – das Portal ruft sofort ab und meldet „✅ Live-Daten empfangen“ oder den Grund (falscher Schlüssel,
+   nicht erreichbar, System zu alt …).
+
+<p align="center"><img src="../images/admin-widget-edit.png" alt="Widget bearbeiten" width="55%"></p>
+
+- **Reihenfolge:** mit **▲ ▼** – von oben nach unten so, wie es auf der Portal-Seite erscheint. Die eigenen Kästen (Heute, Räume,
+  Verbinden) lassen sich genauso verschieben und ausschalten, aber nicht löschen.
+- **An/Aus:** der Schalter je Widget. **Titel** frei wählbar (leer = Titel des Systems), **Link** für den Knopf „… öffnen“
+  (leer = kein Knopf; die Abrufadresse sehen Besucher nie), **Zuletzt gehört** an/aus und Anzahl (3–8).
+- **Seite und Abruf-Abstand** unter ⚙️ Portal-Seite: *Widgets* rechts oder links der News, *Live-Daten abrufen alle* 15–600 s (Standard 30 s).
+- **🔄 Jetzt abrufen** fragt sofort; Fehler stehen in der Liste mit Zeit der letzten guten Daten.
+
+### Wie die Daten fließen
+
+- Das Portal fragt jedes eingeschaltete System im eingestellten Abstand (Standard **30 s**) und **speichert die Antwort in SQLite**
+  (Tabelle `portal_widgets`). Besucher bekommen immer die **gespeicherte Kopie** – ein langsames oder ausgeschaltetes System bremst die
+  Portal-Seite nie. Bleibt ein System stumm, bleiben die letzten Daten mit „keine aktuellen Daten · Stand …“ stehen.
+- **Verschlüsselt mit dem Sync-Schlüssel** des Systems – wie bei Master & Backup, zusätzlich zu HTTPS. Der Schlüssel wird nie
+  übertragen; jede Anfrage gilt nur einmal und höchstens 5 Minuten. Ohne Schlüssel bekommt niemand die Daten.
+- Die Systeme schicken **nur, was ihre öffentliche Live-Seite zeigt**: Status, Kennzahlen, Rufzeichen/Namen, TG bzw. Raum, Zeiten –
+  **keine IP-Adressen, keine Ports, keine Konten**.
+- **N8 Hotspot und N8 Gateway nur im lokalen Netz:** Das Portal nimmt für sie nur LAN-Adressen an (privat, Loopback, Link-Local; der
+  Name muss dorthin auflösen), und Hotspot/Gateway beantworten den Feed nur aus dem lokalen Netz. Hat man keinen Hotspot/Gateway,
+  legt man einfach keins an.
+- Mit **Master & Backup** gehen die Widgets (mit Schlüsseln, verschlüsselt) beim Abgleich auch auf das Backup.
+- Jede Änderung steht im 📜 Protokoll (`widget_saved`, `widget_order`, `widget_deleted`).
+
+### 🔗 Über Kreuz in der Link-Liste (seit 2.39)
+
+<p align="center"><img src="../images/links-n8-netz.png" alt="Link-Liste mit den N8-Systemen" width="62%"></p>
+
+Wie Master und Backup stehen die verbundenen Systeme **über Kreuz oben in der Link-Liste**, jeweils mit ihrem **Logo** aus dem
+N8schicht-Logo-Set – ein Klick, und man ist im anderen System, und von dort genauso zurück:
+
+- **Hier im Portal:** jedes System mit eingeschaltetem Widget und Adresse (Titel = Titel des Widgets bzw. des Systems). N8 Hotspot und
+  N8 Gateway sehen nur Besucher aus dem lokalen Netz (ihre Adressen sind LAN-Adressen).
+- **In den anderen Systemen:** Das Portal schickt bei jedem Abruf die Liste mit – sich selbst (Portal-Domain, sonst Dashboard-Adresse; bei
+  **Master & Backup** den Master **und** den Backup) und alle anderen Systeme mit Widget, aber nie das gefragte System selbst. HBlink4-
+  FreeRadioID (ab 1.20.0), N8 Crosslink (ab 1.31.0) und N8 Hotspot (ab 1.14.0) zeigen sie oben in ihrer Link-Liste.
+- Die Liste reist **im verschlüsselten Feed** (nur mit gültigem Sync-Schlüssel), wird dort geprüft (bekannte Systeme, nur http/https,
+  höchstens 8), in `n8net.json` gehalten und verschwindet nach **24 Stunden** ohne Abruf von selbst. Nur der Master schickt sie; der
+  Backup fragt die Live-Daten ab, ändert die Liste aber nicht.
+- **Reihenfolge:** Master & Backup stehen immer auf **Platz 1**, danach die Systeme **in der Reihenfolge der Widgets** (Verschieben unter
+  🧩 Widgets ändert auch die Link-Liste – hier und in den anderen Systemen). Eigene Links (*Darstellung → 🔗 Links*) folgen darunter,
+  doppelte Adressen erscheinen nur einmal. Nichts einzustellen.
+
+### Schnittstelle (für N8 Gateway und weitere Systeme)
+
+Ein System, das ein Widget liefern will, braucht nur die Datei `n8feed.py` (in allen N8-Systemen gleich, nur Python-Standardbibliothek)
+und einen Endpunkt:
+
+```python
+from . import n8feed
+replay = n8feed.Replay()
+
+@app.post(n8feed.PATH)                       # POST /api/n8/feed – ohne Anmeldung, eigene Verschlüsselung
+async def portal_feed(request):
+    key = einstellung("portal_key") if einstellung("portal_feed") else ""
+    if lokal_only and not n8feed.is_local(client_ip(request)):     # Hotspot/Gateway
+        return 403
+    try:
+        blob = n8feed.answer_request(await request.body(), key, replay, lambda: n8feed.summary(
+            "gateway", titel, version, "ok", "", [("Kennzahl", 1), ...], on_air=[...], last_heard=[...]))
+    except n8feed.FeedError as e:
+        return 403 (404, wenn aus)
+    return Response(blob, media_type=n8feed.CTYPE)
+```
+
+Format der Zusammenfassung und der Verschlüsselung: siehe Kopf von [`frnadn/n8feed.py`](../../frnadn/n8feed.py).
 
 <!-- n8family -->
 ---

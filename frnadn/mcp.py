@@ -35,7 +35,7 @@ from . import gallery, htmlsafe, mdlite
 from . import portal as fportal
 
 PROTOCOL = "2025-06-18"
-SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
+SUPPORTED = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 PREFIX = "n8mcp_"
 SCOPES = {"news.read": "read news (also drafts)", "news.write": "write and change drafts",
           "news.publish": "publish, withdraw and change published news", "gallery.read": "see the gallery and the N8schicht logo set",
@@ -121,7 +121,13 @@ class Gate:
         f = [t for t in self.fails.get(ip, []) if now - t < 900]
         if len(f) >= 10:
             raise McpError("Too many wrong tokens – wait 15 minutes.")
-        row = db.q("SELECT * FROM mcp_tokens WHERE hash = ?", (_hash(token),)) if token.startswith(PREFIX) else []
+        if token.startswith(PREFIX):                  # a token made in the admin area
+            row = db.q("SELECT * FROM mcp_tokens WHERE hash = ? AND prefix != 'oauth'", (_hash(token),))
+        elif token.startswith("n8oat_"):              # 2.43: an OAuth access token (1 hour) → its connection (grant)
+            row = db.q("SELECT t.* FROM mcp_oauth o JOIN mcp_tokens t ON t.id = o.grant_id "
+                       "WHERE o.hash = ? AND o.kind = 'access' AND o.expires_at > ?", (_hash(token), now))
+        else:
+            row = []
         if not row or row[0]["revoked"] or (row[0]["expires_at"] and row[0]["expires_at"] < now):
             self.fails[ip] = f + [now]
             if len(self.fails) > 5000:
@@ -234,7 +240,7 @@ class Ctx:
 
 def _need(token: Dict[str, Any], scope: str) -> None:
     if scope not in token["scopes"]:
-        raise McpError(f"This token lacks the right „{scope}“ – an admin can give it under Portal → 🤖 Claude & MCP.")
+        raise McpError(f"This token lacks the right „{scope}“ – an admin can give it under ✍️ Authoring system → 🤖 Claude & MCP.")
 
 
 def _place_images(c: Ctx, token: Dict[str, Any], images: List[Dict[str, Any]], prefix: str) -> List[str]:

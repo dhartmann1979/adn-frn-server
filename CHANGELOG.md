@@ -2,6 +2,61 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.43.0 – 2026-11-29
+
+### 🔐 Claude verbindet sich jetzt per OAuth 2.1 – nur mit der Portal-Adresse · Sicherheitsprüfung des MCP-Servers
+
+**Warum die Verbindung nicht ging**
+- claude.ai (auch Desktop, App und Cowork) verbindet eigene Konnektoren per **OAuth**. Die Anmeldung mit festem **Request-Header**, auf
+  die 2.40 setzte, ist dort noch eine **Beta für wenige Organisationen** – ohne sie bekam Claude auf `/mcp` nur ein 401 ohne Hinweis, wo
+  es sich anmelden soll, und brach mit „Couldn't reach the MCP server“ ab.
+
+**Neu: OAuth 2.1 im Portal** (`frnadn/mcpauth.py`)
+- `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728), `/.well-known/oauth-authorization-server` (RFC 8414),
+  `POST /oauth/register` (Dynamic Client Registration, RFC 7591), `GET/POST /oauth/authorize` (Code + **PKCE S256**),
+  `POST /oauth/token` (Code-Tausch und Erneuern, `application/x-www-form-urlencoded`), `POST /oauth/revoke` (RFC 7009).
+- `/mcp` antwortet ohne Token mit **401** und `WWW-Authenticate: Bearer resource_metadata="https://<portal>/.well-known/oauth-protected-resource/mcp"`
+  – so findet Claude die Anmeldung. Abgelaufene Zugangstokens ebenfalls 401 (`error="invalid_token"`), dann erneuert Claude selbst.
+- **Freigabeseite im N8-Design:** zeigt, wer sich verbinden will und **wohin** es zurückgeht; Anmeldung als **Superadmin**, Rechte
+  ankreuzen (*Veröffentlichen* aus), Gültigkeit 30/90/365 Tage, Erlauben oder Ablehnen.
+- Jede Verbindung ist ein Eintrag in der Token-Liste (**🔐 OAuth · <Admin>**), widerrufbar wie ein Token; neue Protokolleinträge
+  `mcp_oauth_client`, `mcp_oauth_allowed`, `mcp_oauth_denied`, `mcp_oauth_connected`.
+- Neue Tabellen `mcp_clients` und `mcp_oauth`. MCP-Protokollversion **2025-11-25** wird zusätzlich angenommen.
+- Claude Code: `claude mcp add --transport http n8-portal https://<portal>/mcp`, dann `/mcp` → *Authenticate*. Eigene Tokens
+  (`n8mcp_…`) bleiben für Skripte und Tests.
+
+**Die Adresse ist die des Portals**
+- *✍️ Autorensystem → 🤖 Claude & MCP* zeigt als Adresse jetzt immer die **Portal-Domain** (`https://<erste Portal-Domain>/mcp`), groß
+  mit **📋 Kopieren**, statt der Adresse des Live-Dashboards. Metadaten und Freigabe nehmen die aufgerufene Domain nur, wenn sie eine
+  der eigenen ist (kein Host-Header-Trick).
+- Die Anleitung in der Kachel *Claude verbinden* ist neu: claude.ai/Desktop/App nur mit Adresse, Claude Code mit `/mcp`, Token nur für Skripte.
+
+**Sicherheitsprüfung – was verschärft wurde**
+- **Nur Claudes Rückkehradressen** werden registriert (`https://claude.ai/api/mcp/auth_callback`, claude.com, Claude Code auf
+  `localhost`/`127.0.0.1` mit beliebigem Port, festem Pfad); höchstens 10 Registrierungen je IP und Stunde, höchstens 100 Clients.
+- **Codes** 2 Minuten, nur einmal; ein zweites Mal beendet die Verbindung. **Zugangstokens** 1 Stunde. **Erneuerungstokens** werden bei
+  jeder Benutzung getauscht; ein wieder auftauchendes altes beendet die Verbindung (Diebstahl-Erkennung). Gespeichert wird nur der SHA-256.
+- Freigabeseite mit **CSRF-Schutz**, nicht einbettbar (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), `form-action` nur zu Claude,
+  kein Referrer, Passwortsperre wie beim Login; nur der Superadmin darf freigeben, Verbindungen enden mit seinen Admin-Rechten.
+- **Reverse-Proxy (Fehler behoben):** Hinter nginx kam jede Anfrage von 127.0.0.1 – `/mcp` hielt sie für „lokal“ (HTTPS-Pflicht
+  ausgehebelt) und die Sperre nach 10 falschen Tokens traf alle gleichzeitig. Jetzt gilt bei Weiterleitung vom eigenen Rechner die echte
+  Client-IP (letzter `X-Forwarded-For`-Eintrag) und `X-Forwarded-Proto`; **von außen** werden diese Kopfzeilen nie geglaubt.
+- Origin-Prüfung vergleicht mit der Portal-Adresse; GET ohne Token antwortet jetzt mit 401 statt 405.
+- Tests: `tests/test_mcp_oauth.py` – der ganze Ablauf wie bei claude.ai (Entdecken → Registrieren → Freigabe → Code → Token → MCP →
+  Erneuern), falsches PKCE, Code doppelt, Erneuerungstoken doppelt, fremde Rückkehradresse, falsches Passwort, Portal-Adresse in der
+  Verwaltung, vorgetäuschte Proxy-Kopfzeilen.
+
+### 🛠️ Behoben
+
+- **Doku `docs/de/portal.md`:** In 2.42 hatte das Logo-Werkzeug einen großen Teil der Seite entfernt (Downloads, Claude & MCP, Startseite,
+  Domains, Widgets), weil es seine Markierungen auch im Fließtext fand. Seite wiederhergestellt; `tools/n8logos/brand.py` erkennt seine
+  Markierungen nur noch allein in einer Zeile am Seitenanfang bzw. -ende.
+
+### 📖 Doku
+
+- `docs/de/portal.md`: *Claude & MCP* neu geschrieben – Einrichten mit OAuth (Schritt für Schritt), Sicherheit in drei Teilen
+  (Grundregeln, OAuth, Transport und Netz); neue Bilder `mcp-oauth-freigabe.png` und `admin-mcp.png`.
+
 ## 2.42.0 – 2026-11-29
 
 ### 🌙 Das N8schicht-Logo-Set in Anwendung, Handbüchern, Doku und Anleitungen

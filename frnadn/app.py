@@ -22,6 +22,7 @@ import logging
 import os
 import re
 import socket
+import secrets
 import shutil
 import sys
 import time
@@ -49,6 +50,7 @@ from . import htmlsafe
 from . import dav as fdav
 from . import gallery as fgallery
 from . import mcp as fmcp
+from . import mcpauth as foauth
 from . import downloads as fdl
 from . import pstats as fpstats
 from .geoip import GeoIP
@@ -1539,24 +1541,61 @@ def _mcp_user(tok: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": r[0]["id"], "username": r[0]["username"], "display_name": r[0]["display_name"] or r[0]["username"], "role": r[0]["role"]}
 
 
+def _mcp_net(request: Request) -> Tuple[str, bool, bool]:
+    """(client IP, came over HTTPS, call from this computer itself).
+    Forwarding headers are believed only from a reverse proxy on this computer (nginx with FRNADN_BEHIND_PROXY) –
+    from anywhere else they could be made up. Behind the proxy the real client is the last X-Forwarded-For entry."""
+    direct = request.client.host if request.client else ""
+    loop = direct in ("127.0.0.1", "::1")
+    proxied = any(h in request.headers for h in ("x-forwarded-for", "x-real-ip", "forwarded", "x-forwarded-proto"))
+    if loop and proxied:
+        xff = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+        ip = (xff[-1] if xff else request.headers.get("x-real-ip", "").strip()) or direct
+        https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https"
+        return ip, https, False
+    return direct, request.url.scheme == "https", loop
+
+
+def _portal_base(request: Optional[Request] = None) -> str:
+    """The address Claude connects to: the portal (2.43). The Host of the request only if it is one of our own domains."""
+    s = ctx.settings.all()
+    hosts = web_hosts(s)
+    own = {d for d, _ in hosts}
+    port = "" if not s.get("https.enabled") or int(s.get("https.port") or 443) == 443 else f":{s['https.port']}"
+    if request is not None:
+        h = request.headers.get("host", "").strip().lower()
+        name = h.rsplit(":", 1)[0] if not h.startswith("[") else h
+        if name in own:
+            return f"https://{h}"
+    portal = next((d for d, t in hosts if t == "portal"), "") or next((d for d in own if auto_target(d) == "portal"), "")
+    if portal:
+        return f"https://{portal}{port}"
+    return _web_base().rstrip("/")
+
+
+def _mcp_unauth(request: Request, error: str = "") -> Dict[str, str]:
+    base = _portal_base(request)
+    v = f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource/mcp", scope="{" ".join(fmcp.DEFAULT_SCOPES)}"'
+    return {"WWW-Authenticate": v + (f', error="{error}"' if error else "")}
+
+
 async def _mcp(request: Request):
     s = ctx.settings.all()
     if not s.get("mcp.enabled"):
         return JSONResponse({"error": "MCP is switched off."}, status_code=404)
-    ip = ip_of(request)
-    local = ip in ("127.0.0.1", "::1")
-    if not _sec.is_https(request) and not local:
+    ip, https, local = _mcp_net(request)
+    if not https and not local:
         return JSONResponse({"error": "MCP only over HTTPS."}, status_code=403)
     origin = request.headers.get("origin", "")
-    if origin and not re.match(r"^https://(claude\.ai|[a-z0-9-]+\.claude\.ai|claude\.com|[a-z0-9-]+\.anthropic\.com)$", origin) \
-            and origin.rstrip("/") != f"https://{request.headers.get('host', '')}":
+    if origin and not re.match(r"^https://(claude\.ai|[a-z0-9-]+\.claude\.ai|claude\.com|[a-z0-9-]+\.claude\.com|[a-z0-9-]+\.anthropic\.com)$", origin) \
+            and origin.rstrip("/") != _portal_base(request):
         return JSONResponse({"error": "Origin not allowed."}, status_code=403)       # against DNS rebinding from a web page
-    if request.method == "GET":
-        return Response(status_code=405, headers={"Allow": "POST"})                 # no server-sent stream
-    if request.method == "DELETE":
-        return Response(status_code=405, headers={"Allow": "POST"})
     auth = request.headers.get("authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token:                                       # OAuth starts here: 401 with the pointer to the metadata (also for GET)
+        return JSONResponse({"error": "Token missing."}, status_code=401, headers=_mcp_unauth(request))
+    if request.method in ("GET", "DELETE"):
+        return Response(status_code=405, headers={"Allow": "POST"})                 # no server-sent stream, no sessions
     raw = await request.body()
     if len(raw) > fmcp.MAX_BODY:
         return JSONResponse({"error": "Request too large."}, status_code=413)
@@ -1564,12 +1603,11 @@ async def _mcp(request: Request):
         tok = await asyncio.to_thread(_mcp_gate.check, ctx.db, token, ip)
         user = _mcp_user(tok)
     except fmcp.McpError as e:
-        if not token:
-            return JSONResponse({"error": "Token missing."}, status_code=401, headers={"WWW-Authenticate": 'Bearer realm="N8 Portal MCP"'})
         await asyncio.sleep(0.5)
-        ctx.auth.audit("mcp_refused", (token[:12] + "…") if token else "-", str(e)[:120], ip)
-        return JSONResponse({"error": str(e)}, status_code=401 if "unknown" in str(e) else 403,
-                            headers={"WWW-Authenticate": 'Bearer realm="N8 Portal MCP", error="invalid_token"'})
+        ctx.auth.audit("mcp_refused", (token[:12] + "…"), str(e)[:120], ip)
+        if "unknown" in str(e):                        # also an expired access token – Claude refreshes on 401
+            return JSONResponse({"error": str(e)}, status_code=401, headers=_mcp_unauth(request, "invalid_token"))
+        return JSONResponse({"error": str(e)}, status_code=403)
     try:
         msg = json.loads(raw or b"null")
     except ValueError:
@@ -1586,6 +1624,170 @@ async def _mcp(request: Request):
     if out is None or out == []:
         return Response(status_code=202)
     return JSONResponse(out, headers={"Cache-Control": "no-store", "MCP-Protocol-Version": fmcp.PROTOCOL})
+
+
+# ---------------------------------------------------------------- 🔐 OAuth 2.1 for Claude (2.43, mcpauth.py)
+_oauth_pending: Dict[str, Dict[str, Any]] = {}          # authorization requests waiting for the superadmin (10 minutes)
+_oauth_rate: Dict[str, List[float]] = {}
+OAUTH_CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+             "form-action 'self' https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*")
+
+
+def _oauth_guard(request: Request, what: str, per: int, window: float) -> str:
+    """MCP on, HTTPS, and a small rate limit per IP and endpoint."""
+    if not ctx.settings.get("mcp.enabled"):
+        raise HTTPError(404, "MCP is switched off.")
+    ip, https, local = _mcp_net(request)
+    if not https and not local:
+        raise HTTPError(403, "Only over HTTPS.")
+    now, key = time.time(), f"{what}|{ip}"
+    hits = [t for t in _oauth_rate.get(key, []) if now - t < window]
+    if len(hits) >= per:
+        raise HTTPError(429, "Too many requests – please wait a little.")
+    _oauth_rate[key] = hits + [now]
+    if len(_oauth_rate) > 5000:
+        _oauth_rate.clear()
+    return ip
+
+
+def _oauth_json(data: Dict[str, Any], status: int = 200) -> JSONResponse:
+    return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store", "Pragma": "no-cache", "Access-Control-Allow-Origin": "*"})
+
+
+def _oauth_html(text: str, status: int = 200) -> Response:
+    return Response(text, status_code=status, media_type="text/html; charset=utf-8",
+                    headers={"Content-Security-Policy": OAUTH_CSP, "X-Frame-Options": "DENY", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+def _oauth_admin_ok(username: str) -> bool:
+    r = ctx.db.q("SELECT disabled, role FROM users WHERE username = ?", (username,))
+    return bool(r) and not r[0]["disabled"] and r[0]["role"] in ADMIN_ROLES
+
+
+@app.get("/.well-known/oauth-protected-resource")
+@app.get("/.well-known/oauth-protected-resource/mcp")
+async def oauth_resource_meta(request: Request):
+    _oauth_guard(request, "meta", 120, 60)
+    return _oauth_json(foauth.resource_metadata(_portal_base(request)))
+
+
+@app.get("/.well-known/oauth-authorization-server")
+@app.get("/.well-known/oauth-authorization-server/mcp")
+async def oauth_server_meta(request: Request):
+    _oauth_guard(request, "meta", 120, 60)
+    return _oauth_json(foauth.server_metadata(_portal_base(request)))
+
+
+@app.post("/oauth/register")
+async def oauth_register(request: Request):
+    ip = _oauth_guard(request, "register", 10, 3600)
+    raw = await request.body()
+    try:
+        b = json.loads(raw[:20000] or b"{}")
+        if not isinstance(b, dict):
+            raise ValueError
+        out = await asyncio.to_thread(foauth.register, ctx.db, b, ip)
+    except ValueError:
+        return _oauth_json({"error": "invalid_client_metadata", "error_description": "JSON expected"}, 400)
+    except foauth.OAuthError as e:
+        ctx.auth.audit("mcp_refused", "oauth register", e.desc[:120], ip)
+        return _oauth_json(e.body(), e.status)
+    ctx.auth.audit("mcp_oauth_client", out["client_name"], out["client_id"][:12], ip)
+    return _oauth_json(out, 201)
+
+
+@app.get("/oauth/authorize")
+async def oauth_authorize(request: Request):
+    _oauth_guard(request, "authorize", 30, 600)
+    base = _portal_base(request)
+    q = {k: v for k, v in request.query_params.items()}
+    try:
+        req = await asyncio.to_thread(foauth.check_request, ctx.db, q, base)
+    except foauth.OAuthError as e:
+        if e.status == 302:                            # the return address is known and registered: tell the client
+            c = foauth.client(ctx.db, q.get("client_id", ""))
+            ru = q.get("redirect_uri") or (c["redirect_uris"][0] if c else "")
+            return RedirectResponse(foauth.error_redirect({"redirect_uri": ru, "state": q.get("state", "")}, e.error, e.desc, base), 302)
+        return _oauth_html(foauth.message("Verbindung nicht möglich", e.desc), 400)
+    now = time.time()
+    for k in [k for k, v in _oauth_pending.items() if now - v["ts"] > 600]:
+        _oauth_pending.pop(k, None)
+    if len(_oauth_pending) > 200:
+        _oauth_pending.clear()
+    rid, csrf = secrets.token_urlsafe(18), secrets.token_urlsafe(24)
+    _oauth_pending[rid] = {"req": req, "csrf": csrf, "ts": now}
+    u = user_of(request)
+    return _oauth_html(foauth.consent(req, rid, csrf, base, u["username"] if u and u.get("role") == "superadmin" else None))
+
+
+@app.post("/oauth/authorize")
+async def oauth_authorize_post(request: Request):
+    ip = _oauth_guard(request, "authorize", 30, 600)
+    base = _portal_base(request)
+    from urllib.parse import parse_qs
+    f = parse_qs((await request.body())[:20000].decode("utf-8", "replace"), keep_blank_values=True)
+    one = lambda k: (f.get(k) or [""])[0]
+    p = _oauth_pending.get(one("rid"))
+    if not p or not secrets.compare_digest(p["csrf"], one("csrf")) or time.time() - p["ts"] > 600:
+        return _oauth_html(foauth.message("Abgelaufen", "Die Anfrage ist abgelaufen – bitte in Claude noch einmal auf „Verbinden“ klicken."), 400)
+    req = p["req"]
+    if one("action") != "allow":
+        _oauth_pending.pop(one("rid"), None)
+        ctx.auth.audit("mcp_oauth_denied", req["client_name"], foauth.urlsplit(req["redirect_uri"]).hostname or "", ip)
+        return RedirectResponse(foauth.error_redirect(req, "access_denied", "The admin did not allow it.", base), 302)
+    u = user_of(request)
+    if not u or u.get("role") != "superadmin":
+        try:
+            r = await asyncio.to_thread(ctx.auth.login, one("username"), one("password"), ip, request.headers.get("user-agent", ""), 0.05)
+            u = r["user"]
+        except Exception as e:                         # wrong password (throttled per IP and name in auth.py)
+            await asyncio.sleep(0.6)
+            return _oauth_html(foauth.consent(req, one("rid"), p["csrf"], base, None, str(e)), 401)
+        if u.get("role") != "superadmin":
+            return _oauth_html(foauth.consent(req, one("rid"), p["csrf"], base, None, "Nur der Superadmin darf Claude verbinden."), 403)
+    try:
+        days = int(one("days") or 90)
+    except ValueError:
+        days = 90
+    try:
+        url = await asyncio.to_thread(foauth.issue_code, ctx.db, req, u["username"], f.get("scope") or [], days, base)
+    except foauth.OAuthError as e:
+        return _oauth_html(foauth.consent(req, one("rid"), p["csrf"], base, u["username"], e.desc), 400)
+    _oauth_pending.pop(one("rid"), None)
+    ctx.auth.audit("mcp_oauth_allowed", u["username"], f"{req['client_name']} → {foauth.urlsplit(req['redirect_uri']).hostname} · "
+                   f"{' '.join(x for x in (f.get('scope') or []) if x in fmcp.SCOPES)} · {days} d", ip)
+    return RedirectResponse(url, 302)
+
+
+@app.post("/oauth/token")
+async def oauth_token(request: Request):
+    ip = _oauth_guard(request, "token", 60, 60)
+    from urllib.parse import parse_qs
+    raw = (await request.body())[:20000]
+    if "json" in request.headers.get("content-type", ""):
+        try:
+            f = {k: str(v) for k, v in json.loads(raw or b"{}").items()}
+        except (ValueError, AttributeError):
+            return _oauth_json({"error": "invalid_request"}, 400)
+    else:
+        f = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True).items()}
+    try:
+        out = await asyncio.to_thread(foauth.token, ctx.db, f, _oauth_admin_ok, _portal_base(request))
+    except foauth.OAuthError as e:
+        ctx.auth.audit("mcp_refused", f"oauth {f.get('grant_type', '')[:20]}", e.desc[:120], ip)
+        return _oauth_json(e.body(), e.status)
+    if f.get("grant_type") == "authorization_code":
+        ctx.auth.audit("mcp_oauth_connected", "", out["scope"], ip)
+    return _oauth_json(out)
+
+
+@app.post("/oauth/revoke")
+async def oauth_revoke(request: Request):
+    _oauth_guard(request, "token", 60, 60)
+    from urllib.parse import parse_qs
+    f = parse_qs((await request.body())[:5000].decode("utf-8", "replace"))
+    await asyncio.to_thread(foauth.revoke_token, ctx.db, (f.get("token") or [""])[0])
+    return Response(status_code=200)
 
 
 @app.api_route("/mcp", methods=["GET", "POST", "DELETE"])
@@ -1606,6 +1808,7 @@ async def admin_mcp(request: Request):
     s = ctx.settings.all()
     base = _web_base().rstrip("/")
     log = [dict(r) for r in ctx.db.q("SELECT ts, action, username, detail, ip FROM audit WHERE action LIKE 'mcp_%' ORDER BY id DESC LIMIT 40")]
+    base = _portal_base()                                  # 2.43: Claude connects to the portal
     return {"enabled": bool(s.get("mcp.enabled")), "url": f"{base}/mcp",
             "https": base.startswith("https://"), "tokens": await asyncio.to_thread(fmcp.tokens, ctx.db), "scopes": fmcp.SCOPES,
             "default_scopes": list(fmcp.DEFAULT_SCOPES), "tools": [{"name": t["name"], "title": t["title"], "scope": t["scope"],

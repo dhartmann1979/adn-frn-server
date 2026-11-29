@@ -17,31 +17,32 @@
                 <label class="switch-row"><label class="switch"><input type="checkbox" id="mcpOn" ${d.enabled ? 'checked' : ''} ${d.can_manage ? '' : 'disabled'}><span></span></label> ${h(T('MCP access on'))}</label>
                 <div class="mcp-kv">
                     <span class="dim">${h(T('Address'))}</span><span><code translate="no">${h(d.url)}</code> <button class="btn small" id="mcpCopyUrl">📋</button></span>
-                    <span class="dim">${h(T('Transport'))}</span><span>Streamable HTTP · JSON-RPC 2.0 · <code translate="no">Authorization: Bearer n8mcp_…</code></span>
+                    <span class="dim">${h(T('Transport'))}</span><span>Streamable HTTP · JSON-RPC 2.0 · OAuth 2.1 (PKCE)</span>
                     <span class="dim">${h(T('Active tokens'))}</span><span>${live.length}</span></div>
                 ${d.https ? '' : `<div class="notice-box warn">⚠️ ${h(T('MCP only works over HTTPS – set up HTTPS first (Network, ports & domains → Domains & HTTPS).'))}</div>`}
                 <details class="mcp-safe"><summary>🛡️ ${h(T('How it is protected'))}</summary><ul>
                     <li>${h(T('Off until switched on; only the superadmin manages it.'))}</li>
-                    <li>${h(T('Own tokens instead of passwords: shown once, only a fingerprint is stored, rights, expiry and IP list per token, revoked at once.'))}</li>
+                    <li>${h(T('Claude signs in with OAuth 2.1: the superadmin logs in on the portal and chooses rights and validity; only Claude’s own return addresses are accepted, PKCE is required, access tokens last one hour, refresh tokens are renewed on every use – a copied one ends the connection.'))}</li>
+                    <li>${h(T('Own tokens for scripts: shown once, only a fingerprint is stored, rights, expiry and IP list per token, revoked at once.'))}</li>
                     <li>${h(T('A token acts as the admin who made it – and stops working when that admin loses the admin rights.'))}</li>
                     <li>${h(T('Drafts by default – publishing needs the extra right „news.publish“.'))}</li>
-                    <li>${h(T('Only news and gallery – no users, settings, mail or system. HTML and pictures go through the same checks as in the editor.'))}</li>
+                    <li>${h(T('Only news, gallery and downloads – no users, settings, mail or system. HTML and pictures go through the same checks as in the editor.'))}</li>
                     <li>${h(T('HTTPS only, foreign web pages (Origin) refused, 64 calls per minute, 10 wrong tokens per IP block for 15 minutes, every change in the audit log.'))}</li></ul></details>
             </div>
             <div class="tile"><h3>🔌 ${h(T('Connect Claude'))}</h3>
-                <div class="subt">${h(T('Create a token, then use it in one of these ways:'))}</div>
+                <div class="mcp-url"><code translate="no">${h(d.url)}</code> <button class="btn small" id="mcpCopyUrl2">📋 ${h(T('Copy'))}</button></div>
                 <div class="mcp-how">
-                    <b>claude.ai · Claude Desktop</b><div class="dim">${h(T('Settings → Connectors → Add custom connector: the address above, under „Request headers“: Authorization = Bearer <token>.'))}</div>
-                    <b>Claude Code</b><pre class="mcp-code" translate="no">claude mcp add --transport http n8-portal ${h(d.url)} \\
-  --header "Authorization: Bearer &lt;token&gt;"</pre>
-                    <b>${h(T('Test with curl'))}</b><pre class="mcp-code" translate="no">curl -s ${h(d.url)} -H "Authorization: Bearer &lt;token&gt;" \\
+                    <b>claude.ai · Claude Desktop · ${h(T('Claude app'))}</b><div class="dim">${h(T('Settings → Connectors → Add custom connector: name „N8 Portal“, the address above – leave the advanced settings empty. Then „Connect“: the portal opens, log in as superadmin, choose the rights and allow.'))}</div>
+                    <b>Claude Code</b><pre class="mcp-code" translate="no">claude mcp add --transport http n8-portal ${h(d.url)}</pre>
+                    <div class="dim">${h(T('Then in Claude Code: /mcp → n8-portal → Authenticate – the browser opens the same page.'))}</div>
+                    <b>${h(T('Scripts and tests: with a token'))}</b><pre class="mcp-code" translate="no">curl -s ${h(d.url)} -H "Authorization: Bearer &lt;token&gt;" \\
   -H "Content-Type: application/json" \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'</pre>
                     <div class="dim">${h(T('Then ask Claude e.g.: „Write a release article for N8 Crosslink 1.31.0 with the changelog from CHANGELOG.md and the screenshot.“'))}</div></div>
             </div></div>
         <div class="tile"><div class="tile-head"><h3>🔑 ${h(T('Tokens'))}</h3><span class="grow"></span>${d.can_manage ? `<button class="btn primary" id="mcpNew">＋ ${h(T('New token'))}</button>` : ''}</div>
             ${d.tokens.length ? `<div class="table-wrap"><table class="tbl mcp-tbl"><thead><tr><th>${h(T('Name'))}</th><th>${h(T('Rights'))}</th><th>${h(T('Created'))} · ${h(T('Valid until'))}</th><th>${h(T('Last use'))}</th><th>${h(T('Calls'))}</th><th></th></tr></thead><tbody>
-            ${d.tokens.map(t => `<tr class="${t.revoked || t.expired ? 'dim' : ''}"><td><b translate="no">${h(t.name)}</b><br><code class="dim" translate="no">${h(t.prefix)}…</code>${t.allow_ips.length ? `<br><span class="dim" translate="no">🌐 ${h(t.allow_ips.join(', '))}</span>` : ''}</td>
+            ${d.tokens.map(t => `<tr class="${t.revoked || t.expired ? 'dim' : ''}"><td><b translate="no">${h(t.name)}</b><br>${t.prefix === 'oauth' ? `<span class="badge">🔐 OAuth · ${h(t.created_by)}</span>` : `<code class="dim" translate="no">${h(t.prefix)}…</code>`}${t.allow_ips.length ? `<br><span class="dim" translate="no">🌐 ${h(t.allow_ips.join(', '))}</span>` : ''}</td>
                 <td>${t.scopes.map(s => `<span class="badge ${s === 'news.publish' ? 'warn' : ''}" translate="no">${h(s)}</span>`).join(' ')}</td>
                 <td>${dt(t.created_at)} · <span class="dim" translate="no">${h(t.created_by)}</span><br>→ ${t.expires_at ? dt(t.expires_at) : h(T('no end'))}</td>
                 <td>${dt(t.last_used)}${t.last_ip ? `<br><span class="dim" translate="no">${h(t.last_ip)}</span>` : ''}</td><td>${t.uses}</td>
@@ -50,7 +51,7 @@
         <div class="tiles tiles-even">
             <div class="tile"><h3>🧰 ${h(T('What Claude can do'))}</h3><div class="mcp-tools">${d.tools.map(t => `<div><code translate="no">${h(t.name)}</code> <span class="badge ${t.scope === 'news.publish' ? 'warn' : ''}" translate="no">${h(t.scope)}</span><div class="dim">${h(t.title)}</div></div>`).join('')}</div></div>
             <div class="tile"><h3>📜 ${h(T('What Claude did'))}</h3>${d.log.length ? `<div class="mcp-log">${d.log.map(x => `<div><span class="dim">${dt(x.ts)}</span> <code translate="no">${h(x.action)}</code> <span translate="no">${h(x.detail)}</span><div class="dim" translate="no">${h(x.username)} · ${h(x.ip)}</div></div>`).join('')}</div>` : `<div class="dim">${h(T('Nothing yet.'))}</div>`}</div></div>`;
-        $('mcpCopyUrl').onclick = () => copy(d.url, 'Address copied');
+        $('mcpCopyUrl').onclick = $('mcpCopyUrl2').onclick = () => copy(d.url, 'Address copied');
         $('mcpOn').onchange = async e => { try { await api('POST', '/api/admin/mcp/settings', { enabled: e.target.checked }); toast(e.target.checked ? '🤖 ' + T('MCP access on') : T('MCP access off')); } catch (x) { toast(x.message, true); e.target.checked = !e.target.checked; } };
         if ($('mcpNew')) $('mcpNew').onclick = () => newToken(d);
         el.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => {

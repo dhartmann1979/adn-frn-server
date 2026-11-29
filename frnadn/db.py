@@ -10,7 +10,8 @@ One SQLite database (WAL mode) holds everything – the FRN server and the dashb
 * chat        – text messages in the rooms
 * news        – news of the portal page (only admins write and publish)
 * news_images – pictures in the text of the news (2.34)
-* mcp_tokens  – 🤖 tokens for Claude & MCP (2.40)
+* mcp_tokens  – 🤖 tokens for Claude & MCP (2.40); OAuth connections are rows here too (prefix 'oauth', 2.43)
+* mcp_clients, mcp_oauth – 🔐 OAuth clients of Claude, codes, access and refresh tokens (2.43, mcpauth.py)
 * media       – 🗂️ gallery of the authoring system: pictures, icons, the N8schicht logo set (2.39)
 
 Encryption (2.34, n8_dbcrypt.py): with a key the file is a SQLCipher database (AES-256) – see the assistant under
@@ -288,6 +289,25 @@ CREATE TABLE IF NOT EXISTS mcp_tokens (         -- 2.40: 🤖 tokens for Claude 
     uses       INTEGER NOT NULL DEFAULT 0,
     revoked    INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS mcp_clients (        -- 2.43: OAuth clients registered by Claude (RFC 7591)
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL DEFAULT '',
+    redirect_uris TEXT NOT NULL DEFAULT '[]',
+    created_at    REAL NOT NULL,
+    created_ip    TEXT NOT NULL DEFAULT '',
+    last_used     REAL
+);
+CREATE TABLE IF NOT EXISTS mcp_oauth (          -- 2.43: codes, access and refresh tokens (only the SHA-256)
+    hash       TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL,                   -- code | access | refresh
+    grant_id   INTEGER,                         -- mcp_tokens.id
+    client_id  TEXT NOT NULL DEFAULT '',
+    data       TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    used       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS mcp_oauth_grant ON mcp_oauth (grant_id);
 CREATE TABLE IF NOT EXISTS mail_aliases (       -- 2.38: own mail aliases per user (mailcfg.py), freely editable by admins
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
