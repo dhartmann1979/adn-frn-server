@@ -110,6 +110,14 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <td width="50%"><img src="docs/images/portal-release-artikel.png" alt="Release-Artikel"><br><b>🚀 Release-Artikel</b> auf der Portal-Seite – von Claude über MCP geschrieben.</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/autorensystem.png" alt="Autorensystem"><br><b>✍️ Autorensystem-Zentrale</b> für Admins: News, Galerie, Downloads, Portal-Seite, Widgets und Claude an einem Ort – mit <b>Besucherstatistik</b> (Besucher/Tag, Artikel geöffnet, Verweildauer) ohne Cookies.</td>
+<td width="50%"><img src="docs/images/autorensystem-weltkarte.png" alt="Weltkarte"><br><b>🌍 Woher die Besucher kommen</b>: Weltkarte, Länder und Regionen aus einer lokalen GeoIP-Datenbank (DB-IP lite, monatlich).</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/autorensystem-downloads.png" alt="Downloads"><br><b>⬇️ Download-Datenbank</b>: Programme, Images und Handbücher – als Link (Standard) oder Datei bis 50 MB mit SHA-256; auch von Claude über MCP befüllbar.</td>
+<td width="50%"><img src="docs/images/portal-downloads.png" alt="Downloads auf der Portal-Seite"><br><b>⬇️ Downloads auf der Portal-Seite</b>: Kasten am Rand und eigene Seite <code>/downloads</code>, nach Kategorie.</td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/images/portal.png" alt="Portal-Seite"><br><b>📰 Portal-Seite</b>: News der Betreiber, eigene Domain mit Let's Encrypt, RSS – nur Admins sind Autoren. Am Rand 🧩 Widgets mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway.</td>
 <td width="50%"><img src="docs/images/admin-news-editor.png" alt="News-Editor"><br><b>📝 News-Editor</b> mit Vorschau, Kategorien, Anheften, Entwurf/Veröffentlichen.</td>
 </tr>

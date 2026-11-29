@@ -2,6 +2,77 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.41.0 – 2026-11-29
+
+### ✍️ Autorensystem-Zentrale: eigener Menüpunkt für Admins mit Besucherstatistik und Weltkarte
+
+**Menü**
+- Wer als Admin angemeldet ist, sieht in der Kopfzeile – im Dashboard und auf der Portal-Seite – **✍️ Autorensystem**. Der Punkt öffnet
+  die Zentrale: links nur der Baum des Autorensystems (📊 Übersicht · 📝 News · 🗂️ Galerie · ⬇️ Downloads · ⚙️ Portal-Seite · 🧩 Widgets ·
+  🤖 Claude & MCP), rechts die Übersicht. Direkt verlinkbar über `#author/<Bereich>`.
+- Die Gruppe heißt jetzt auch unter ⚙️ Admin **✍️ Autorensystem** (vorher 📰 Portal); dort bleibt sie als Zweig im Baum.
+- 📊 **Übersicht:** Schnellknöpfe (＋ Neue News, Galerie, Downloads, Claude, Portal-Seite öffnen) und Eckdaten (veröffentlicht/Entwürfe,
+  Bilder in der Galerie, Downloads und Klicks, MCP-Tokens).
+
+**📈 Besucherstatistik der Portal-Seite**
+- Zeitraum 7 / 30 / 90 Tage oder 1 Jahr. Kennzahlen: **Besucher heute**, **Besucher im Zeitraum** (Ø je Tag), **Artikel geöffnet**
+  (Besucher mit mindestens einem Artikel, Anteil in %, gelesene Artikel) und **durchschnittliche Verweildauer** (mit Seitenaufrufen).
+- **Verlauf je Tag:** Balken *Besucher* und *haben einen Artikel geöffnet*, gelbe Linie *Ø Verweildauer* (Höchstwert oben rechts).
+- **🌍 Weltkarte:** Länder je nach Besucherzahl eingefärbt, Hinweis mit Besuchern und Lesern beim Überfahren; darunter die **Regionen**
+  in zwei Spalten. Karte aus Natural Earth (*world-atlas* 110m) in Equal-Earth-Projektion, 174 Länder, 117 KB
+  (`static/worldmap.json`, erzeugt mit `tools/worldmap/make.py`; ohne Antarktis, Länder über die Datumsgrenze sauber geteilt).
+- **🏳️ Länder** mit den Spalten *Besucher* und *Leser*, eigenes Netz als 🏠 *Lokales Netz*; **🏆 Meistgelesene Artikel** (Leser, Aufrufe,
+  Ø Zeit), **🕒 Tageszeit**, **🔗 Kamen von** (nur Rechnername der verweisenden Seite).
+- **Datenschutz:** keine Cookies, keine IP-Adressen in der Datenbank. Besucher = `SHA-256(Tages-Salz + IP + Browser)`, das Salz liegt nur
+  im Speicher und wechselt täglich. Bots und Admins zählen nicht (*Admins mitzählen* einstellbar), höchstens 240 Meldungen je Besucher und
+  Stunde, höchstens 120 s je Meldung. Aufbewahrung Standard 400 Tage, danach löscht der Server selbst.
+- **Herkunft aus einer lokalen Datenbank:** DB-IP *IP to Country/City Lite* (CC BY 4.0, Quellenangabe in der Karte) unter `<data>/geoip/`,
+  wird **einmal im Monat** vom Server geladen, **🔄 Jetzt laden** sofort; eigene MaxMind-GeoLite2-Dateien werden bevorzugt. Keine Abfrage
+  bei fremden Diensten.
+- Neue Einstellungen unter *⚙️ Portal-Seite*: **Besucher der Portal-Seite zählen**, **Herkunft** (Land · Land und Region · Gar nicht),
+  **Tage aufbewahren** (30–1000), **Admins mitzählen**.
+- Die Portal-Seite meldet sich per **Beacon** (`POST /portal/beacon`, `text/plain`): beim Öffnen (mit Verweis), alle 30 s solange sichtbar
+  und beim Verlassen.
+- Neue Module `frnadn/pstats.py` und `frnadn/geoip.py` (Python-Paket **`maxminddb`**), Tabellen `portal_visits` und `portal_reads`,
+  Endpunkte `GET /api/admin/author/stats?days=` und `POST /api/admin/author/geoip`; tägliche Aufräumarbeit im Hintergrund.
+
+### ⬇️ Download-Datenbank – als Link (Standard) oder Datei, auch von Claude befüllbar
+
+- **✍️ Autorensystem → ⬇️ Downloads:** Titel, Version, Kategorie (💾 Software · 🔧 Firmware · 💿 System-Image · 📘 Handbuch & Doku ·
+  ⚙️ Konfiguration · 🖼️ Bilder & Medien · 📦 Sonstiges), System (Logo aus dem N8schicht-Logo-Set), Beschreibung, veröffentlicht.
+- **Art: 🔗 Link (Standard)** – nur die Adresse wird gespeichert – oder **📄 Datei** bis **50 MB** in der Datenbank, mit Größe, Typ und
+  **SHA-256** (auf der Seite und im Header `X-SHA256`). Ein Datei-Eintrag ohne Datei wird nie veröffentlicht.
+- Feste Adresse **`/dl/<Nummer>`**: Link → Weiterleitung, Datei → Anhang mit `Content-Security-Policy: sandbox` und `nosniff`; Klicks werden
+  gezählt (nicht von Admins); Entwürfe nur für Admins.
+- Auf der **Portal-Seite**: Kasten **⬇️ Downloads** am Rand (die neuesten fünf; als eingebautes Widget unter 🧩 Widgets in der Reihenfolge
+  verschiebbar und abschaltbar) und die Seite **`/downloads`**, nach Kategorie gruppiert. `/dl/<Nummer>` lässt sich in News verlinken.
+- **Claude & MCP:** neue Rechte `downloads.read` und `downloads.write` (im Standard dabei) und neue Werkzeuge **`downloads_list`** und
+  **`download_save`** (Link als Standard, Datei als Base64); veröffentlichen nur mit `news.publish`. **`release_announce`** nimmt jetzt
+  `downloads` mit, legt sie an und schreibt einen Abschnitt **⬇️ Downloads** mit Links in den Release-Artikel.
+- Master & Backup: Einträge werden abgeglichen, **Dateien bleiben auf dem Master**.
+- Neues Modul `frnadn/downloads.py`, Tabellen `downloads` und `download_files`, Endpunkte `/api/portal/downloads`, `/api/admin/downloads`
+  (GET/POST/DELETE), `POST /api/admin/downloads/<id>/file` (roh, Dateiname im Header `X-Filename`).
+
+### 🎨 Optik
+
+- Portal-Kopfzeile wie im Dashboard: Rolle als kleines graues **[Standalone]** / grünes [Master] / gelbes [Backup], Menüpunkte etwas
+  schmaler, damit **✍️ Autorensystem** und **⚙️ Admin** in eine Zeile passen.
+- Eingabefelder vom Typ Adresse, Suche und E-Mail sehen jetzt aus wie alle anderen.
+
+### 🛠️ Installer & Update
+
+- `maxminddb` in `requirements.txt`; Installer legt `<data>/geoip` mit 750 an.
+- *Admin → System → Berechtigungen*: neue Prüfungen **maxminddb installiert** und **`<data>/geoip`: 750, Dienstbenutzer** – *Korrigieren*
+  installiert bzw. setzt sie; das Update macht das ebenfalls.
+
+### 📖 Doku
+
+- `docs/de/portal.md`: neue Abschnitte **✍️ Autorensystem-Zentrale mit Besucherstatistik** (Datenschutz, GeoIP) und **⬇️ Downloads**;
+  MCP-Werkzeugtabelle um `downloads_list`/`download_save` ergänzt; Menüpfade auf *✍️ Autorensystem* umgestellt.
+- `docs/de/master-backup.md`: was vom Autorensystem abgeglichen wird. Neue Bilder in der Übersicht (`readme.md`).
+- Tests: `tests/test_author.py` (Zählen, Datenschutz, Bericht, Downloads und `/dl/`), MCP-Tests für Downloads, Widget-Reihenfolge mit dem
+  neuen Download-Kasten.
+
 ## 2.40.0 – 2026-11-29
 
 ### 🤖 Claude & MCP: Claude stellt Releases im Autorensystem vor – mit Changelog, Logo und Screenshots, nach strengen Regeln

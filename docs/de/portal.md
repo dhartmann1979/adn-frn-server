@@ -33,7 +33,7 @@ Im Dashboard steht der Menüpunkt **📰 News** vorne in der Kopfzeile, sobald d
 
 ## Nur Admins sind Autoren
 
-Neue Gruppe im Admin-Menü: **📰 Portal** mit **📝 News** und **⚙️ Portal-Seite**.
+Für Admins steht oben in der Kopfzeile **✍️ Autorensystem** (seit 2.41, siehe [✍️ Autorensystem-Zentrale](#️-autorensystem-zentrale-mit-besucherstatistik-seit-241)) mit 📊 Übersicht, 📝 News, 🗂️ Galerie, ⬇️ Downloads, ⚙️ Portal-Seite, 🧩 Widgets und 🤖 Claude & MCP.
 
 - **Nur Admins** (Rolle *Admin* oder *Superadmin*) schreiben, bearbeiten, veröffentlichen, zurückziehen und löschen News.
   Benutzer mit Rolle *User* und Besucher lesen nur – der Server lehnt alles andere ab (403).
@@ -212,6 +212,80 @@ Seit **2.34.0** kann jede News beliebig viele Bilder im Text haben (höchstens 4
 
 <p align="center"><img src="../images/portal-news-groessen.png" alt="Artikel mit Banner und Bildern in verschiedenen Größen" width="70%"></p>
 
+## ✍️ Autorensystem-Zentrale mit Besucherstatistik (seit 2.41)
+
+Wer als **Admin** angemeldet ist, sieht in der Kopfzeile – im Dashboard wie auf der Portal-Seite – den Menüpunkt **✍️ Autorensystem**.
+Er öffnet die **Zentrale**: links nur der Baum des Autorensystems, rechts die Übersicht.
+
+<p align="center"><img src="../images/autorensystem-ganz.png" alt="Autorensystem-Zentrale" width="95%"></p>
+
+| Bereich | Was es dort gibt |
+|---|---|
+| 📊 **Übersicht** | Schnellknöpfe (＋ Neue News, Galerie, Downloads, Claude, Portal-Seite öffnen), Eckdaten (veröffentlicht/Entwürfe, Bilder in der Galerie, Downloads und Klicks, Tokens) und die **Besucherstatistik** |
+| 📝 News | schreiben, bearbeiten, veröffentlichen ([Schreiben](#schreiben)) |
+| 🗂️ Galerie | Bilder, Icons und das N8schicht-Logo-Set ([Galerie](#️-galerie-bilder-icons-und-logos-seit-239)) |
+| ⬇️ Downloads | die [Download-Datenbank](#️-downloads-link-oder-datei-seit-241) |
+| ⚙️ Portal-Seite · 🧩 Widgets | Einstellungen der Seite und die Kästen am Rand |
+| 🤖 Claude & MCP | [Claude anbinden](#-claude--mcp-releases-automatisch-vorstellen-seit-240) |
+
+Der Punkt **⚙️ Admin** bleibt wie gehabt für alles andere (Server, Räume, Benutzer, System); dort steht das Autorensystem ebenfalls als Gruppe im Baum.
+
+### 📈 Besucher der Portal-Seite
+
+Zeitraum oben rechts: **7 Tage · 30 Tage · 90 Tage · 1 Jahr**.
+
+- **Vier Kennzahlen:** Besucher heute (und wie viele davon einen Artikel geöffnet haben), Besucher im Zeitraum mit Ø je Tag,
+  **Artikel geöffnet** (Besucher mit mindestens einem Artikel, Anteil in %, Artikel gelesen insgesamt) und die
+  **durchschnittliche Verweildauer** auf der Seite samt Zahl der Seitenaufrufe.
+- **Verlauf je Tag:** Balken *Besucher* (hell) und *haben einen Artikel geöffnet* (kräftig), dazu die gelbe Linie *Ø Verweildauer*.
+- **🌍 Woher die Besucher kommen:** kleine **Weltkarte** – je mehr Besucher, desto kräftiger das Land; mit der Maus über ein Land zeigt
+  Besucher und Leser. Darunter die **Regionen** (Bundesland/Kanton/Bundesstaat), wenn die Herkunft auf *Land und Region* steht.
+- **🏳️ Länder** als Liste mit Spalten *Besucher* und *Leser*; Besucher aus dem eigenen Netz stehen als 🏠 *Lokales Netz*.
+- **🏆 Meistgelesene Artikel** (Leser, Aufrufe, Ø Zeit), **🕒 Tageszeit** (Besucher je Stunde) und **🔗 Kamen von** (nur der Rechnername der verweisenden Seite).
+
+<p align="center"><img src="../images/autorensystem-weltkarte.png" alt="Weltkarte und Länder" width="95%"></p>
+
+**Datenschutz – so wird gezählt**
+
+- **Keine Cookies, kein Fingerprint, keine IP-Adressen in der Datenbank.** Ein Besucher ist eine Nummer aus
+  `SHA-256(Tages-Salz + IP + Browser)`; das Salz liegt nur im Arbeitsspeicher und ist **jeden Tag neu** – über Tage hinweg ist niemand wiederzuerkennen.
+- Die Seite schickt beim Öffnen, alle 30 s (nur solange sie sichtbar ist) und beim Verlassen einen kleinen **Beacon** (`POST /portal/beacon`)
+  mit Seite, Artikel und Sekunden; mehr als 120 s je Meldung zählen nicht. Bots (nach Browserkennung) und Admins werden nicht gezählt
+  (*Admins mitzählen* lässt sich einschalten). Höchstens 240 Meldungen je Besucher und Stunde.
+- **Land und Region** kommen aus einer **lokalen** Datenbank (DB-IP *IP to Country/City Lite*, CC BY 4.0) unter `<data>/geoip/` – es wird
+  nichts an einen fremden Dienst geschickt. Der Server lädt sie **einmal im Monat** selbst; **🔄 Jetzt laden** holt sie sofort.
+  Eigene MaxMind-GeoLite2-Dateien (`GeoLite2-Country.mmdb`/`GeoLite2-City.mmdb`) in diesem Ordner werden bevorzugt.
+- Aufbewahrung: Standard **400 Tage**, danach löscht der Server die Tage selbst.
+- Einstellungen unter *⚙️ Portal-Seite*: **Besucherstatistik** an/aus, **Herkunft** (*Land* · *Land und Region* · *Gar nicht*),
+  **Tage aufbewahren**, **Admins mitzählen**.
+
+Technik: Module `frnadn/pstats.py` (Zählen, Bericht) und `frnadn/geoip.py`, Tabellen `portal_visits` und `portal_reads`,
+Weltkarte `static/worldmap.json` (Natural Earth über *world-atlas*, Equal-Earth-Projektion, erzeugt mit `tools/worldmap/make.py`).
+Die Statistik wird zwischen Master und Backup nicht abgeglichen – jeder Server zählt, was bei ihm ankommt.
+
+## ⬇️ Downloads: Link oder Datei (seit 2.41)
+
+Unter **✍️ Autorensystem → ⬇️ Downloads** liegt eine **Download-Datenbank** für Programme, Images, Firmware, Handbücher und Konfigurationen.
+
+<p align="center"><img src="../images/autorensystem-downloads.png" alt="Downloads im Autorensystem" width="95%"></p>
+
+- **＋ Neuer Download:** Titel, Version, **Kategorie** (💾 Software · 🔧 Firmware · 💿 System-Image · 📘 Handbuch & Doku · ⚙️ Konfiguration ·
+  🖼️ Bilder & Medien · 📦 Sonstiges), **System** (dann steht das Logo aus dem N8schicht-Logo-Set davor), Beschreibung und die **Art**:
+  - **🔗 Link (Standard)** – nur die Adresse wird gespeichert (z. B. ein GitHub-Release), `http(s)://`.
+  - **📄 Datei** – die Datei liegt in der Datenbank des Servers, **höchstens 50 MB**; größere Dateien als Link. Der Server merkt sich
+    Größe, Typ und **SHA-256** (steht auf der Seite und im Header `X-SHA256`).
+- *🚀 Veröffentlicht* bringt den Eintrag auf die Portal-Seite; Entwürfe sieht nur ein Admin.
+- Jeder Download hat eine feste Adresse **`/dl/<Nummer>`** – ein Link leitet weiter, eine Datei wird als Anhang geliefert
+  (mit `Content-Security-Policy: sandbox` und `nosniff`). Jeder Klick wird gezählt (nicht von Admins).
+- Auf der Portal-Seite steht am Rand der Kasten **⬇️ Downloads** mit den neuesten fünf (Reihenfolge und An/Aus unter 🧩 Widgets) und
+  **Alle Downloads** führt zu **`/downloads`**, nach Kategorie gruppiert. In News lassen sich `/dl/<Nummer>` direkt verlinken.
+
+<p align="center"><img src="../images/autorensystem-download-neu.png" alt="Neuer Download" width="62%"></p>
+<p align="center"><img src="../images/portal-downloads.png" alt="Downloads auf der Portal-Seite" width="62%"> <img src="../images/portal-downloads-box.png" alt="Download-Kasten am Rand" width="34%"></p>
+
+Bei **Master & Backup** werden die Einträge abgeglichen; **Dateien bleiben auf dem Master** – auf dem Backup erscheinen Datei-Downloads
+erst, wenn sie dort neu hochgeladen werden (Links gehen überall). Technik: `frnadn/downloads.py`, Tabellen `downloads` und `download_files`.
+
 ## 🤖 Claude & MCP: Releases automatisch vorstellen (seit 2.40)
 
 Claude kann über das **Model Context Protocol (MCP)** News im Autorensystem schreiben – vor allem **Release-Artikel mit Changelog,
@@ -219,7 +293,7 @@ Logo und Screenshots** zu jedem N8schicht-Projekt. Standardmäßig landen sie al
 
 <p align="center"><img src="../images/admin-mcp.png" alt="Admin → Portal → Claude & MCP" width="95%"></p>
 
-### Einrichten (Admin → 📰 Portal → 🤖 Claude & MCP)
+### Einrichten (✍️ Autorensystem → 🤖 Claude & MCP)
 
 1. **MCP-Zugang an** (nur der Superadmin; braucht **HTTPS** – claude.ai verbindet sich aus der Anthropic-Cloud, der Server muss also
    öffentlich per HTTPS erreichbar sein).
@@ -243,9 +317,11 @@ Logo und Screenshots** zu jedem N8schicht-Projekt. Standardmäßig landen sie al
 | `news_create_draft` | `news.write` | News als **Entwurf** schreiben – Text in Markdown oder HTML, Bilder werden in die Galerie gelegt und platziert (links/rechts mit Textumfluss oder zentriert, Breite) |
 | `news_update` | `news.write` | Entwurf ändern; **veröffentlichte** News nur mit `news.publish` |
 | `news_publish` | `news.publish` | veröffentlichen oder zurückziehen |
-| `release_announce` | `news.write` | **Release-Artikel**: System (Logo aus dem N8schicht-Logo-Set als Kopf und Kartenbild), Version, Einleitung, „✨ Das Wichtigste“, Screenshots, „📋 Alle Änderungen“ aus dem Changelog (Markdown; relative Links wie `docs/x.md` zeigen auf das GitHub-Repository), Link. Dieselbe Version noch einmal = derselbe Artikel wird aktualisiert. Sofort veröffentlichen nur mit `news.publish`. |
+| `release_announce` | `news.write` | **Release-Artikel**: System (Logo aus dem N8schicht-Logo-Set als Kopf und Kartenbild), Version, Einleitung, „✨ Das Wichtigste“, Screenshots, „📋 Alle Änderungen“ aus dem Changelog (Markdown; relative Links wie `docs/x.md` zeigen auf das GitHub-Repository), Link; mit `downloads` auch ein Abschnitt **⬇️ Downloads** mit Links auf `/dl/<Nummer>`. Dieselbe Version noch einmal = derselbe Artikel wird aktualisiert. Sofort veröffentlichen nur mit `news.publish`. |
 | `gallery_list`, `logo_set` | `gallery.read` | Galerie und Logo-Set ansehen (Ids zum Einbauen) |
 | `gallery_upload` | `gallery.write` | Bild in die Galerie legen |
+| `downloads_list` | `downloads.read` | Download-Datenbank ansehen (auch Entwürfe) – seit 2.41 |
+| `download_save` | `downloads.write` | Download anlegen oder ändern: **als Link (Standard)** oder **als Datei** (Base64, höchstens 50 MB); veröffentlichen nur mit `news.publish` – seit 2.41 |
 
 <p align="center"><img src="../images/portal-release-artikel.png" alt="Release-Artikel von Claude" width="48%"> <img src="../images/portal-release-changelog.png" alt="Changelog im Artikel" width="48%"></p>
 
@@ -256,7 +332,7 @@ Logo und Screenshots** zu jedem N8schicht-Projekt. Standardmäßig landen sie al
   je Token Rechte, Ablauf, IP-Liste; Widerruf wirkt sofort. Das Token steht **nie in der Adresse** (kein Log, kein Verlauf), nur im Header.
 - **Ein Token handelt als der Admin, der es angelegt hat** – verliert dieser die Admin-Rechte (oder wird gesperrt/gelöscht), geht das Token nicht mehr.
 - **Standard: nur Entwürfe.** Veröffentlichen, Zurückziehen und Ändern veröffentlichter News braucht das eigene Recht `news.publish`.
-- **Nur News und Galerie** – keine Benutzer, Einstellungen, Mails, Räume, kein FRN-Server, kein System.
+- **Nur News, Galerie und Downloads** – keine Benutzer, Einstellungen, Mails, Räume, kein FRN-Server, kein System.
 - **Gleiche Prüfungen wie im Editor:** HTML nur mit erlaubten Formaten (`htmlsafe`), Markdown wird erst maskiert, Bilder nur über die Galerie
   (Typ am Inhalt erkannt, SVG ohne Skripte/Verweise, höchstens 2 MB), Links nur `https://`.
 - **Nur HTTPS** (außer vom Rechner selbst), **Origin-Prüfung** gegen fremde Webseiten (DNS-Rebinding), **64 Aufrufe je Minute** und Token,
@@ -345,7 +421,7 @@ N8-Systeme**:
 Jedes Widget hat oben einen Punkt: 🟢 läuft · 🟡 teilweise (z. B. ein Netz offline) · 🔴 aus · ⚪ keine aktuellen Daten (dann steht
 dort „Stand …“ mit der Zeit der letzten Daten).
 
-### Einrichten (Admin → 📰 Portal → 🧩 Widgets)
+### Einrichten (✍️ Autorensystem → 🧩 Widgets)
 
 1. **＋ HBlink4 DMR** (bzw. Crosslink, Hotspot, Gateway) → Dashboard-Adresse des Systems eintragen
    (z. B. `https://dmr.die-n8schicht.de`, beim Hotspot die LAN-Adresse wie `http://192.168.1.20`) → **🎲 Neuer Schlüssel** → **📋** kopieren.

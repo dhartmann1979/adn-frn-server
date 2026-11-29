@@ -186,6 +186,7 @@ wird **nie** übertragen:
 | FRN-Konten (eigene Passwortliste) | **FRN-Konto des Servers beim SystemManager** (E-Mail, Passwort) |
 | Einstellungen: FRN-Server (Timeouts …), SystemManager-Adresse und Stand-alone, Betreiber, Dashboard, Daten | HTTPS und Domains |
 | | Dashboard-Benutzer, Sitzungen, Statistik, Chat, Logo, Links, Theme |
+| Autorensystem: News, Galerie (`media`), **Download-Einträge** (seit 2.41) | **Download-Dateien** (bleiben auf dem Master), Besucherstatistik der Portal-Seite, GeoIP-Datenbank, MCP-Tokens |
 | | Master & Backup selbst (Rolle, Partner, Schlüssel) |
 
 - **Nur bei Unterschieden** wird etwas geschrieben. Ein Abgleich ohne Änderung meldet „unverändert“. Dass sich jemand

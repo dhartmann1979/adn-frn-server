@@ -171,6 +171,7 @@ chown -R "$SVC_USER:$SVC_USER" "$DATA"
 chmod 750 "$DATA" "$FRN_HOME"
 # Backups enthalten alle Zugangsdaten: Ordner 700, Dateien 600 (auch bei einer Neuinstallation über einen alten Stand)
 install -d -m 700 -o "$SVC_USER" -g "$SVC_USER" "$DATA/backups"
+install -d -m 750 -o "$SVC_USER" -g "$SVC_USER" "$DATA/geoip"            # 2.41: GeoIP-Datenbank für die Besucherstatistik (DB-IP lite, monatlich)
 find "$DATA/backups" -type f -exec chmod 600 {} + 2>/dev/null || true
 for f in "$DATA"/frnadn.db*; do [ -e "$f" ] && chmod 600 "$f"; done
 ok "Benutzer ${SVC_USER} · Daten in ${DATA} (SQLite) · Konfiguration des FRN-Servers in ${FRN_HOME}"
