@@ -47,6 +47,7 @@ from . import frn_errorlog
 from . import n8_dbcrypt
 from . import htmlsafe
 from . import dav as fdav
+from . import gallery as fgallery
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
 from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
@@ -1368,6 +1369,65 @@ async def api_portal_body_image(iid: int, request: Request):
                                                         "X-Content-Type-Options": "nosniff"})
 
 
+# ---------------------------------------------------------------- 🗂️ gallery of the authoring system (2.39)
+@app.get("/api/portal/media/{mid}")
+async def api_portal_media(mid: int):
+    """A picture, icon or logo of the gallery – public (it is meant for the news); SVG only as image, never as page."""
+    m = await asyncio.to_thread(fgallery.get, ctx.db, mid)
+    if not m:
+        raise HTTPError(404, "No such picture.")
+    return Response(m[1], media_type=m[0], headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff",
+                                                    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
+
+
+@app.get("/api/admin/gallery")
+async def admin_gallery(request: Request, kind: str = "", q: str = ""):
+    need_admin(request)
+    items = await asyncio.to_thread(fgallery.list_items, ctx.db, kind, q.strip()[:60])
+    return {"items": items, "counts": await asyncio.to_thread(fgallery.counts, ctx.db), "max_bytes": fgallery.MAX_BYTES}
+
+
+@app.post("/api/admin/gallery")
+async def admin_gallery_add(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        item = await asyncio.to_thread(fgallery.add, ctx.db, b.get("data"), str(b.get("name") or ""), str(b.get("kind") or "image"), u["username"])
+    except fgallery.GalleryError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("gallery_added", u["username"], f"#{item['id']} {item['name']} ({item['kind']}, {item['bytes'] // 1024} KB)", ip_of(request))
+    return {"ok": True, "item": item}
+
+
+@app.post("/api/admin/gallery/restore")
+async def admin_gallery_restore(request: Request):
+    u = need_admin(request)
+    n = await asyncio.to_thread(fgallery.ensure_set, ctx.db, STATIC, True)
+    ctx.auth.audit("gallery_restored", u["username"], f"{n} logos of the N8schicht set back", ip_of(request))
+    return {"ok": True, "count": n, "message": f"Logo-Set wiederhergestellt ({n})"}
+
+
+@app.post("/api/admin/gallery/{mid}")
+async def admin_gallery_update(mid: int, request: Request):
+    need_admin(request)
+    b = await body(request)
+    try:
+        item = await asyncio.to_thread(fgallery.update, ctx.db, mid, b.get("name"), b.get("kind"))
+    except fgallery.GalleryError as e:
+        raise HTTPError(400, str(e))
+    return {"ok": True, "item": item}
+
+
+@app.delete("/api/admin/gallery/{mid}")
+async def admin_gallery_delete(mid: int, request: Request):
+    u = need_admin(request)
+    how = await asyncio.to_thread(fgallery.remove, ctx.db, mid)
+    if not how:
+        raise HTTPError(404, "No such entry.")
+    ctx.auth.audit("gallery_removed", u["username"], f"#{mid} ({how})", ip_of(request))
+    return {"ok": True, "how": how}
+
+
 @app.get("/api/admin/news/{nid}/images")
 async def admin_news_images(nid: int, request: Request):
     need_admin(request)
@@ -1449,7 +1509,7 @@ async def admin_widget_save(request: Request):
         raise HTTPError(400, str(e))
     ctx.auth.audit("widget_saved", u["username"], f"#{w['id']} {w['kind']} {w['title']}".strip(), ip_of(request))
     if not w["builtin"] and w["enabled"]:
-        w = {**w, "test": await asyncio.to_thread(fwidgets.fetch_one, ctx.db, w["id"])}
+        w = {**w, "test": await asyncio.to_thread(fwidgets.fetch_one, ctx.db, w["id"], "adn-frn-server", _portal_self())}
     await push({"type": "news"})
     return {"ok": True, "widget": w}
 
@@ -1477,7 +1537,7 @@ async def admin_widget_key(request: Request):
 async def admin_widget_test(wid: int, request: Request):
     need_admin(request)
     try:
-        r = await asyncio.to_thread(fwidgets.fetch_one, ctx.db, wid, f"adn-frn-server/{__version__} (portal)")
+        r = await asyncio.to_thread(fwidgets.fetch_one, ctx.db, wid, f"adn-frn-server/{__version__} (portal)", _portal_self())
     except fwidgets.WidgetError as e:
         raise HTTPError(400, str(e))
     await push({"type": "news"})
@@ -1503,8 +1563,8 @@ async def widget_loop() -> None:
         try:
             if ctx.settings.get("portal.enabled"):
                 ids = await asyncio.to_thread(fwidgets.due, ctx.db)
-                agent = f"adn-frn-server/{__version__} (portal)"
-                await asyncio.gather(*(asyncio.to_thread(fwidgets.fetch_one, ctx.db, i, agent) for i in ids), return_exceptions=True)
+                agent, me = f"adn-frn-server/{__version__} (portal)", _portal_self()
+                await asyncio.gather(*(asyncio.to_thread(fwidgets.fetch_one, ctx.db, i, agent, me) for i in ids), return_exceptions=True)
         except Exception:  # noqa: BLE001 – never stop the dashboard
             log.exception("portal widgets")
         await asyncio.sleep(max(15, int(ctx.settings.get("portal.widget_interval") or 30)))
@@ -2595,6 +2655,14 @@ def links_payload(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return {**cfg, "links": links}
 
 
+def _portal_self() -> Dict[str, str]:
+    """🔗 2.39: how the other N8 systems link back to this portal – the portal domain (www…) if set, else the dashboard address."""
+    s = ctx.settings.all()
+    dom = (s.get("portal.domain") or "").strip().lower()
+    url = f"https://{dom}" if dom and s.get("https.enabled") else (f"http://{dom}" if dom else _web_base())
+    return {"title": (s.get("portal.title") or s.get("dashboard.title") or "ADN-FRN-Server")[:60], "url": url.rstrip("/") + "/"}
+
+
 def partner_link() -> Optional[Dict[str, Any]]:
     """Master & Backup: der Partner steht über Kreuz automatisch als erster Eintrag im Link-Menü
     (auf dem Master „FRN Backup“, auf dem Backup „FRN Master“)."""
@@ -2607,11 +2675,18 @@ def partner_link() -> Optional[Dict[str, Any]]:
 
 
 @app.get("/api/links")
-async def public_links():
+async def public_links(request: Request):
     cfg = linkstore.read(LINKS_FILE)
-    p = partner_link()
-    if p:
-        cfg = {**cfg, "enabled": True, "items": [p] + [x for x in cfg["items"] if x.get("url", "").rstrip("/") != p["url"].rstrip("/")]}
+    # over the top, automatically and across: the partner (Master/Backup) and 🔗 2.39 every N8 system with a widget on the portal,
+    # each with its N8schicht logo – N8 Hotspot and N8 Gateway (only in the LAN) only for viewers in the LAN
+    auto = [p for p in [partner_link()] if p]
+    try:
+        auto += await asyncio.to_thread(fwidgets.link_items, ctx.db, n8feed.is_local(ip_of(request)))
+    except Exception:  # noqa: BLE001
+        pass
+    if auto:
+        have = {a["url"].rstrip("/") for a in auto}
+        cfg = {**cfg, "enabled": True, "items": auto + [x for x in cfg["items"] if x.get("url", "").rstrip("/") not in have]}
     return links_payload(cfg)
 
 
@@ -3930,6 +4005,10 @@ async def _startup() -> None:
     ctx.auth.on_mail_change = _mail_users_changed      # ✉️ new users / passwords → mailbox list of the mail server
     ctx.store.ensure_rooms()
     fwidgets.ensure_builtin(ctx.db)                     # 🧩 the three boxes of the own FRN server on the portal page
+    try:
+        fgallery.ensure_set(ctx.db, STATIC)              # 🗂️ the N8schicht logo set in the gallery of the authoring system
+    except Exception as e:  # noqa: BLE001
+        log.warning("gallery: logo set not added: %s", e)
     if not ctx.db.kv_get("migr.client_timeout_300k"):   # 2.32.0: new default 5 min instead of 8 s
         stored = ctx.db.q("SELECT value FROM settings WHERE key='frn.client_timeout'")
         if stored and str(stored[0]["value"]).strip() in ("8000", "8000.0"):

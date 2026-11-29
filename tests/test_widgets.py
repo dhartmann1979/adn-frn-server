@@ -20,15 +20,15 @@ def client(app_mod):
         yield c
 
 
-def fake_system(summary, key=KEY):
-    """A system that answers like HBlink4 / Crosslink / Hotspot: the real encryption, without network."""
+def fake_system(summary, key=KEY, got=None):
+    """A system that answers like HBlink4 / Crosslink / Hotspot: the real encryption, without network. got: what the portal sent along."""
     replay = n8feed.Replay()
 
-    def fetch(url, k, timeout=12, agent=""):
+    def fetch(url, k, timeout=12, agent="", data=None):
         rid = secrets.token_hex(8)
-        req = n8feed.seal({"path": n8feed.PATH, "ts": time.time(), "id": rid, "data": {}}, k)
+        req = n8feed.seal({"path": n8feed.PATH, "ts": time.time(), "id": rid, "data": data or {}}, k)
         try:
-            ans = n8feed.answer_request(req, key, replay, lambda: summary)
+            ans = n8feed.answer_request(req, key, replay, lambda: summary, got.append if got is not None else None)
         except n8feed.FeedError as e:
             raise n8feed.FeedError(f"refused: {e}")
         out = n8feed.unseal(ans, k)
@@ -87,3 +87,31 @@ def test_hotspot_only_in_the_lan(client):
 def test_summary_is_clean():
     s = n8feed.summary("crosslink", "X" * 200, "1.0", "weird", "", [(f"k{i}", i) for i in range(9)], [], [{"call": "A", "ts": "x"}])
     assert len(s["title"]) == 80 and s["status"] == "warn" and len(s["kpis"]) == 4 and s["last_heard"][0]["ts"] == 0.0
+
+
+def test_network_links_across(client, monkeypatch, tmp_path):
+    """🔗 2.39: every system with a widget is in the link list of the portal (with logo), and the portal sends the others along."""
+    got = []
+    monkeypatch.setattr(n8feed, "fetch", fake_system(n8feed.summary("hblink4", "DMR Die N8schicht", "1"), got=got))
+    client.A.ctx.settings.update({"portal.domain": "www.example.org", "portal.title": "Auf der NachtSchicht"}, "t")
+    a = client.post("/api/admin/portal/widgets", json={"kind": "hblink4", "url": "https://dmr.example.org", "key": KEY}, headers=H).json()["widget"]
+    b = client.post("/api/admin/portal/widgets", json={"kind": "crosslink", "url": "https://x.example.org/", "key": KEY, "title": "Crosslink"}, headers=H).json()["widget"]
+    client.post("/api/admin/portal/widgets", json={"kind": "hotspot", "url": "http://192.168.79.150", "key": KEY}, headers=H)
+    links = client.get("/api/links").json()["links"]       # the test client is no LAN address – the hotspot (LAN only) is missing
+    auto = [x for x in links if x.get("auto") == "n8net"]
+    assert [x["system"] for x in auto] == ["hblink4", "crosslink"]
+    assert auto[0]["logo"] == "/static/n8logos/hblink4.svg" and auto[0]["label"] == "DMR Die N8schicht" and auto[1]["label"] == "Crosslink"
+    assert [x["system"] for x in widgets.link_items(client.A.ctx.db, viewer_local=True)] == ["hblink4", "crosslink", "hotspot"]
+    # what the system with the widget gets: the portal and the others, not itself
+    got.clear()
+    client.post(f"/api/admin/portal/widgets/{b['id']}/test", json={}, headers=H)
+    sent = n8feed.links_from(got[-1])
+    assert [x["system"] for x in sent] == ["frn", "hblink4", "hotspot"] and sent[0]["url"] == "http://www.example.org/"
+    assert sent[0]["title"] == "Auf der NachtSchicht" and sent[2]["local"] is True
+    # the other side keeps them and shows them in its link list (24 h)
+    net = n8feed.NetLinks(tmp_path / "net.json")
+    net.store(got[-1])
+    items = net.items(viewer_local=False)
+    assert [x["system"] for x in items] == ["frn", "hblink4"] and items[0]["logo"] == "/static/n8logos/frn.svg"
+    assert len(net.items(viewer_local=True)) == 3
+    assert a["id"]

@@ -10,6 +10,7 @@ One SQLite database (WAL mode) holds everything – the FRN server and the dashb
 * chat        – text messages in the rooms
 * news        – news of the portal page (only admins write and publish)
 * news_images – pictures in the text of the news (2.34)
+* media       – 🗂️ gallery of the authoring system: pictures, icons, the N8schicht logo set (2.39)
 
 Encryption (2.34, n8_dbcrypt.py): with a key the file is a SQLCipher database (AES-256) – see the assistant under
 Admin → System → 🔐 Database encryption.
@@ -206,6 +207,23 @@ CREATE TABLE IF NOT EXISTS news_images (        -- 2.34: pictures in the text of
     created_by TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS news_images_news ON news_images(news_id);
+
+CREATE TABLE IF NOT EXISTS media (              -- 2.39: 🗂️ gallery of the authoring system (gallery.py) – pictures, icons, logos
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL DEFAULT 'image',   -- image | icon | logo
+    name       TEXT NOT NULL DEFAULT '',
+    mime       TEXT NOT NULL,
+    data       TEXT NOT NULL,                   -- base64 (TEXT, so Master & Backup can sync it as JSON)
+    width      INTEGER NOT NULL DEFAULT 0,
+    height     INTEGER NOT NULL DEFAULT 0,
+    bytes      INTEGER NOT NULL DEFAULT 0,
+    builtin    TEXT NOT NULL DEFAULT '',        -- file of the N8schicht logo set (static/n8logos), '' = uploaded
+    system     TEXT NOT NULL DEFAULT '',        -- N8schicht system of a logo (frn, hblink4, crosslink …)
+    hidden     INTEGER NOT NULL DEFAULT 0,      -- removed logo of the set (comes back with „Restore logo set“)
+    created_at REAL NOT NULL,
+    created_by TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS media_kind ON media(kind);
 CREATE TABLE IF NOT EXISTS mail_aliases (       -- 2.38: own mail aliases per user (mailcfg.py), freely editable by admins
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

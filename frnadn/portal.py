@@ -18,7 +18,7 @@ CATEGORIES = [("info", "ℹ️ Info"), ("important", "⚠️ Important"), ("tech
               ("net", "📻 Net & rooms")]
 CAT_IDS = {c for c, _ in CATEGORIES}
 LIMITS = {"title": 140, "teaser": 400, "body": 20000, "icon": 8, "html": 300000}
-NEWS_IMG = re.compile(r"^/api/portal/images/\d+$")
+NEWS_IMG = re.compile(r"^/api/portal/(?:images|media)/\d+$")
 COLS = ("id, title, teaser, body, body_format, category, icon, author, author_name, published, pinned, created_at, updated_at, published_at, updated_by, "
         "image_alt, image_layout, image_size, image_focus, (image != '') AS has_image, (SELECT COUNT(*) FROM news_images i WHERE i.news_id = news.id) AS images")
 # 2.36: header image – layout, size and the part that stays when the picture is cut

@@ -105,7 +105,7 @@
             <button type="button" data-c="outdent" title="${esc(T('Indent less'))}">⇤</button><button type="button" data-c="indent" title="${esc(T('Indent more'))}">⇥</button>
             <button type="button" data-c="quote" title="${esc(T('Quote'))}">❝</button><button type="button" data-c="h2" title="${esc(T('Heading'))}">H</button>
             <span class="sep"></span>
-            <button type="button" data-c="link" title="${esc(T('Link'))}">🔗</button>${opts.upload ? `<label class="n8ed-btn" title="${esc(T('Picture'))}">🖼️<input type="file" accept="image/*" multiple hidden data-c="img"></label>` : ''}
+            <button type="button" data-c="link" title="${esc(T('Link'))}">🔗</button>${opts.upload ? `<label class="n8ed-btn" title="${esc(T('Picture'))}">🖼️<input type="file" accept="image/*" multiple hidden data-c="img"></label>` : ''}${opts.gallery ? `<button type="button" data-c="gallery" title="${esc(T('Choose from the gallery'))}">🗂️</button>` : ''}
             <button type="button" data-c="insertHorizontalRule" title="${esc(T('Line'))}">―</button><button type="button" data-c="removeFormat" title="${esc(T('Remove formatting'))}">⌫</button>
             <span class="sep"></span><button type="button" data-c="undo" title="${esc(T('Undo'))}">↶</button><button type="button" data-c="redo" title="${esc(T('Redo'))}">↷</button>
             ${opts.extra || ''}</div>
@@ -137,7 +137,13 @@
                 catch (e) { (window.toast || alert)(`${f.name}: ${e.message}`, true); }
             }
         };
-        const run = c => ({ link, quote, h2: heading }[c] ? { link, quote, h2: heading }[c]() : cmd(c));
+        // 🗂️ gallery (2.39): opts.gallery() → {src, alt} – a picture, icon or logo of the authoring system
+        const fromGallery = async () => {
+            save();
+            try { const r = await opts.gallery(); if (r && r.src) insertHtml(`<img src="${esc(r.src)}" alt="${esc(r.alt || '')}" style="max-width: 100%">`); }
+            catch (e) { (window.toast || alert)(e.message, true); }
+        };
+        const run = c => ({ link, quote, h2: heading, gallery: fromGallery }[c] ? { link, quote, h2: heading, gallery: fromGallery }[c]() : cmd(c));
         tb.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
         tb.addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) run(b.dataset.c); });
         tb.addEventListener('change', e => {
@@ -276,7 +282,8 @@
                     ...MODES.map(([k, ic, t]) => ({ icon: ic, label: t, action: () => imgSet(null, k) })), { sep: true },
                     { label: 'Remove', action: () => { img.remove(); hideBar(); changed(); } }] } : null,
                 { sep: true },
-                { icon: '🔗', label: 'Link', action: link }, { icon: '⌫', label: 'Remove formatting', action: () => cmd('removeFormat') },
+                { icon: '🔗', label: 'Link', action: link }, opts.gallery ? { icon: '🗂️', label: 'Choose from the gallery', action: fromGallery } : null,
+                { icon: '⌫', label: 'Remove formatting', action: () => cmd('removeFormat') },
                 { icon: '⊞', label: 'Select all', action: () => cmd('selectAll') },
             ]);
         });

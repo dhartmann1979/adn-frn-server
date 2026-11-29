@@ -55,6 +55,7 @@ function newsEditor(x) {
                 <div class="news-img-side">
                     <div class="actions" style="justify-content:flex-start;margin:0">
                         <label class="btn">📤 Choose image<input type="file" id="nf_file" accept="image/jpeg,image/png,image/webp" hidden></label>
+                        <button type="button" class="btn" id="nf_imggal">🗂️ From the gallery</button>
                         <button type="button" class="btn" id="nf_imgdel" ${x.image_url ? '' : 'hidden'}>🗑 Remove image</button></div>
                     <div class="row"><label for="nf_alt">Image description <span class="dim">(for screen readers)</span></label><input type="text" id="nf_alt" maxlength="200" value="${esc(x.image_alt || '')}" translate="no"></div>
                     <div class="news-img-opts">
@@ -74,10 +75,24 @@ function newsEditor(x) {
                 <button type="button" class="btn" id="nf_draft">💾 Save as draft</button>
                 <button type="button" class="btn primary" id="nf_save">🚀 Save &amp; publish</button></div>
         </form>`, false, true);
+    // 🖼️ topic image (fixed in 2.39 – the handlers were lost in 2.38, saving failed): own file, made small in the browser, or from the gallery
+    let image = 'keep';
+    const setImage = url => { image = url; $('nf_img').innerHTML = `<img src="${url}" alt="">`; $('nf_imgdel').hidden = false; };
+    $('nf_file').onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { setImage(await newsShrink(f)); } catch (err) { toast(err.message, true); }
+        e.target.value = '';
+    };
+    $('nf_imggal').onclick = async () => {
+        const r = await N8Gallery.pick({ kind: '' }); if (!r) return;
+        try { setImage(await N8Gallery.asDataUrl(r.src, 1600, 'image/webp')); if (!$('nf_alt').value) $('nf_alt').value = r.alt; } catch (err) { toast(err.message, true); }
+    };
+    $('nf_imgdel').onclick = () => { image = ''; $('nf_img').innerHTML = '<span>🖼️<br>Topic image</span>'; $('nf_imgdel').hidden = true; };
     // 2.38: the N8 Editor (the same as in the webmail) – pictures go into SQLite (news_images) at once and are shown from there
     const ed = N8Editor.create($('nf_ed'), {
         html: x.body_format === 'html' ? (x.body || '') : PortalMD.render(x.body || ''),     // older news (Markdown) open converted
-        minHeight: 320, placeholder: 'Text …', imgOk: src => /^\/api\/portal\/images\/\d+$/.test(src),
+        minHeight: 320, placeholder: 'Text …', imgOk: src => /^\/api\/portal\/(images|media)\/\d+$/.test(src),
+        gallery: () => N8Gallery.pick(),                // 🗂️ 2.39: pictures, icons and the N8schicht logos of the gallery
         upload: async f => {
             const url = await newsShrink(f), [w, h] = await new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.onerror = () => r([0, 0]); i.src = url; });
             const r = await api('POST', '/api/admin/news/images', { image: url, alt: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 120), news_id: x.id || null, width: w, height: h });

@@ -204,6 +204,9 @@ async function wmCompose(kind, preset) {
     const ed = N8Editor.create($('wcEd'), {
         html: body, minHeight: 280, placeholder: wmT('Your message …'),
         upload: async f => ({ src: await newsShrinkMail(f), alt: f.name }),          // pictures go along inline (cid:) – made small in the browser
+        // 🗂️ admins: logos and pictures of the gallery – as PNG, so every mail program shows them (no SVG in mails)
+        gallery: S.me && ['admin', 'superadmin'].includes(S.me.role) && window.N8Gallery
+            ? async () => { const r = await N8Gallery.pick(); return r && { src: await N8Gallery.asDataUrl(r.src, r.item && r.item.kind === 'logo' ? 1200 : 800), alt: r.alt }; } : null,
     });
     // the signature sits in its own block at the end (or above the quote of a reply) and is swapped when another is chosen
     let sigNode = null;

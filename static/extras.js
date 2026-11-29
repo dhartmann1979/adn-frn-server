@@ -25,7 +25,7 @@
         const anchor = /^#./.test(url);
         const external = i.new_tab !== false && !anchor && !/^(\/(?!\/)|mailto:)/.test(url);
         return `<a role="menuitem" href="${html(url)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}${anchor ? ` data-anchor="${html(url.slice(1))}"` : ''}>`
-            + `<span class="li-ic" aria-hidden="true"><span class="site-icon-fallback">${html(i.icon || '🔗')}</span>${i.site_icon && i.site_icon_url ? `<img class="site-icon-img" src="${html(i.site_icon_url)}" alt="">` : ''}</span><span class="li-tx">${html(i.label)}</span></a>`;
+            + `<span class="li-ic" aria-hidden="true"><span class="site-icon-fallback">${html(i.icon || '🔗')}</span>${i.logo ? `<img class="site-icon-img" src="${html(i.logo)}" alt="">` : i.site_icon && i.site_icon_url ? `<img class="site-icon-img" src="${html(i.site_icon_url)}" alt="">` : ''}</span><span class="li-tx">${html(i.label)}</span></a>`;
     }
 
     function bindSiteIcons(root) {
