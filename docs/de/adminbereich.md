@@ -1,3 +1,7 @@
+<!-- n8logo -->
+<p align="center"><img src="../images/n8logos/frn-logo.png" alt="ADN-FRN-Server" width="340"></p>
+<!-- /n8logo -->
+
 # ⚙️ Admin-Portal
 
 [← Übersicht](../../readme.md) · [Installation](installation.md) · [Dashboard](dashboard.md) · **Admin-Portal** · [Konfiguration](konfiguration.md) · [Betrieb & Fehlersuche](betrieb.md) · [Updates](updates.md) · [Anleitungen](anleitungen.md)
@@ -261,6 +265,14 @@ Das Dashboard-Logo akzeptiert PNG bis 2 MB (Kopfzeile und Login-Dialog). Das Sit
 akzeptiert PNG oder ICO bis 2 MB. Beide Dateien liegen im Datenverzeichnis, überstehen Updates und lassen sich mit
 *Use default …* auf das Standardmotiv zurücksetzen.
 
+**Standard seit 2.42: das N8schicht-Logo-Set.** Ohne eigenes Logo zeigt die Kopfzeile das FRN-Icon aus dem Logo-Set, und der Server
+liefert das **vollständige Site-Icon-Set**: `/favicon.ico` (16/32/48), `/branding/icon-16.png` und `-32.png` (aus dem Mini-Badge, auch
+klein lesbar), `/branding/icon-180.png` (Apple-Touch), `-192.png` und `-512.png` (volles Icon) und `/site.webmanifest` (Name = Titel des
+Dashboards) – damit sieht der Server auch als Lesezeichen, im Startbildschirm und als installierte Web-App richtig aus. Ein eigenes
+Site-Icon (PNG) ersetzt alle Größen.
+
+<p align="center"><img src="../images/n8-app-icons.png" alt="Site-Icons aus dem N8schicht-Logo-Set" width="90%"></p>
+
 **📡 Client logos**
 
 <p align="center"><img src="../images/admin-client-logos.png" alt="Client-Logos" width="90%"></p>
@@ -307,3 +319,10 @@ Abweisungen, Moderation aus dem FRN-Client, Konfigurationsänderungen, neue Eint
 Seit **2.16.0** wie in HBlink4-FreeRadioID (gemeinsame Ansicht aller N8-Systeme): **🔑 Sitzungen** mit Benutzer, Rolle, IP, Browser,
 zuletzt aktiv und Ablauf – **Abmelden** beendet eine Sitzung sofort. **📜 Protokoll**: Anmeldungen, Fehlversuche und jede Änderung im
 Adminbereich, mit Zeit, Person und IP.
+
+<!-- n8family -->
+---
+<p align="center"><sub>Teil der <b>N8schicht</b>-Familie</sub><br>
+<a href="https://github.com/dhartmann1979/adn-frn-server"><img src="../images/n8logos/frn-mini.svg" width="34" alt="ADN-FRN-Server" title="ADN-FRN-Server"></a> <a href="https://github.com/dhartmann1979/HBlink4-FreeRadioID"><img src="../images/n8logos/hblink4-mini.svg" width="34" alt="HBlink4 DMR" title="HBlink4 DMR"></a> <a href="https://github.com/dhartmann1979/N8Crosslink"><img src="../images/n8logos/crosslink-mini.svg" width="34" alt="N8 Crosslink" title="N8 Crosslink"></a> <a href="https://github.com/dhartmann1979/N8-HotSpot"><img src="../images/n8logos/hotspot-mini.svg" width="34" alt="N8 Hotspot" title="N8 Hotspot"></a> <a href="https://github.com/dhartmann1979/N8-Client"><img src="../images/n8logos/client-mini.svg" width="34" alt="N8 Client" title="N8 Client"></a>
+</p>
+<!-- /n8family -->

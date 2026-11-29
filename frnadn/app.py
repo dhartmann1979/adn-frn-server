@@ -3010,7 +3010,7 @@ async def public_branding():
 @app.get("/branding/logo")
 async def branding_logo():
     p = DATA / "branding" / "logo.png"
-    return FileResponse(p, media_type="image/png") if p.exists() else FileResponse(STATIC / "adn-icon.svg", media_type="image/svg+xml")
+    return FileResponse(p, media_type="image/png") if p.exists() else FileResponse(STATIC / "n8logos" / "frn.svg", media_type="image/svg+xml")
 
 
 @app.get("/branding/site-icon")
@@ -3021,7 +3021,42 @@ async def branding_site_icon():
         return FileResponse(png, media_type="image/png", headers={"Cache-Control": "no-cache"})
     if ico.exists():
         return FileResponse(ico, media_type="image/x-icon", headers={"Cache-Control": "no-cache"})
-    return FileResponse(STATIC / "adn-icon.svg", media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+    return FileResponse(STATIC / "n8logos" / "frn.svg", media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+
+
+# 2.42: the complete site-icon set from the N8schicht logo set (a small badge for 16/32 px, the full icon from 180 px) –
+# an own site icon (PNG) from Admin → Appearance still wins
+ICONS = STATIC / "n8logos" / "icons" / "frn"
+
+
+@app.get("/favicon.ico")
+async def favicon_ico():
+    folder = DATA / "branding"
+    for f, mt in (("site-icon.ico", "image/x-icon"), ("site-icon.png", "image/png")):
+        if (folder / f).exists():
+            return FileResponse(folder / f, media_type=mt, headers={"Cache-Control": "no-cache"})
+    return FileResponse(ICONS / "favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/branding/icon-{size}.png")
+async def branding_icon_png(size: int):
+    own = DATA / "branding" / "site-icon.png"
+    if own.exists():
+        return FileResponse(own, media_type="image/png", headers={"Cache-Control": "no-cache"})
+    name = {16: "favicon-16.png", 32: "favicon-32.png", 180: "apple-touch-icon.png", 192: "icon-192.png", 512: "icon-512.png"}.get(size)
+    if not name:
+        raise HTTPError(404, "no such icon size")
+    return FileResponse(ICONS / name, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/site.webmanifest")
+async def site_webmanifest():
+    name = (ctx.settings.get("dashboard.title") or "ADN FRN Server")[:60]
+    return JSONResponse({"name": name, "short_name": name[:12], "start_url": "/", "display": "standalone",
+                         "theme_color": "#0b1020", "background_color": "#0b1020",
+                         "icons": [{"src": "/branding/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                   {"src": "/branding/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
+                        media_type="application/manifest+json")
 
 
 @app.post("/api/admin/branding")

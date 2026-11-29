@@ -2,6 +2,30 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.42.0 – 2026-11-29
+
+### 🌙 Das N8schicht-Logo-Set in Anwendung, Handbüchern, Doku und Anleitungen
+
+**Anwendung**
+- Ohne eigenes Logo zeigt die Kopfzeile (und der Login-Dialog) jetzt das **FRN-Icon aus dem Logo-Set** statt des alten Motivs; der
+  Vorschau-Knopf *Use default …* im Theme-Tab zeigt es ebenfalls.
+- **Vollständiges Site-Icon-Set** ab Werk: `/favicon.ico` (16/32/48), `/branding/icon-16.png` und `/branding/icon-32.png` aus dem
+  **Mini-Badge** (auch im Browser-Tab lesbar), `/branding/icon-180.png` (Apple-Touch), `/branding/icon-192.png` und `-512.png` (volles Icon),
+  dazu **`/site.webmanifest`** mit dem Titel des Dashboards – Dashboard und Portal-Seite verlinken alle Größen. Ein eigenes Site-Icon
+  (PNG, *Admin → Darstellung → Theme*) ersetzt weiterhin alle Größen; ein eigenes ICO wird für `/favicon.ico` genommen.
+- Die Dateien liegen unter `static/n8logos/icons/frn/`.
+
+**Handbücher, Doku und Anleitungen**
+- Jede Seite unter `docs/de/` und jede Anleitung (`docs/anleitung/<Sprache>/`, alle neun Sprachen) beginnt mit dem **breiten Logo**
+  des ADN-FRN-Servers und endet mit der Leiste **„Teil der N8schicht-Familie“** – Mini-Badges von ADN-FRN-Server, HBlink4 DMR,
+  N8 Crosslink, N8 Hotspot und N8 Client, verlinkt auf die Repositorys, in der Sprache der Seite. Auch unter `readme.md`.
+- Die Bilder liegen unter `docs/images/n8logos/`.
+- Neues Werkzeug **`tools/n8logos/brand.py`** – dasselbe in allen N8schicht-Projekten: `icons` erzeugt das Site-Icon-Set eines Systems,
+  `docs` setzt Logo und Familienleiste (wiederholbar, zwischen den Markierungen `<!-- n8logo -->` und `<!-- n8family -->`).
+- Doku: *Admin-Portal → Logo & site icon* (Standard aus dem Set, alle Größen, neues Bild `n8-app-icons.png`), *Portal-Seite → Logo-Set*
+  (wo es überall eingesetzt ist). Neue Screenshots: Kopfzeile, Live-Dashboard (Desktop und Handy), Portal-Seite, Autorensystem.
+- Test: `tests/test_brand.py` (alle Icon-Größen, Manifest, Verweise in Dashboard und Portal).
+
 ## 2.41.0 – 2026-11-29
 
 ### ✍️ Autorensystem-Zentrale: eigener Menüpunkt für Admins mit Besucherstatistik und Weltkarte

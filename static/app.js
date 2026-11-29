@@ -1544,8 +1544,8 @@ function renderThemeAdmin() {
     N8Theme.bindEditor($('themeEditor'), t2 => applyTheme(t2));
     $('themeLogoFile').addEventListener('change', () => { $('resetLogo').checked = false; previewUpload('themeLogoFile', 'logoPreview'); });
     $('themeSiteIconFile').addEventListener('change', () => { $('resetSiteIcon').checked = false; previewUpload('themeSiteIconFile', 'siteIconPreview'); });
-    $('resetLogo').addEventListener('change', () => { if ($('resetLogo').checked) { $('themeLogoFile').value = ''; $('logoPreview').src = '/static/adn-icon.svg'; } });
-    $('resetSiteIcon').addEventListener('change', () => { if ($('resetSiteIcon').checked) { $('themeSiteIconFile').value = ''; $('siteIconPreview').src = '/static/adn-icon.svg'; } });
+    $('resetLogo').addEventListener('change', () => { if ($('resetLogo').checked) { $('themeLogoFile').value = ''; $('logoPreview').src = '/static/n8logos/frn.svg'; } });
+    $('resetSiteIcon').addEventListener('change', () => { if ($('resetSiteIcon').checked) { $('themeSiteIconFile').value = ''; $('siteIconPreview').src = '/static/n8logos/frn.svg'; } });
     renderClientLogoAdmin();
 }
 function previewUpload(fileId, imageId) {
