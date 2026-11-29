@@ -198,7 +198,7 @@
             ['center', '▣', 'Own line, centred – text above and below'], ['blockright', '⬓', 'Own line, right – text above and below'], ['inline', '¶', 'In the line of text']];
         const place = img => {
             const r = img.getBoundingClientRect(), hr = host.getBoundingClientRect();
-            ibar.style.left = Math.max(0, Math.min(r.left - hr.left, hr.width - 420)) + 'px';
+            ibar.style.left = Math.max(0, Math.min(r.left - hr.left, hr.width - (ibar.offsetWidth || 460) - 4)) + 'px';
             ibar.style.top = Math.max(0, r.top - hr.top - 76) + 'px';
             handle.hidden = false; handle.style.left = (r.right - hr.left - 7) + 'px'; handle.style.top = (r.bottom - hr.top - 7) + 'px';
         };

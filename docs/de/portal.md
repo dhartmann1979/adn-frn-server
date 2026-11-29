@@ -50,6 +50,34 @@ und links daneben die **Vorschau**. *📌 Oben anheften* und *🚀 Veröffentlic
 
 <p align="center"><img src="../images/admin-news-editor.png" alt="News-Editor mit Vorschau" width="90%"></p>
 
+#### ✍️ N8 Editor – schreiben wie in Word (seit 2.38)
+
+Seit **2.38.0** schreibst du den Text direkt formatiert – dieselbe Werkzeugleiste wie beim Mail-Schreiben im Webmail:
+
+<p align="center"><img src="../images/portal-editor.png" alt="News-Editor mit N8 Editor und Bildleiste" width="90%"></p>
+
+- **Schriftart** (Arial, Georgia, Verdana, Courier, …) und **Größe** (10–36 px) · **Fett** · *Kursiv* · Unterstrichen · ~~Durchgestrichen~~ ·
+  Textfarbe · Hervorheben · **linksbündig · zentriert · rechtsbündig · Blocksatz** · Liste · nummerierte Liste · Einzug · Zitat ·
+  Überschrift · Link · Bild · Linie · Formatierung entfernen · Rückgängig/Wiederholen. Tastenkürzel Strg+B/I/U/Z/Y.
+- **Bilder** über 🖼️, durch **Hineinziehen** oder **Einfügen mit Strg+V** (z. B. ein Screenshot) – sie werden im Browser verkleinert
+  und wie bisher in SQLite gespeichert (`news_images`).
+- **Bilder frei skalieren und platzieren:** Ein Klick aufs Bild zeigt die **Bildleiste** und einen **Anfasser** unten rechts zum Ziehen.
+  - **Breite** 5–100 % (Schieberegler, Anfasser oder 25/50/75/100 %)
+  - **Abstand zum Text** 0–48 px
+  - **Lage**: ◧ links, Text rechts daneben · ◨ rechts, Text links daneben · ⬒ eigene Zeile links · ▣ eigene Zeile zentriert ·
+    ⬓ eigene Zeile rechts (Text darüber und darunter) · ¶ in der Textzeile · 🗑 entfernen
+- **Rechtsklick** im Text: Ausschneiden, Kopieren, Einfügen, Fett/Kursiv/…, Schriftart, Größe, Ausrichtung, **Bild** (Größe, Lage),
+  Link, Formatierung entfernen, Alles auswählen.
+
+<p align="center"><img src="../images/editor-rechtsklick.png" alt="Rechtsklickmenü im Editor" width="80%"></p>
+
+**Sicherheit:** Der Server lässt nur eine feste Liste von Auszeichnungen und Stil-Angaben durch (`frnadn/htmlsafe.py`) – Skripte,
+Ereignis-Attribute, fremde Bildquellen, `javascript:`-Links, Formulare und Rahmen werden beim Speichern entfernt. Bilder im Text
+müssen von diesem Server stammen (`/api/portal/images/<Nummer>`). Grenze: 300 kB HTML (ohne die Bilder).
+
+**Ältere News** (Markdown, bis 2.37) werden weiter unverändert angezeigt. Beim Öffnen im Editor werden sie umgewandelt und beim
+Speichern als HTML abgelegt. Die Markdown-Regeln unten gelten weiter für den **Begrüßungstext** der Portal-Seite.
+
 #### 🖼️ Kopfbild: Layout, Größe, Ausschnitt (seit 2.36)
 
 Unter dem Themenbild stehen drei Auswahlen – sie bestimmen, wie das Bild **im Artikel** erscheint (auf der Karte ist es immer oben):
@@ -62,7 +90,7 @@ Unter dem Themenbild stehen drei Auswahlen – sie bestimmen, wie das Bild **im 
 
 <p align="center"><img src="../images/admin-news-kopfbild.png" alt="Editor mit Kopfbild-Einstellungen und Werkzeugleiste" width="90%"></p>
 
-#### ✏️ Werkzeugleiste und Schriftgrößen (seit 2.36)
+#### ✏️ Markdown: Werkzeugleiste und Schriftgrößen (2.36–2.37, Begrüßungstext)
 
 Über dem Text: **B** · *I* · H2 · H3 · **A− · A+ · A++** (Schriftgröße) · Liste · nummerierte Liste · Zitat · Link · Linie – setzt die
 Zeichen um die Markierung bzw. an die Cursor-Stelle. Schriftgrößen im Text: `{klein}…{/klein}`, `{groß}…{/groß}`, `{riesig}…{/riesig}`.

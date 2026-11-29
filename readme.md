@@ -98,6 +98,10 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <td width="50%"><img src="docs/images/admin-dns-vorlagen.png" alt="DNS-Vorlagen"><br><b>🧾 DNS-Vorlagen</b> für MX, SPF, DKIM, DMARC, BIMI, MTA-STS mit Live-Prüfung.</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/webmail-kalender.png" alt="Kalender"><br><b>📅 Kalender & 👤 Kontakte</b> (CalDAV/CardDAV) für Webmail, Thunderbird, Handy und Outlook – Einladungen Outlook-kompatibel.</td>
+<td width="50%"><img src="docs/images/webmail-editor.png" alt="N8 Editor"><br><b>✍️ N8 Editor</b> im Webmail und Autorensystem: Schriften, Größen, Ausrichtung, Bilder frei skalieren und platzieren, Signaturen.</td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/images/portal.png" alt="Portal-Seite"><br><b>📰 Portal-Seite</b>: News der Betreiber, eigene Domain mit Let's Encrypt, RSS – nur Admins sind Autoren. Am Rand 🧩 Widgets mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway.</td>
 <td width="50%"><img src="docs/images/admin-news-editor.png" alt="News-Editor"><br><b>📝 News-Editor</b> mit Vorschau, Kategorien, Anheften, Entwurf/Veröffentlichen.</td>
 </tr>
@@ -145,7 +149,7 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 | 📦 [Installation](docs/de/installation.md) | Voraussetzungen, geführte Installation, HTTPS, Router und Firewall, Aktualisieren, Deinstallieren |
 | 🎙️ [Dashboard](docs/de/dashboard.md) | Kopfzeile und Menü, Link-Menü, Tabs Live / Statistics / Stations / Chat, Login |
 | 🔐 [Sicherheit & N8 Kit](docs/de/sicherheit.md) | **Verschlüsselte Datenbank (SQLCipher) mit Assistent**, Sicherheits-Header, API-Doku aus, Reverse-Proxy (Caddy/nginx), neun Sprachen, Anmeldefenster, Updates mit Prüfung und Rollback |
-| ✉️ [E-Mail](docs/de/email.md) | Postfach für jeden Benutzer (gleiches Passwort), eigene Mail-Domains, nur TLS mit Let's Encrypt, **Versand direkt (auch an Gmail, mit 🩺 Prüfung) oder über Upstream-Relay**, Empfang per MX, DKIM/DMARC/BIMI/MTA-STS mit DNS-Vorlagen, Webmail |
+| ✉️ [E-Mail](docs/de/email.md) | Postfach für jeden Benutzer (gleiches Passwort), eigene Mail-Domains, nur TLS mit Let's Encrypt, **Versand direkt (auch an Gmail, mit 🩺 Prüfung) oder über Upstream-Relay**, Empfang per MX, DKIM/DMARC/BIMI/MTA-STS mit DNS-Vorlagen, Webmail mit **N8 Editor, Signaturen, Aliasen, 📅 Kalender & 👤 Kontakten (CalDAV/CardDAV, Outlook-Einladungen)** |
 | 📰 [Portal-Seite](docs/de/portal.md) | **Startseite** (www → Portal, frn → Live), öffentliche News-Seite mit **Bildern im Text** und Galerien – nur Admins sind Autoren, Kategorien, Anheften, Entwürfe, RSS, eigene Domain mit Let's-Encrypt-Zertifikat; **🧩 Widgets am Rand** mit Live-Daten von HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway (verschlüsselt mit Sync-Schlüssel, in SQLite zwischengespeichert, Reihenfolge wählbar) |
 | 🔁 [Master & Backup](docs/de/master-backup.md) | Zweiter FRN-Server mit derselben Konfiguration: Abgleich jede volle Stunde und auf Knopfdruck, **verschlüsselt mit dem Sync-Schlüssel**, Wartungs-Übergabe von Hand, **verirrte Stationen zum Master zwingen** (per Knopf, automatisch oder direkt im Stationsfenster mit **MAIN / BACKUP**), **Updates beider Server** (Prüfen / Jetzt aktualisieren) aus einem Kasten, FRN-Passwort für beide Server |
 | ⚙️ [Admin-Portal](docs/de/adminbereich.md) | Baum-Menü, Rollen, Settings, HTTPS, Rooms, ACL-Listen, FRN-Konten, Benutzer, Portal-Token, System, Theme, Updates, Links, Import, Logs |

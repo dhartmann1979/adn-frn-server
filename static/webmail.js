@@ -37,6 +37,8 @@ function renderWmShell() {
     <aside class="wm-side tile">
         <button class="btn primary wm-new" id="wmNew">✏️ ${esc(wmT('Write'))}</button>
         <div class="wm-me"><b translate="no">${esc(WM.me.address)}</b>${WM.me.aliases.length ? `<div class="dim" translate="no">${WM.me.aliases.map(esc).join('<br>')}</div>` : ''}</div>
+        <div class="wm-views" id="wmViews" ${WM.me.dav ? '' : 'hidden'}>
+            <button class="wm-view" data-v="mail">✉️ ${esc(wmT('Mail'))}</button><button class="wm-view" data-v="cal">📅 ${esc(wmT('Calendar'))}</button><button class="wm-view" data-v="book">👤 ${esc(wmT('Contacts'))}</button></div>
         <nav id="wmFolders"></nav>
         <div class="wm-sidebtns" id="wmSideBtns"><button class="btn small" id="wmSigBtn">✍️ ${esc(wmT('Signatures'))}</button></div>
         <div class="wm-quota" id="wmQuota"></div>
@@ -50,17 +52,29 @@ function renderWmShell() {
         <div id="wmItems"></div>
         <div class="wm-pager" id="wmPager"></div>
     </section>
-    <section class="wm-read tile" id="wmRead"><div class="wm-empty">✉️ ${esc(wmT('Choose a message'))}</div></section>`;
+    <section class="wm-read tile" id="wmRead"><div class="wm-empty">✉️ ${esc(wmT('Choose a message'))}</div></section>
+    <section class="wm-pim tile" id="wmPim" hidden></section>`;
     renderWmFolders();
+    $('wmViews').querySelectorAll('[data-v]').forEach(b => b.onclick = () => wmView(b.dataset.v));
+    wmView(WM.view || 'mail', true);
     $('wmNew').onclick = () => wmCompose();
     $('wmSigBtn').onclick = () => wmSigManager();
     $('wmReload').onclick = () => wmRefresh();
     let t; $('wmSearch').oninput = e => { clearTimeout(t); t = setTimeout(() => { WM.q = e.target.value.trim(); WM.page = 0; wmLoadList(); }, 400); };
 }
+// ✉️ / 📅 / 👤 – the webmail has three views (2.38); calendar and contacts live in webmail-pim.js
+function wmView(v, first) {
+    if (!WM.me.dav || !window.wmPimRender) v = 'mail';
+    WM.view = v;
+    $('wm').classList.toggle('pim', v !== 'mail');
+    $('wmViews').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+    $('wmPim').hidden = v === 'mail';
+    if (v !== 'mail') wmPimRender(v); else if (!first) wmLoadList(true);
+}
 function renderWmFolders() {
     $('wmFolders').innerHTML = WM.me.folders.map(f => `<button class="wm-folder ${f.name === WM.folder ? 'active' : ''}" data-f="${esc(f.name)}">
         <span>${FOLDER_ICON[f.role] || '📁'} ${esc(wmFolderLabel(f))}</span>${f.unseen ? `<span class="badge">${f.unseen}</span>` : ''}</button>`).join('');
-    $('wmFolders').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { WM.folder = b.dataset.f; WM.page = 0; WM.sel = null; WM.checked.clear(); renderWmFolders(); wmLoadList(); wmShowEmpty(); });
+    $('wmFolders').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { if (WM.view !== 'mail') wmView('mail'); WM.folder = b.dataset.f; WM.page = 0; WM.sel = null; WM.checked.clear(); renderWmFolders(); wmLoadList(); wmShowEmpty(); });
     const q = WM.me.quota;
     $('wmQuota').innerHTML = q ? `<div class="wm-qbar"><i style="width:${Math.min(100, q.used_kb / q.limit_kb * 100).toFixed(1)}%"></i></div>
         <div class="dim">${(q.used_kb / 1024).toFixed(1)} / ${(q.limit_kb / 1024).toFixed(0)} MB</div>` : '';
@@ -120,6 +134,7 @@ async function wmOpen(uid) {
         <h2 class="wm-h" translate="no">${esc(m.subject || '(no subject)')}</h2>
         <div class="wm-meta" translate="no"><div><b>${esc(m.from)}</b></div><div class="dim">${esc(wmT('to'))} ${esc(m.to)}${m.cc ? ' · cc ' + esc(m.cc) : ''}</div>
             <div class="dim">${m.date ? esc(new Date(m.date * 1000).toLocaleString(N8Kit.locale())) : ''} ${chk}${m.spam ? ' <span class="badge warn">Spam</span>' : ''}</div></div>
+        <div id="wmInvite"></div>
         ${m.attachments.length ? `<div class="wm-atts">${m.attachments.map(a => `<a class="btn small" href="/api/mail/att?folder=${encodeURIComponent(WM.folder)}&uid=${m.uid}&part=${a.part}" translate="no">📎 ${esc(a.name)} <span class="dim">${wmSize(a.size)}</span></a>`).join('')}</div>` : ''}
         ${m.html ? `<div class="wm-htmlbar"><button class="btn small" id="wmText">📝 Text</button><button class="btn small" id="wmHtml">🌐 HTML</button><button class="btn small" id="wmImg" hidden>🖼️ ${esc(wmT('Load images'))}</button></div>` : ''}
         <div class="wm-body" id="wmBody"></div>`;
@@ -135,6 +150,7 @@ async function wmOpen(uid) {
     $('wmFlag').onclick = () => wmAct('flag', [uid]);
     $('wmSpam').onclick = () => wmAct((WM.me.folders.find(f => f.name === WM.folder) || {}).role === 'junk' ? 'inbox' : 'spam', [uid]);
     $('wmDel').onclick = () => wmAct('delete', [uid]);
+    if (m.invite && window.wmInviteCard) wmInviteCard(m);
     if (!WM.list.items.find(x => x.uid === uid)?.seen) setTimeout(wmRefresh, 400);
 }
 function wmQuoteHtml(m) {

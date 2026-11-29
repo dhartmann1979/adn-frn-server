@@ -12,6 +12,8 @@ Seit **2.25.0** bringt der ADN-FRN-Server ein eigenes **Postfachsystem** mit: **
 - **Empfang direkt per MX** auf Port 25.
 - **DKIM, DMARC, BIMI, MTA-STS und TLS-RPT** werden automatisch vorbereitet, auf dem Server umgesetzt und als **DNS-Vorlagen** ausgegeben.
 - **Webmail** im Dashboard (Menüpunkt **✉️ Mail**) und **Mailprogramme** (IMAPS/SMTPS).
+- Seit **2.38**: formatiertes Schreiben (**N8 Editor**), **Signaturen auf dem Server**, **freie Aliase je Benutzer**, **Rechtsklickmenü**,
+  **📅 Kalender und 👤 Kontakte** (CalDAV/CardDAV) mit **Outlook-kompatiblen Einladungen**.
 
 <p align="center"><img src="../images/webmail.png" alt="Webmail" width="95%"></p>
 
@@ -160,6 +162,18 @@ zusätzlich `inet_protocols=ipv4` nur für den SMTP-Client (`master.cf`, Empfang
 - Neue Benutzer, neue Passwörter, Sperren, Umbenennen und Löschen erreichen den Mailserver von selbst (nach 3 Sekunden).
 - Benutzernamen, die keine gültige Adresse ergeben, und die Rollennamen postmaster, abuse, hostmaster, dmarc, tls-reports bekommen kein Postfach.
 
+### ✏️ Aliase je Benutzer (seit 2.38)
+
+<p align="center"><img src="../images/admin-mail-aliase.png" alt="Aliase eines Benutzers" width="70%"></p>
+
+- In der Postfach-Liste öffnet **✏️ Aliase** die Aliase eines Benutzers: Teil vor dem @ eingeben, Mail-Domain wählen, **＋ Hinzufügen**;
+  **🗑** löscht. Mails an den Alias landen im Postfach des Benutzers, im Webmail kann er ihn als **Absender** wählen.
+- Frei wählbar – geprüft wird: nur Buchstaben, Ziffern und `. _ -`, die Domain muss eine Mail-Domain sein, keine Rollen-Adresse
+  (postmaster, abuse, …), keine Adresse eines anderen Postfachs oder Alias, höchstens 50 je Benutzer.
+- Die automatischen Aliase (`benutzername@weitere-domain`) bleiben und stehen darunter. Gespeichert in SQLite (`mail_aliases`),
+  der Mailserver bekommt sie nach 3 Sekunden; wird der Benutzer gelöscht, gehen seine Aliase mit. API:
+  `POST /api/admin/mail/aliases` `{"user_id", "address"}`, `DELETE /api/admin/mail/aliases/<adresse>`.
+
 ## 🛡️ DMARC & BIMI
 
 <p align="center"><img src="../images/admin-dmarc-bimi.png" alt="DMARC & BIMI" width="95%"></p>
@@ -196,6 +210,106 @@ Nameserver des Servers: ✓ gesetzt · ≠ weicht ab (Maus drüber zeigt, was ei
 
 <p align="center"><img src="../images/webmail-antworten.png" alt="Antworten" width="62%"> <img src="../images/webmail-mobile.png" alt="Webmail auf dem Handy" width="26%"></p>
 
+### ✍️ Schreiben mit dem N8 Editor (seit 2.38)
+
+<p align="center"><img src="../images/webmail-editor.png" alt="Mail schreiben mit dem N8 Editor" width="90%"></p>
+
+- **Schriftart, Größe, Fett, Kursiv, Unterstrichen, Durchgestrichen, Textfarbe, Hervorheben, linksbündig, zentriert, rechtsbündig,
+  Blocksatz**, Listen, Einzug, Zitat, Überschrift, Link, Linie – derselbe Editor wie im Autorensystem der Portal-Seite.
+- **Bilder** über 🖼️, durch Hineinziehen oder **Einfügen (Strg+V)**; frei **skalierbar** (Anfasser, 5–100 %) und **platzierbar**
+  (links/rechts mit Textumfluss, eigene Zeile links/zentriert/rechts, in der Zeile) mit **einstellbarem Abstand zum Text** (0–48 px).
+  Sie gehen als eingebettete Bilder (`cid:`) mit – der Empfänger sieht sie ohne „Bilder laden“.
+- Gesendet wird `multipart/alternative` mit **Text- und HTML-Teil**, damit jedes Mailprogramm die Mail lesen kann. Der Server säubert
+  das HTML vorher (nur Formatierungen, keine Skripte).
+- **Von:** die eigene Adresse oder einer der **Aliase**.
+- **An/Cc/Bcc** schlagen beim Tippen **Kontakte** vor (Name, Adresse, Rufzeichen; ↑ ↓ Enter).
+
+<p align="center"><img src="../images/webmail-adressvorschlag.png" alt="Adressvorschlag aus den Kontakten" width="70%"></p>
+
+### ✍️ Signaturen auf dem Server (seit 2.38)
+
+<p align="center"><img src="../images/webmail-signaturen.png" alt="Signaturen verwalten" width="75%"></p>
+
+- **✍️ Signaturen** in der Seitenleiste: beliebig viele (höchstens 20) Signaturen mit Name, formatiert im N8 Editor (auch mit Bild,
+  z. B. Logo – höchstens etwa 300 KB). **Standard für neue Mails** und **Standard für Antworten und Weiterleitungen** getrennt wählbar.
+- Sie liegen **auf dem Server** (SQLite, `mail_signatures`) – auf jedem Gerät dieselben. Beim Schreiben unten auswählbar, die Signatur
+  wird ausgetauscht, ohne den Text anzufassen; bei Antworten steht sie über dem Zitat.
+- **Server-Signatur** (Admin → 📮 Mailserver): Vorlage mit Platzhaltern `{name} {username} {address} {domain} {title}`, jedem Benutzer
+  angeboten („Mit der Server-Signatur beginnen“). Mit **Server-Signatur unter jede Webmail-Mail setzen** hängt der Server sie an jede
+  Mail aus dem Webmail an (z. B. Impressum) – die Benutzer können sie nicht entfernen.
+
+### 🖱️ Rechtsklickmenü (seit 2.38)
+
+- **In der Nachrichtenliste:** Öffnen, Antworten, Allen antworten, Weiterleiten, gelesen/ungelesen, Stern, Verschieben nach …,
+  Spam/kein Spam, **Absender zu den Kontakten**, Löschen – auch für mehrere markierte Nachrichten.
+- **Im Editor:** Ausschneiden, Kopieren, Einfügen, Formate, Schriftart, Größe, Ausrichtung, Bild (Größe, Lage), Link.
+- **Im Kalender und bei Kontakten:** Neuer Termin, Bearbeiten, Mail an die Teilnehmer, Duplizieren, Löschen, Mail schreiben, Einladen.
+
+## 📅 Kalender & 👤 Kontakte (seit 2.38)
+
+Jedes Postfach hat einen **Kalender** und ein **Adressbuch**. Im Webmail oben in der Seitenleiste: **✉️ Mail · 📅 Kalender · 👤 Kontakte**.
+Die Daten liegen auf dem Server und sind dieselben wie in **Thunderbird, iPhone/iPad/Mac, Android (DAVx⁵) und Outlook**.
+
+### 📅 Kalender
+
+<p align="center"><img src="../images/webmail-kalender.png" alt="Kalender im Webmail" width="95%"></p>
+
+- **Monatsansicht** (‹ Heute ›) mit **Nächste Termine** daneben; ein Klick auf einen Tag zeigt seine Termine, **Doppelklick** oder
+  **Rechtsklick → Neuer Termin** legt einen an.
+- **Termin:** Titel, ganztägig, von/bis, Ort, **Wiederholen** (täglich, wöchentlich, monatlich, jährlich, optional bis zu einem Datum),
+  **Erinnerung** (5 min bis 1 Woche vorher – das Handy/Thunderbird erinnert), **Teilnehmer** (mit Vorschlägen aus den Kontakten), Beschreibung.
+- **Einladungen – Outlook-kompatibel:** Mit Teilnehmern und *Einladungen senden* geht an jeden eine Mail mit
+  `text/calendar; method=REQUEST` und `invite.ics` (iTIP/iMIP, RFC 5546/6047) – genau wie Outlook es macht. **Outlook, Gmail,
+  Apple Mail, Thunderbird** zeigen *Zusagen / Vorläufig / Ablehnen*. Änderungen gehen als neue Einladung (höhere SEQUENCE) hinaus,
+  Löschen oder Austragen schickt eine **Absage** (`CANCEL`).
+- **Antworten** der Teilnehmer (`REPLY`) zeigt das Webmail als Karte – **📅 Im Kalender zeigen** trägt die Zusage ein; im Termin steht
+  je Teilnehmer ✅ ❔ ❌ ⏳.
+
+<p align="center"><img src="../images/webmail-termin.png" alt="Termin mit Teilnehmern" width="58%"> <img src="../images/webmail-kalender-menu.png" alt="Rechtsklick im Kalender" width="38%"></p>
+
+### ✉️ Einladungen empfangen
+
+<p align="center"><img src="../images/webmail-einladung.png" alt="Einladung aus Outlook im Webmail" width="95%"></p>
+
+Eine Einladung (z. B. aus Outlook oder Google Kalender) erscheint über dem Text als Karte mit Titel, Zeit, Ort, Organisator und
+**✅ Zusagen · ❔ Vorläufig · ❌ Ablehnen**. Die Antwort geht als `REPLY` an den Organisator, der Termin kommt in deinen Kalender
+(bei Ablehnen nicht). Eine **Absage** bietet **🗑️ Aus dem Kalender entfernen**. Einladungen anderer kannst du im Kalender nur ansehen
+und löschen – ändern darf sie nur der Organisator.
+
+### 👤 Kontakte
+
+<p align="center"><img src="../images/webmail-kontakte.png" alt="Kontakte im Webmail" width="95%"></p>
+
+- Liste mit Suche (Name, Adresse, **Rufzeichen**, Organisation, Telefon) und Buchstaben, rechts die Karte mit **✉️ Mail schreiben**,
+  **📅 Einladen**, ✏️ Bearbeiten, 🗑️.
+- Felder: Vorname, Nachname, Anzeigename, mehrere E-Mail-Adressen und Telefonnummern, **Rufzeichen** (vCard `X-CALLSIGN`),
+  Organisation, Adresse, Geburtstag, Webseite, Notiz.
+- **📥 Importieren** (vCard `.vcf`, auch viele auf einmal – z. B. aus Outlook, Google, Thunderbird) und **📤 Exportieren**.
+- **Absender zu den Kontakten:** Rechtsklick auf eine Mail.
+
+### 🔗 Abgleich mit Thunderbird, Handy und Outlook
+
+<p align="center"><img src="../images/webmail-sync.png" alt="Abgleich-Einstellungen" width="70%"></p>
+
+**🔗 Abgleich** zeigt die Adressen. Benutzer: Dashboard-Benutzername **oder** Mailadresse, Passwort: Dashboard-Passwort.
+
+| Programm | So geht's |
+|---|---|
+| **Thunderbird** | Neuer Kalender → Im Netzwerk → `https://<domain>/dav/` – findet Kalender **und** Adressbuch |
+| **iPhone / iPad / Mac** | Einstellungen → Kalender → Accounts → Andere → **CalDAV-Account** (und **CardDAV-Account** für Kontakte), Server: deine Domain |
+| **Android** | App **DAVx⁵** → „Anmelden mit URL und Benutzername“ → `https://<domain>/dav/` |
+| **Outlook** | Einladungen kommen als echte Besprechungsanfragen. Ganzer Kalender beidseitig: Add-in **CalDav Synchronizer**; nur lesen: **ICS-Link** |
+| **Google Kalender, Webseite** | **ICS-Link** abonnieren |
+
+- **ICS-Link** (*🔗 Link erzeugen*): geheime Adresse `https://<domain>/dav-feed/<zufall>.ics`, nur lesen. Wer den Link kennt, sieht
+  die Termine – **Link erneuern** macht den alten ungültig, **Abschalten** löscht ihn.
+- `/.well-known/caldav` und `/.well-known/carddav` leiten auf `/dav/` – Programme finden den Dienst selbst.
+
+> **Warum kein MAPI / Exchange?** MAPI-over-HTTP und Exchange ActiveSync sind Microsofts eigene, nicht offen dokumentierte bzw.
+> lizenzpflichtige Protokolle; einen freien Server dafür gibt es nicht in brauchbarer Form. N8 Mail nutzt deshalb die offenen
+> Standards, die Outlook trotzdem versteht: **iMIP-Einladungen** (Zusagen/Ablehnen direkt in Outlook), **ICS-Abo** und
+> **CalDAV/CardDAV** über das kostenlose Add-in *CalDav Synchronizer* – damit sind Kalender und Kontakte in Outlook beidseitig nutzbar.
+
 ## 📱 Mailprogramme
 
 | | Server | Port | Sicherheit |
@@ -223,3 +337,9 @@ Thunderbird & Co. die Einstellungen von selbst.
   Erneuerung automatisch, Postfix und Dovecot laden neu.
 - **Keep-Alive** prüft SMTP 25, IMAPS 993 und den Rspamd-Milter, **🧩 Dienste** zeigt Postfix, Dovecot und Rspamd, sobald N8 Mail eingerichtet ist.
 - Master & Backup: Mail-Einstellungen gelten je Server (sie werden nicht abgeglichen).
+- **Kalender & Kontakte** (2.38): [Radicale](https://radicale.org) (reines Python, `pip install radicale`) läuft **im Prozess des
+  Dashboards** als WSGI-Anwendung unter `/dav/` – kein eigener Dienst, kein eigener Port. Das Dashboard prüft die Anmeldung
+  (Benutzername oder Mailadresse + Dashboard-Passwort, 10 Fehlversuche je IP in 15 min), Radicale vertraut dem übergebenen Namen
+  (`http_x_remote_user`) und lässt jeden nur an die eigenen Sammlungen (`owner_only`). Daten: `<daten>/dav/` (700, im 💾 Backup).
+  Abschaltbar unter Admin → 📮 Mailserver → *Kalender und Kontakte (CalDAV/CardDAV)*. Modul `frnadn/dav.py`, API
+  `/api/mail/contacts`, `/api/mail/calendar`, `/api/mail/invite`, `/api/mail/dav`.

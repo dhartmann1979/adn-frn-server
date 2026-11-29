@@ -46,6 +46,7 @@ from . import cluster, n8feed, widgets as fwidgets
 from . import frn_errorlog
 from . import n8_dbcrypt
 from . import htmlsafe
+from . import dav as fdav
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
 from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
@@ -856,7 +857,8 @@ async def mail_me(request: Request):
     out = await _box(addr, lambda b: {"folders": b.folders(), "quota": b.quota()})
     return {"address": addr, "name": u.get("display_name") or u["username"],
             "aliases": mailcfg.sender_addresses(ctx.db, s, u["username"])[1:],      # 2.38: also the own aliases – selectable as sender
-            "server": {"host": mailcfg.host_of(mailcfg.domains(s)[0]), "imap": 993, "smtps": 465, "submission": 587}, **out}
+            "server": {"host": mailcfg.host_of(mailcfg.domains(s)[0]), "imap": 993, "smtps": 465, "submission": 587},
+            "dav": bool(s.get("mail.dav", True)) and fdav.available(), **out}
 
 
 def _sig_values(u, addr: str) -> Dict[str, str]:
@@ -981,7 +983,6 @@ async def mail_send(request: Request):
 
 
 # ---------------------------------------------------------------- 📅 calendar & 👤 contacts (2.38, CalDAV/CardDAV via Radicale)
-from . import dav as fdav  # noqa: E402
 
 _DAV_AUTH: Dict[str, Tuple[float, str]] = {}
 _DAV_FAILS: Dict[str, List[float]] = {}

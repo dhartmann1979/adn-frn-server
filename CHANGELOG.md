@@ -2,6 +2,77 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.38.0 – 2026-11-29
+
+### ✉️ N8 Mail: 📅 Kalender & 👤 Kontakte (CalDAV/CardDAV, Outlook-kompatible Einladungen) · ✍️ N8 Editor im Webmail und Autorensystem · Signaturen auf dem Server · freie Aliase je Benutzer · Rechtsklickmenü
+
+**📅 Kalender & 👤 Kontakte**
+- Jedes Postfach hat jetzt einen **Kalender** und ein **Adressbuch**. Im Webmail oben in der Seitenleiste: **✉️ Mail · 📅 Kalender · 👤 Kontakte**.
+- Server: **[Radicale](https://radicale.org)** (reines Python) läuft **im Dashboard-Prozess** als WSGI-Anwendung unter **`/dav/`** – kein
+  eigener Dienst, kein eigener Port. Neues Modul `frnadn/dav.py`. Das Dashboard prüft die Anmeldung (Benutzername **oder** Mailadresse +
+  Dashboard-Passwort, 10 Fehlversuche je IP in 15 min, Protokoll `dav_login_failed`), Radicale vertraut dem übergebenen Namen
+  (`http_x_remote_user`) und lässt jeden nur an die eigenen Sammlungen (`owner_only`). Daten in `<daten>/dav/` (700, im Backup).
+  `/.well-known/caldav` und `/.well-known/carddav` leiten auf `/dav/`.
+- **Thunderbird, iPhone/iPad/Mac, Android (DAVx⁵), Evolution** verbinden sich direkt per CalDAV/CardDAV; **🔗 Abgleich** im Webmail zeigt
+  Adressen und eine Anleitung je Programm.
+- **Kalender im Webmail:** Monatsansicht mit „Nächste Termine“, Klick zeigt die Termine eines Tages, Doppelklick/Rechtsklick legt einen an.
+  Termin mit Titel, ganztägig, von/bis, Ort, **Wiederholung** (täglich/wöchentlich/monatlich/jährlich, optional bis Datum),
+  **Erinnerung** (VALARM, 5 min bis 1 Woche), **Teilnehmern** (Vorschläge aus den Kontakten) und Beschreibung; Export als `.ics`.
+- **Einladungen Outlook-kompatibel (iTIP/iMIP, RFC 5546/6047):** Mit Teilnehmern geht eine Mail mit `text/calendar; method=REQUEST` als
+  Alternative plus `invite.ics` hinaus – wie bei Outlook. Outlook, Gmail, Apple Mail und Thunderbird zeigen *Zusagen / Vorläufig / Ablehnen*.
+  Änderungen erhöhen `SEQUENCE` und laden neu ein, entfernte Teilnehmer und gelöschte Termine bekommen eine **Absage** (`CANCEL`).
+- **Einladungen empfangen:** Das Webmail erkennt `text/calendar`-Teile und zeigt eine Karte mit **✅ Zusagen · ❔ Vorläufig · ❌ Ablehnen**
+  – die Antwort geht als `REPLY` an den Organisator, der Termin kommt in den Kalender. **Antworten** auf eigene Einladungen trägt
+  *📅 Im Kalender zeigen* ein (✅ ❔ ❌ ⏳ je Teilnehmer), **Absagen** bieten *Aus dem Kalender entfernen*. Fremde Einladungen ändert nur der Organisator.
+- **Kontakte:** Liste mit Suche (Name, Adresse, Rufzeichen, Organisation, Telefon), Karte mit **✉️ Mail schreiben** und **📅 Einladen**;
+  Felder inkl. mehrerer Adressen/Nummern, **Rufzeichen** (`X-CALLSIGN`), Adresse, Geburtstag, Webseite, Notiz; **Import/Export vCard**
+  (`.vcf`). **Adressvorschläge** beim Tippen in An/Cc/Bcc und bei Teilnehmern; *Absender zu den Kontakten* per Rechtsklick.
+- **Outlook ohne Exchange:** Einladungen funktionieren direkt; für den ganzen Kalender das Add-in *CalDav Synchronizer* (beidseitig) oder der
+  neue **ICS-Link** (`/dav-feed/<geheim>.ics`, nur lesen, erneuer- und abschaltbar) – auch für Google Kalender oder Webseiten.
+- **Warum kein MAPI?** MAPI-over-HTTP/Exchange ActiveSync sind proprietär bzw. lizenzpflichtig, einen freien Server dafür gibt es nicht in
+  brauchbarer Form. N8 Mail setzt auf die offenen Standards, die Outlook trotzdem versteht (iMIP, ICS, CalDAV/CardDAV) – erklärt in der Doku.
+- Einstellung **Admin → 📮 Mailserver → Kalender und Kontakte (CalDAV/CardDAV)** (Standard an). API: `/api/mail/contacts` (+ `/import`,
+  `/export`), `/api/mail/calendar` (+ `/export`), `/api/mail/invite`, `/api/mail/dav`, `/api/mail/dav/feed`.
+
+**✍️ N8 Editor – im Webmail und im Autorensystem**
+- Neuer gemeinsamer Editor `static/n8-editor.js`: **Schriftart, Größe (px), Fett, Kursiv, Unterstrichen, Durchgestrichen, Textfarbe,
+  Hervorheben, linksbündig, zentriert, rechtsbündig, Blocksatz**, Listen, Einzug, Zitat, Überschrift, Link, Bild, Linie, Formatierung
+  entfernen, Rückgängig/Wiederholen.
+- **Bilder einfügen** über 🖼️, durch Hineinziehen oder **Strg+V** – in **beiden** (Mail und News). Eingefügtes HTML wird gesäubert.
+- **Bilder frei skalierbar und positionierbar:** Bildleiste und Anfasser: Breite 5–100 %, **Abstand zum Text 0–48 px**, Lage links/rechts mit
+  Textumfluss (Text daneben), eigene Zeile links/zentriert/rechts (Text darüber und darunter) oder in der Textzeile.
+- **Rechtsklickmenü** (`N8Ctx`, mit Untermenüs) im Editor und in der Nachrichtenliste (Öffnen, Antworten, gelesen/ungelesen, Stern,
+  Verschieben, Spam, Absender zu den Kontakten, Löschen – auch für mehrere Nachrichten).
+- **Webmail:** Mails gehen als `multipart/alternative` (Text + HTML), eingefügte Bilder als eingebettete Teile (`cid:`). Der Server
+  säubert jedes HTML mit einer festen Liste erlaubter Auszeichnungen und Stile (neues Modul `frnadn/htmlsafe.py`).
+- **Autorensystem:** News werden jetzt als HTML gespeichert (`news.body_format`, Grenze 300 kB ohne Bilder), Bilder bleiben in SQLite
+  (`news_images`, nur `/api/portal/images/<n>` erlaubt). Ältere Markdown-News werden weiter angezeigt und beim Öffnen umgewandelt;
+  RSS und Teaser nutzen den reinen Text.
+
+**✍️ Signaturen – serverseitig**
+- **✍️ Signaturen** im Webmail: bis zu 20 je Benutzer, formatiert im N8 Editor (auch mit Logo), getrennt **Standard für neue Mails** und
+  **für Antworten/Weiterleitungen**. Gespeichert in SQLite (`mail_signatures`) – auf jedem Gerät dieselben. Beim Schreiben umschaltbar.
+- **Server-Signatur** (Admin → 📮 Mailserver) mit Platzhaltern `{name} {username} {address} {domain} {title}`; optional **unter jede
+  Webmail-Mail erzwingen** (z. B. Impressum).
+
+**✏️ Mail-Aliase je Benutzer – frei bearbeitbar**
+- Postfächer → **✏️ Aliase**: beliebige Adressen auf allen Mail-Domains hinzufügen/löschen (geprüft: Zeichen, Domain, Rollen-Adressen,
+  Kollisionen, höchstens 50). Neue Tabelle `mail_aliases`; der Mailserver bekommt sie nach 3 Sekunden.
+- Im Webmail ist jeder Alias als **Absender (Von)** wählbar; der Server prüft, dass die Adresse dem Benutzer gehört.
+
+**🔧 Installation & Berechtigungen**
+- `requirements.txt`: neu `radicale>=3.2` (bringt `vobject` mit). Update und *System → Berechtigungen & sudo → Korrigieren* installieren
+  Radicale nach und setzen `<daten>/dav` auf 700/Dienstbenutzer; die Prüfung zeigt beides an.
+
+**Doku & Tests**
+- [`docs/de/email.md`](docs/de/email.md): neue Abschnitte *Aliase je Benutzer*, *Schreiben mit dem N8 Editor*, *Signaturen*,
+  *Rechtsklickmenü*, *📅 Kalender & 👤 Kontakte* (Einladungen, Abgleich-Tabelle für Thunderbird/iPhone/Android/Outlook, ICS-Link,
+  „Warum kein MAPI“), Technik. [`docs/de/portal.md`](docs/de/portal.md): *N8 Editor* im Autorensystem. 12 neue Bilder.
+- Neue Tests `tests/test_editor_mail.py` (HTML-Säuberung, HTML-Mail mit eingebettetem Bild, Aliase, Signaturen, HTML-News) und
+  `tests/test_dav.py` (Kontakte-API inkl. Import/Export, Kalender mit Wiederholung, Einladung `REQUEST` mit `invite.ics`, ICS-Abo,
+  Absage `CANCEL`, Einladung beantworten → `REPLY`, Schutz fremder Einladungen, CalDAV/CardDAV-Zugang mit Basic-Auth, Fremdzugriff 403,
+  `.well-known`).
+
 ## 2.37.0 – 2026-11-29
 
 ### 💬 Als Admin im Raum-Chat schreiben · 🧹 geplante Bereinigung des Chat-Verlaufs

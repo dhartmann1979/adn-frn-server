@@ -180,7 +180,7 @@ function mailAliasEditor(uid) {
                 <input type="text" id="alLocal" placeholder="info" maxlength="64" spellcheck="false" translate="no"><span>@</span>
                 <select id="alDom">${doms.map(d => `<option>${esc(d)}</option>`).join('')}</select>
                 <button class="btn primary" id="alAdd">＋ <span>Add</span></button></form>
-            <div class="actions"><button class="btn" onclick="closeModal()">Close</button></div>`, false, false);
+            <div class="actions"><button class="btn" onclick="closeModal()">Close</button></div>`, false, true);
         $('alAdd').onclick = async () => {
             try { const r = await api('POST', '/api/admin/mail/aliases', { user_id: uid, address: `${$('alLocal').value.trim()}@${$('alDom').value}` }); MAIL.view = r.view; toast(`✅ ${r.address}`); draw(); loadMailboxes(); }
             catch (e) { toast(e.message, true); }
