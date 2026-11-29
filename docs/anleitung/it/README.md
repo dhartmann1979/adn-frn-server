@@ -87,7 +87,7 @@ In **🖥️ Sistema → 💾 Backup** ① crei un backup cifrato di tutti i dat
 
 <p align="center"><img src="../../images/station-n8.png" alt="Finestra della stazione con ruolo e N8 Client" width="70%"></p>
 
-Nell'elenco stazioni di **🎙️ Live** il ruolo compare prima del nominativo: 👑 *Owner* (proprietario del server), 👑 *Room owner* (proprietario della stanza) o 🛡️ *Admin*. Cliccando sulla stazione lo vedi anche nella vista dettagliata. Le stazioni che usano **N8 Client** (dalla 1.22.0) hanno il badge N8 dopo il nominativo; la vista dettagliata indica versione, sistema e modalità. Il client si annuncia da solo al portale – il login FRN non cambia e non c'è nulla da impostare.
+Nell'elenco stazioni di **🎙️ Live** il ruolo compare prima del nominativo: 👑 *Owner* (proprietario del server), 👑 *Room owner* (proprietario della stanza) o 🛡️ *Admin*. Cliccando sulla stazione lo vedi anche nella vista dettagliata. Le stazioni che usano **N8 Client** (dalla 1.22.0) hanno il badge N8 dopo il nominativo; la vista dettagliata indica versione, sistema e modalità. Il client si annuncia da solo al portale – il login FRN non cambia e non c'è nulla da impostare. Se il proprietario assegna i diritti di admin (ad es. nel N8-Client in *Gestisci*), 🛡️ compare subito – la stazione non deve ricollegarsi.
 
 ---
 

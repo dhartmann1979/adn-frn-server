@@ -87,7 +87,7 @@ Sous **🖥️ Système → 💾 Sauvegarde** ①, créez une sauvegarde chiffr�
 
 <p align="center"><img src="../../images/station-n8.png" alt="Fenêtre de station avec rôle et client N8" width="70%"></p>
 
-Dans la liste des stations de **🎙️ Live**, le rôle figure devant l'indicatif : 👑 *Owner* (propriétaire du serveur), 👑 *Room owner* (propriétaire du salon) ou 🛡️ *Admin*. Un clic sur la station l'affiche aussi dans la vue détaillée. Les stations qui utilisent le **client N8** (à partir de 1.22.0) portent le badge N8 après l'indicatif ; la vue détaillée indique la version, le système et le mode. Le client s'annonce lui-même au portail – la connexion FRN reste inchangée, rien à configurer.
+Dans la liste des stations de **🎙️ Live**, le rôle figure devant l'indicatif : 👑 *Owner* (propriétaire du serveur), 👑 *Room owner* (propriétaire du salon) ou 🛡️ *Admin*. Un clic sur la station l'affiche aussi dans la vue détaillée. Les stations qui utilisent le **client N8** (à partir de 1.22.0) portent le badge N8 après l'indicatif ; la vue détaillée indique la version, le système et le mode. Le client s'annonce lui-même au portail – la connexion FRN reste inchangée, rien à configurer. Si le propriétaire accorde des droits d'admin (p. ex. dans le N8-Client sous *Gérer*), 🛡️ apparaît aussitôt – la station ne doit pas se reconnecter.
 
 ---
 

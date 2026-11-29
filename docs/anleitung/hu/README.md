@@ -87,7 +87,7 @@ A **🖥️ Rendszer → 💾 Biztonsági mentés** alatt ① titkosított ment�
 
 <p align="center"><img src="../../images/station-n8.png" alt="Állomásablak szerepkörrel és N8-klienssel" width="70%"></p>
 
-A **🎙️ Live** állomáslistájában a hívójel előtt látható a szerepkör: 👑 *Owner* (a szerver tulajdonosa), 👑 *Room owner* (a szoba tulajdonosa) vagy 🛡️ *Admin*. Az állomásra kattintva a részletes nézet is mutatja. Az **N8-klienst** (1.22.0-tól) használó állomások hívójele mögött N8-jelvény áll; a részletes nézet megadja a verziót, a rendszert és az üzemmódot. A kliens magától jelentkezik a portálon – az FRN-bejelentkezés nem változik, beállítani semmit sem kell.
+A **🎙️ Live** állomáslistájában a hívójel előtt látható a szerepkör: 👑 *Owner* (a szerver tulajdonosa), 👑 *Room owner* (a szoba tulajdonosa) vagy 🛡️ *Admin*. Az állomásra kattintva a részletes nézet is mutatja. Az **N8-klienst** (1.22.0-tól) használó állomások hívójele mögött N8-jelvény áll; a részletes nézet megadja a verziót, a rendszert és az üzemmódot. A kliens magától jelentkezik a portálon – az FRN-bejelentkezés nem változik, beállítani semmit sem kell. Ha a tulajdonos admin jogot ad (pl. az N8-Client *Kezelés* menüjében), a 🛡️ azonnal megjelenik – az állomásnak nem kell újra bejelentkeznie.
 
 ---
 

@@ -87,7 +87,7 @@ Under **🖥️ System → 💾 Backup** ① create an encrypted backup of all d
 
 <p align="center"><img src="../../images/station-n8.png" alt="Station window with role and N8 Client" width="70%"></p>
 
-In the station list of **🎙️ Live** the role stands in front of the callsign: 👑 *Owner* (owner of the server), 👑 *Room owner* or 🛡️ *Admin*. Clicking a station shows it in the detail view as well. Stations using the **N8 Client** (1.22.0 or later) carry the N8 badge after the callsign; the detail view names version, system and operating mode. The client registers itself with the portal – the FRN login stays unchanged and there is nothing to set up.
+In the station list of **🎙️ Live** the role stands in front of the callsign: 👑 *Owner* (owner of the server), 👑 *Room owner* or 🛡️ *Admin*. Clicking a station shows it in the detail view as well. Stations using the **N8 Client** (1.22.0 or later) carry the N8 badge after the callsign; the detail view names version, system and operating mode. The client registers itself with the portal – the FRN login stays unchanged and there is nothing to set up. If the owner grants admin rights (e.g. in the N8-Client under *Manage*), 🛡️ appears at once – the station does not have to log in again.
 
 ---
 

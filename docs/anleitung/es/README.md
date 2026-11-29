@@ -87,7 +87,7 @@ En **🖥️ Sistema → 💾 Copia de seguridad** ① cree una copia cifrada de
 
 <p align="center"><img src="../../images/station-n8.png" alt="Ventana de estación con rol y N8 Client" width="70%"></p>
 
-En la lista de estaciones de **🎙️ Live** el rol aparece delante del indicativo: 👑 *Owner* (propietario del servidor), 👑 *Room owner* (propietario de la sala) o 🛡️ *Admin*. Al hacer clic en la estación también se ve en la vista detallada. Las estaciones que usan **N8 Client** (desde 1.22.0) llevan la insignia N8 tras el indicativo; la vista detallada indica versión, sistema y modo. El cliente se anuncia solo en el portal: el inicio de sesión FRN no cambia y no hay nada que configurar.
+En la lista de estaciones de **🎙️ Live** el rol aparece delante del indicativo: 👑 *Owner* (propietario del servidor), 👑 *Room owner* (propietario de la sala) o 🛡️ *Admin*. Al hacer clic en la estación también se ve en la vista detallada. Las estaciones que usan **N8 Client** (desde 1.22.0) llevan la insignia N8 tras el indicativo; la vista detallada indica versión, sistema y modo. El cliente se anuncia solo en el portal: el inicio de sesión FRN no cambia y no hay nada que configurar. Si el propietario concede derechos de admin (p. ej. en el N8-Client en *Gestionar*), 🛡️ aparece al instante – la estación no tiene que volver a conectarse.
 
 ---
 

@@ -87,7 +87,7 @@ Under **🖥️ System → 💾 Säkerhetskopia** ① skapar du en krypterad sä
 
 <p align="center"><img src="../../images/station-n8.png" alt="Stationsfönster med roll och N8-klient" width="70%"></p>
 
-I stationslistan under **🎙️ Live** står rollen före anropssignalen: 👑 *Owner* (serverns ägare), 👑 *Room owner* (rummets ägare) eller 🛡️ *Admin*. Klickar du på stationen syns den även i detaljvyn. Stationer som använder **N8-klienten** (från 1.22.0) har N8-märket efter anropssignalen; detaljvyn visar version, system och driftläge. Klienten anmäler sig själv hos portalen – FRN-inloggningen är oförändrad och inget behöver ställas in.
+I stationslistan under **🎙️ Live** står rollen före anropssignalen: 👑 *Owner* (serverns ägare), 👑 *Room owner* (rummets ägare) eller 🛡️ *Admin*. Klickar du på stationen syns den även i detaljvyn. Stationer som använder **N8-klienten** (från 1.22.0) har N8-märket efter anropssignalen; detaljvyn visar version, system och driftläge. Klienten anmäler sig själv hos portalen – FRN-inloggningen är oförändrad och inget behöver ställas in. Ger ägaren adminrättigheter (t.ex. i N8-Client under *Hantera*) syns 🛡️ direkt – stationen behöver inte logga in igen.
 
 ---
 

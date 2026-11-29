@@ -87,7 +87,7 @@ Onder **🖥️ Systeem → 💾 Back-up** ① maakt u een versleutelde back-up 
 
 <p align="center"><img src="../../images/station-n8.png" alt="Stationsvenster met rol en N8-client" width="70%"></p>
 
-In de stationslijst van **🎙️ Live** staat de rol vóór de roepnaam: 👑 *Owner* (eigenaar van de server), 👑 *Room owner* (eigenaar van de ruimte) of 🛡️ *Admin*. Een klik op het station toont hem ook in de detailweergave. Stations met de **N8-client** (vanaf 1.22.0) hebben het N8-badge achter de roepnaam; de detailweergave noemt versie, systeem en bedrijfsmodus. De client meldt zich zelf bij het portaal – de FRN-aanmelding blijft ongewijzigd, je hoeft niets in te stellen.
+In de stationslijst van **🎙️ Live** staat de rol vóór de roepnaam: 👑 *Owner* (eigenaar van de server), 👑 *Room owner* (eigenaar van de ruimte) of 🛡️ *Admin*. Een klik op het station toont hem ook in de detailweergave. Stations met de **N8-client** (vanaf 1.22.0) hebben het N8-badge achter de roepnaam; de detailweergave noemt versie, systeem en bedrijfsmodus. De client meldt zich zelf bij het portaal – de FRN-aanmelding blijft ongewijzigd, je hoeft niets in te stellen. Kent de eigenaar adminrechten toe (bijv. in de N8-Client onder *Beheren*), dan verschijnt 🛡️ meteen – het station hoeft niet opnieuw aan te melden.
 
 ---
 
