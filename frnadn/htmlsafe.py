@@ -37,6 +37,8 @@ def _style(v: str) -> str:
 
 def _href(v: str) -> Optional[str]:
     v = str(v or "").strip()
+    if re.fullmatch(r"/(dl|news)/\d{1,9}", v):          # 2.41: own downloads and news of this portal
+        return v
     return v if re.match(r"^(https?://|mailto:)", v, re.I) and not re.search(r"[\s\"'<>]", v) else None
 
 

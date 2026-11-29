@@ -37,13 +37,15 @@ const catOf = id => (P.info.categories || []).find(c => c.id === id) || { id, la
 
 function renderHeader(i) {
     document.title = `News – ${i.title}`;
-    $('title').textContent = i.title + (i.role === 'master' ? ' [Master]' : i.role === 'backup' ? ' [Backup]' : i.role === 'off' ? ' [Standalone]' : '');
+    const role = { master: 'Master', backup: 'Backup', off: 'Standalone' }[i.role] || '';   // same look as the dashboard: small role tag
+    $('title').innerHTML = esc(i.title) + (role ? ` <span class="title-role role-${esc(i.role)} notranslate" translate="no">[${role}]</span>` : '');
     $('subtitle').textContent = i.subtitle || '';
     // 2.36: menu and login on this address – Live, Statistics … are /dashboard of the same address (www…), not another domain
     const dash = i.dashboard_url || '/dashboard', go = h => dash + (h || '');
-    ['tabLive', 'tabStats', 'tabStations', 'tabChat', 'tabMail', 'tabAdmin'].forEach(id => { const a = $(id); if (a) a.href = go(a.dataset.hash); });
+    ['tabLive', 'tabStats', 'tabStations', 'tabChat', 'tabMail', 'tabAuthor', 'tabAdmin'].forEach(id => { const a = $(id); if (a) a.href = go(a.dataset.hash); });
     $('tabNews').href = i.news_url || '/portal';
     $('tabAdmin').classList.toggle('hidden', !(i.user && i.user.admin));
+    if ($('tabAuthor')) $('tabAuthor').classList.toggle('hidden', !(i.user && i.user.admin));
     $('tabChat').classList.toggle('hidden', !i.chat);
     $('tabMail').classList.toggle('hidden', !i.mail);
     $('liveBtn').href = dash;
@@ -112,7 +114,7 @@ function renderSide(i) {
     } else $('statusStrip').hidden = true;
 }
 // 🧩 widgets at the side: order and choice from the admin area (📰 Portal → 🧩 Widgets), live data of other N8 systems cached
-const BUILTIN_BOX = { frn_today: 'todayBox', frn_rooms: 'liveBox', frn_connect: 'connectBox' };
+const BUILTIN_BOX = { frn_today: 'todayBox', frn_rooms: 'liveBox', frn_connect: 'connectBox', downloads: 'dlBox' };
 const W_ICON = { hblink4: '📡', crosslink: '🔀', hotspot: '📶', gateway: '🛰️' };
 function ago(ts) {
     const s = Math.max(0, Date.now() / 1000 - (ts || 0));
@@ -150,7 +152,7 @@ function renderWidgets(i) {
         shown.add(el.id);
         side.appendChild(el);                             // in the chosen order
     });
-    [...side.children].forEach(c => { if (!shown.has(c.id)) c.hidden = true; });
+    [...side.children].forEach(c => { c.dataset.off = shown.has(c.id) ? '' : '1'; if (!shown.has(c.id)) c.hidden = true; });
 }
 function renderCats(i) {
     const cats = [{ id: '', label: '🗂️ ' + t('All') }, ...(i.categories || [])];
@@ -198,6 +200,47 @@ function renderArticle(n) {
         <div class="md ${n.body_format === 'html' ? 'md-html' : ''}" translate="no">${side ? img : ''}${n.body_format === 'html' ? n.body : PortalMD.render(n.body)}</div>
     </article>`;
 }
+// ⬇️ downloads (2.41): a box at the side, all of them under /downloads
+const DLCAT = { software: '💾 Software', firmware: '🔧 Firmware', image: '💿 System image', docs: '📘 Manual & docs', config: '⚙️ Configuration', media: '🖼️ Pictures & media', other: '📦 Other' };
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const dlItem = (d, full) => `<a class="ps-dl" href="${esc(d.href)}" ${d.kind === 'link' ? 'target="_blank" rel="noopener"' : 'download'}>
+    ${d.logo ? `<img src="${esc(d.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<span class="ps-dl-tx"><span><b translate="no">${esc(d.title)}</b>${d.version && !d.title.includes(d.version) ? ` <span class="ps-dl-ver" translate="no">${esc(d.version)}</span>` : ''}</span>
+    <span class="dim">${d.kind === 'file' ? `📄 ${esc(d.filename)} · ${fmtSize(d.size)}` : `🔗 ${esc(t('Link'))}`}</span>
+    ${full && d.description ? `<span class="ps-dl-desc" translate="no">${esc(d.description)}</span>` : ''}${full && d.sha256 ? `<span class="dim ps-dl-sha" translate="no">SHA-256 ${esc(d.sha256)}</span>` : ''}</span><span class="ps-dl-go">⬇️</span></a>`;
+let DLS = null;
+async function loadDownloads() {
+    try { DLS = (await api('/api/portal/downloads')).items; } catch (e) { DLS = []; }
+    $('dlBox').hidden = !DLS.length || location.pathname.startsWith('/downloads') || $('dlBox').dataset.off === '1';
+    $('dlSide').innerHTML = DLS.slice(0, 5).map(d => dlItem(d, false)).join('');
+    return DLS;
+}
+function renderDownloads() {
+    const groups = {};
+    (DLS || []).forEach(d => (groups[d.category] = groups[d.category] || []).push(d));
+    $('newsList').innerHTML = `<article class="card news-full"><a class="btn small back" href="${esc((P.info && P.info.news_url) || '/portal')}">← ${esc(t('All news'))}</a>
+        <h2>⬇️ ${esc(t('Downloads'))}</h2>${Object.keys(groups).length ? Object.entries(groups).map(([c, l]) => `<h3>${esc(t(DLCAT[c] || c))}</h3><div class="ps-dl-list">${l.map(d => dlItem(d, true)).join('')}</div>`).join('')
+        : `<div class="dim">${esc(t('No downloads yet.'))}</div>`}</article>`;
+    $('moreBtn').hidden = true; if ($('catFilter')) $('catFilter').hidden = true;
+}
+// 📈 visitors (2.41): a page view and how long the page was looked at – sendBeacon, no cookie (the server never stores the IP)
+const BEACON = { n: 0, since: 0 };
+function beacon(t, extra) {
+    const body = JSON.stringify({ t, n: BEACON.n || 0, ...(extra || {}) });
+    try { if (!(navigator.sendBeacon && navigator.sendBeacon('/portal/beacon', new Blob([body], { type: 'text/plain' })))) fetch('/portal/beacon', { method: 'POST', body, keepalive: true }); } catch (e) { }
+}
+function beaconTime(kind) {
+    if (!BEACON.since) return;
+    const s = Math.round((Date.now() - BEACON.since) / 1000); BEACON.since = document.hidden ? 0 : Date.now();
+    if (s > 0) beacon(kind, { s });
+}
+function startBeacon() {
+    const m = location.pathname.match(/^\/news\/(\d+)/);
+    BEACON.n = m ? +m[1] : 0; BEACON.since = document.hidden ? 0 : Date.now();
+    beacon('view', { r: document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : '' });
+    setInterval(() => { if (!document.hidden) beaconTime('ping'); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) beaconTime('leave'); else BEACON.since = Date.now(); });
+    window.addEventListener('pagehide', () => beaconTime('leave'));
+}
 async function load(append) {
     const m = location.pathname.match(/^\/news\/(\d+)/);
     try {
@@ -206,7 +249,10 @@ async function load(append) {
         if (branding) applyTheme(branding.theme);
         P.info = d;
         renderHeader(d);
-        if (m) {
+        if (location.pathname.startsWith('/downloads')) {
+            renderHero(d); renderSide(d); renderWidgets(d);
+            await loadDownloads(); renderDownloads();
+        } else if (m) {
             const s = await api('/api/portal?offset=0').catch(() => null);
             if (s) { renderHero({ ...d, ...s }); renderSide(s); renderWidgets(s); }
             renderArticle(d.item);
@@ -236,8 +282,8 @@ $('moreBtn').addEventListener('click', () => { P.offset = P.items.length; load(t
 $('newsList').addEventListener('click', e => { const c = e.target.closest('.news-card'); if (c) location.href = '/news/' + c.dataset.id; });
 $('newsList').addEventListener('keydown', e => { const c = e.target.closest('.news-card'); if (c && e.key === 'Enter') location.href = '/news/' + c.dataset.id; });
 window.addEventListener('n8:lang', () => load(false));
-load(false); loadLinks();
-setInterval(() => { if (!location.pathname.startsWith('/news/') && !document.hidden && P.offset === 0) load(false); }, 30000);
+load(false); loadLinks(); loadDownloads(); startBeacon();
+setInterval(() => { if (!location.pathname.startsWith('/news/') && !location.pathname.startsWith('/downloads') && !document.hidden && P.offset === 0) load(false); }, 30000);
 
 // 🖼️ 2.34: pictures in the text open large (lightbox) – arrows/keys walk through the pictures of the article
 document.addEventListener('click', e => {

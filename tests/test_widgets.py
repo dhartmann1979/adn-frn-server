@@ -39,11 +39,11 @@ def fake_system(summary, key=KEY, got=None):
 
 def test_builtin_widgets_and_order(client):
     w = client.get("/api/admin/portal/widgets").json()["widgets"]
-    assert [x["kind"] for x in w] == ["frn_today", "frn_rooms", "frn_connect"]
+    assert [x["kind"] for x in w] == ["frn_today", "frn_rooms", "frn_connect", "downloads"]
     assert client.delete(f"/api/admin/portal/widgets/{w[0]['id']}", headers=H).status_code == 400   # only switched off
     ids = [w[2]["id"], w[0]["id"], w[1]["id"]]
     assert client.post("/api/admin/portal/widgets/order", json={"ids": ids}, headers=H).status_code == 200
-    assert [x["kind"] for x in client.get("/api/portal").json()["widgets"]] == ["frn_connect", "frn_today", "frn_rooms"]
+    assert [x["kind"] for x in client.get("/api/portal").json()["widgets"]] == ["frn_connect", "frn_today", "frn_rooms", "downloads"]
     client.post("/api/admin/portal/widgets", json={"id": w[1]["id"], "enabled": False}, headers=H)
     assert "frn_rooms" not in [x["kind"] for x in client.get("/api/portal").json()["widgets"]]
 

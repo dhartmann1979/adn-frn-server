@@ -153,6 +153,14 @@ FIELDS: List[Field] = [
           choices=[("right", "Right of the news"), ("left", "Left of the news")]),
     Field("portal.widget_interval", "portal", "Fetch live data every (seconds)", "int", 30,
           "How often the portal asks HBlink4, N8 Crosslink, N8 Hotspot and N8 Gateway – the answers are cached in SQLite", min=15, max=600),
+    # 2.41: 📈 visitor statistics of the portal page (pstats.py, geoip.py)
+    Field("stats.portal", "portal", "Count visitors of the portal page", "bool", True,
+          "Without cookies and without storing IP addresses: visitors per day, opened articles, time on the page, country/region"),
+    Field("stats.geoip", "portal", "Where visitors come from", "choice", "country",
+          "Local GeoIP database of DB-IP (CC BY 4.0), loaded once a month – regions need a bigger file (about 130 MB)",
+          choices=[("country", "Country"), ("region", "Country and region"), ("off", "Not at all")]),
+    Field("stats.portal_days", "portal", "Keep visitor statistics (days)", "int", 400, "", min=30, max=1000),
+    Field("stats.count_admins", "portal", "Count logged-in admins too", "bool", False, ""),
     # 2.40: 🤖 Claude & MCP – the authoring system for Claude (mcp.py); off until an admin switches it on
     Field("mcp.enabled", "mcp", "Claude & MCP on", "bool", False,
           "MCP access to the authoring system at /mcp – only with a token of its own (Portal → 🤖 Claude & MCP)"),

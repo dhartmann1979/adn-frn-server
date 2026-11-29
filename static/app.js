@@ -228,7 +228,7 @@ async function boot() {
         connectWS();
         loadToday();
         const h = location.hash.replace('#', '');
-        if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail)) showTab(t); else if (t === 'admin' && isAdmin()) showTab('admin', a); else if (t === 'account' && S.me) { history.replaceState(null, '', location.pathname); openAccount(); } }
+        if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail)) showTab(t); else if ((t === 'admin' || t === 'author') && isAdmin()) showTab(t, a); else if (t === 'account' && S.me) { history.replaceState(null, '', location.pathname); openAccount(); } }
     } catch (e) { console.error(e); setTimeout(boot, 3000); }
 }
 function renderHeader() {
@@ -240,6 +240,7 @@ function renderHeader() {
     const parts = [i.subtitle, i.address ? `<span class="addr">${esc(i.address)}</span>` : '', i.demo ? 'Demo' : ''].filter(Boolean);
     $('subtitle').innerHTML = parts.map(p => p.startsWith('<') ? p : esc(p)).join(' · ');
     $('tabAdminBtn').classList.toggle('hidden', !isAdmin());
+    if ($('tabAuthorBtn')) $('tabAuthorBtn').classList.toggle('hidden', !isAdmin());
     $('tabChatBtn').classList.toggle('hidden', !i.chat);
     if ($('tabMailBtn')) $('tabMailBtn').classList.toggle('hidden', !i.mail);
     if ($('tabNewsLink')) { $('tabNewsLink').classList.toggle('hidden', !i.portal); if (i.portal) $('tabNewsLink').href = i.portal.url; }
@@ -350,15 +351,19 @@ function confirmBox(text, okLabel, cls) {
 
 // ---------------------------------------------------------------- tabs
 function showTab(tab, sub) {
+    // ✍️ the authoring system is the admin area with only its own branch (2.41)
+    S.authorMode = tab === 'author';
+    if (S.authorMode && !(sub && AUTHOR_GROUP().items.some(i => i.id === String(sub).split(':')[0]))) sub = 'author';
     S.tab = tab;
     document.querySelectorAll('#mainTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['live', 'stats', 'stations', 'chat', 'mail', 'admin'].forEach(t => $('tab-' + t) && $('tab-' + t).classList.toggle('hidden', t !== tab));
+    ['live', 'stats', 'stations', 'chat', 'mail', 'admin'].forEach(t => $('tab-' + t) && $('tab-' + t).classList.toggle('hidden', t !== (tab === 'author' ? 'admin' : tab)));
+    document.body.classList.toggle('author-mode', S.authorMode);
     if (tab === 'stats') loadStats();
     if (tab === 'mail' && window.loadWebmail) loadWebmail();
     if (tab === 'stations') loadDirectory();
     if (tab === 'chat') loadChat();
-    if (tab === 'admin') showAdmin(sub || S.admin.tab);
-    history.replaceState(null, '', tab === 'live' ? location.pathname : '#' + tab + (tab === 'admin' ? '/' + (sub || S.admin.tab) : ''));
+    if (tab === 'admin' || tab === 'author') showAdmin(sub || (tab === 'author' ? 'author' : S.admin.tab));
+    history.replaceState(null, '', tab === 'live' ? location.pathname : '#' + tab + (tab === 'admin' || tab === 'author' ? '/' + (sub || S.admin.tab) : ''));
     hideTip();
 }
 $('mainTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
@@ -823,15 +828,21 @@ $('chatFilter').addEventListener('click', e => { const b = e.target.closest('but
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'mailsrv', 'mailboxes', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
+const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
+// ✍️ 2.41: the authoring system – its own menu item for admins (a hub: overview with visitors, news, gallery, downloads …),
+// the same branch also in the admin menu
+const AUTHOR_GROUP = () => ({ id: 'portal', label: '✍️ Authoring system', items: [{ id: 'author', label: '📊 Overview' }, { id: 'news', label: '📝 News' },
+    { id: 'gallery', label: '🗂️ Gallery' }, { id: 'downloads', label: '⬇️ Downloads' }, { id: 'portalcfg', label: '⚙️ Portal page' },
+    { id: 'widgets', label: '🧩 Widgets' }, { id: 'mcp', label: '🤖 Claude & MCP' }] });
 function adminGroups() {
     const G = N8Kit.nav.GROUPS;
+    if (S.authorMode) return [AUTHOR_GROUP()];
     return [
         { id: 'betrieb', label: G.betrieb, items: [{ id: 'settings', label: '⚙️ Settings',
             children: (S.admin.sections || []).map(sec => ({ id: 'settings:' + sec.id, label: sec.title })) }, { id: 'rooms', label: '🏠 Rooms' }, { id: 'lists', label: '🛡️ Server lists' },
             { id: 'accounts', label: '🔑 FRN accounts' }, { id: 'import', label: '📥 Import' }, { id: 'logs', label: '📜 Logs' }] },
         // 📰 Portal: news (only admins are authors) and the portal page with its own domain
-        { id: 'portal', label: '📰 Portal', items: [{ id: 'news', label: '📝 News' }, { id: 'gallery', label: '🗂️ Gallery' }, { id: 'portalcfg', label: '⚙️ Portal page' }, { id: 'widgets', label: '🧩 Widgets' }, { id: 'mcp', label: '🤖 Claude & MCP' }] },
+        AUTHOR_GROUP(),
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'audit', label: '📜 Protokoll' }] },
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'theme', label: '🎨 Theme' }, { id: 'links', label: '🔗 Links' }] },
         // ✉️ N8 Mail: Postfix, Dovecot, Rspamd – every dashboard user has a mailbox
@@ -845,9 +856,10 @@ function adminGroups() {
 }
 function showAdmin(a) {
     const [base, sub] = String(a || '').split(':');
-    if (!adminGroups().some(g => g.items.some(i => i.id === base))) a = 'settings';
+    if (!adminGroups().some(g => g.items.some(i => i.id === base))) a = S.authorMode ? 'author' : 'settings';
     S.admin.tab = a;
-    const nav = () => N8Kit.nav.tree($('adminNav'), adminGroups(), { active: a, key: 'frnadn-admin', onSelect: showAdmin });
+    const nav = () => N8Kit.nav.tree($('adminNav'), adminGroups(), { active: a, key: S.authorMode ? 'frnadn-author' : 'frnadn-admin', onSelect: showAdmin });
+    if (S.authorMode || S.tab === 'admin') history.replaceState(null, '', '#' + (S.authorMode ? 'author' : 'admin') + '/' + a);
     nav();
     const KIT = { users: 'access', sessions: 'access', audit: 'access', ports: 'net', domains: 'net' };   // N8 Kit 1.4
     const pane = base.startsWith('sys-') || KIT[base] ? 'sys' : base === 'backup' ? 'system' : (ADMIN_PANES.includes(base) ? base : 'settings');
@@ -863,7 +875,7 @@ function showAdmin(a) {
     } else if (pane === 'sys') loadSysView(base.slice(4));
     else ({ settings: loadSettings, rooms: loadRoomsAdmin, lists: loadLists, accounts: loadAccounts, users: loadUsers,
        system: loadSystem, theme: loadThemeAdmin, links: loadLinksAdmin, import: loadImportAdmin, logs: loadLogs, audit: loadAudit,
-       news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, maildmarc: loadMailDmarc,
+       news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, author: loadAuthorHub, downloads: loadDownloadsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, maildmarc: loadMailDmarc,
        maildns: loadMailDns, maildomains: loadMailDomains, dbcrypt: loadDbcryptAdmin })[pane]()
        .then(() => {
            if (pane === 'system') {             // 💾 Backup has its own entry like in the other N8 systems

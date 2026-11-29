@@ -30,6 +30,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import downloads as fdl
 from . import gallery, htmlsafe, mdlite
 from . import portal as fportal
 
@@ -38,8 +39,9 @@ SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 PREFIX = "n8mcp_"
 SCOPES = {"news.read": "read news (also drafts)", "news.write": "write and change drafts",
           "news.publish": "publish, withdraw and change published news", "gallery.read": "see the gallery and the N8schicht logo set",
-          "gallery.write": "upload pictures into the gallery"}
-DEFAULT_SCOPES = ("news.read", "news.write", "gallery.read", "gallery.write")
+          "gallery.write": "upload pictures into the gallery", "downloads.read": "see the download database",
+          "downloads.write": "add and change downloads (links or files)"}
+DEFAULT_SCOPES = ("news.read", "news.write", "gallery.read", "gallery.write", "downloads.read", "downloads.write")
 RATE = 64                     # calls per minute and token
 MAX_BODY = 12 * 1024 * 1024
 SYSTEMS = ("n8schicht", "frn", "hblink4", "crosslink", "hotspot", "gateway", "mail", "portal", "client", "walkitalki", "aprs", "stats")
@@ -155,6 +157,14 @@ IMAGES = {"type": "array", "maxItems": 12, "description": "Pictures for the arti
           "items": {"type": "object", "additionalProperties": False, "properties": {
               "data": STR, "gallery_id": {"type": "integer"}, "caption": STR, "name": STR,
               "position": {"type": "string", "enum": ["center", "left", "right"]}, "width": {"type": "integer", "minimum": 10, "maximum": 100}}}}
+DOWNLOAD = {"type": "object", "additionalProperties": False, "properties": {
+    "id": {"type": "integer", "description": "Change this entry (omit for a new one)."},
+    "title": {"type": "string", "maxLength": 140}, "description": {"type": "string", "maxLength": 4000}, "version": {"type": "string", "maxLength": 40},
+    "category": {"type": "string", "enum": [c for c, _ in fdl.CATEGORIES]}, "system": {"type": "string", "enum": [x for x in fdl.SYSTEMS if x]},
+    "kind": {"type": "string", "enum": ["link", "file"], "description": "link (DEFAULT): only an address, e.g. the GitHub release asset. "
+             "file: the file itself is stored on the portal (data = base64, at most 50 MB; over MCP about 8 MB)."},
+    "url": {"type": "string", "description": "For kind=link: https://…"}, "data": {"type": "string", "description": "For kind=file: base64 or data URL."},
+    "filename": {"type": "string"}, "published": {"type": "boolean", "description": "Visible on the portal page – needs the right news.publish."}}}
 NEWS_FIELDS = {
     "title": {"type": "string", "maxLength": 140}, "teaser": {"type": "string", "maxLength": 400, "description": "Short summary on the card."},
     "body": {"type": "string", "description": "The text. Markdown (default) or HTML (only formats; pictures only /api/portal/media/<id>)."},
@@ -191,8 +201,17 @@ TOOLS = [
                         "highlights": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 300}},
                         "changelog": {"type": "string", "maxLength": 60000, "description": "Markdown (headings, lists, **bold**, `code`, links)."},
                         "images": IMAGES, "link": {"type": "string", "description": "Release or repository address (https://…)."},
+                        "downloads": {"type": "array", "maxItems": 10, "items": DOWNLOAD,
+                                      "description": "Downloads of this release – put into the download database (link by default) and listed in the article."},
                         "category": {"type": "string", "enum": [c for c, _ in fportal.CATEGORIES]}, "pinned": {"type": "boolean"},
                         "publish": {"type": "boolean"}}, ["system", "version", "changelog"])},
+    {"name": "downloads_list", "scope": "downloads.read", "title": "Show the downloads",
+     "description": "The download database (title, version, kind link/file, published, clicks).",
+     "inputSchema": _s({"query": STR}, []), "annotations": {"readOnlyHint": True}},
+    {"name": "download_save", "scope": "downloads.write", "title": "Add or change a download",
+     "description": "Put a download into the download database – as LINK (default; just the address, e.g. a GitHub release asset) or "
+                    "as FILE (stored on the portal). Not visible to visitors until published (right news.publish).",
+     "inputSchema": DOWNLOAD},
     {"name": "gallery_list", "scope": "gallery.read", "title": "Show the gallery",
      "description": "Pictures, icons and logos of the gallery (id, name, kind, size, address). kind: image | icon | logo.",
      "inputSchema": _s({"kind": {"type": "string", "enum": ["", "image", "icon", "logo"]}, "query": STR}, []),
@@ -247,6 +266,29 @@ def _place_images(c: Ctx, token: Dict[str, Any], images: List[Dict[str, Any]], p
         cap = f'<p style="text-align: center"><i>{mdlite.inline(str(im["caption"]))}</i></p>' if im.get("caption") and pos == "center" else ""
         out.append(f'<p><img src="/api/portal/media/{mid}" alt="{alt}" style="{style}; height: auto" data-wrap="{pos}" data-gap="16"></p>{cap}')
     return out
+
+
+def _download(c: Ctx, token: Dict[str, Any], a: Dict[str, Any]) -> Dict[str, Any]:
+    _need(token, "downloads.write")
+    if a.get("published"):
+        _need(token, "news.publish")
+    old = fdl.get(c.db, int(a["id"])) if a.get("id") else None
+    if old and old["published"]:
+        _need(token, "news.publish")
+    kind = a.get("kind") or (old or {}).get("kind") or "link"
+    if kind == "file" and not a.get("data") and not (old and old["kind"] == "file"):
+        raise McpError("kind=file needs data (base64) – or use kind=link with url (the default).")
+    try:
+        d = fdl.save(c.db, {**a, "kind": kind, "published": False if kind == "file" and a.get("data") else a.get("published", (old or {}).get("published", False))},
+                     c.user["username"])
+        if kind == "file" and a.get("data"):
+            d = fdl.put_file_b64(c.db, d["id"], a["data"], str(a.get("filename") or a.get("title") or "download.bin"))
+            if a.get("published"):
+                d = fdl.save(c.db, {"id": d["id"], "published": True}, c.user["username"])
+    except fdl.DownloadError as e:
+        raise McpError(f"Download: {e}")
+    c.audit("mcp_download", f"#{d['id']} {d['title'][:60]} ({d['kind']}{', published' if d['published'] else ''})")
+    return {k: v for k, v in d.items() if k not in ("created_by", "updated_by")}
 
 
 def _body(fields: Dict[str, Any]) -> str:
@@ -350,6 +392,12 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         gh = re.match(r"^(https://github\.com/[\w.-]+/[\w.-]+)", str(a.get("link") or ""))
         parts.append("<h3>📋 Alle Änderungen</h3>" + mdlite.to_html(str(a["changelog"]), shift=1, base=f"{gh.group(1)}/blob/HEAD/" if gh else ""))
         parts += pics[1:]
+        dls = [_download(c, token, {**x, "system": x.get("system") or sysid, "version": x.get("version") or version,
+                                    "published": bool(a.get("publish")) and x.get("published", True)}) for x in (a.get("downloads") or [])[:10]]
+        if dls:
+            parts.append("<h3>⬇️ Downloads</h3><ul>" + "".join(
+                f'<li><a href="{d["href"]}">{mdlite.inline(d["title"])}</a>' + (f' – {mdlite.inline(d["version"])}' if d["version"] else "")
+                + (f' <i>({d["filename"]}, {round(d["size"] / 1048576, 1)} MB)</i>' if d["kind"] == "file" else "") + "</li>" for d in dls) + "</ul>")
         link = str(a.get("link") or "")
         if link:
             if not re.match(r"^https://[^\s\"'<>]{3,300}$", link):
@@ -374,6 +422,13 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         c.audit("mcp_release", f"#{n['id']} {product} {version} ({'published' if n['published'] else 'draft'})")
         c.changed()
         return {**_summary(n), "updated_existing": bool(old_n)}
+    if name == "downloads_list":
+        return {"items": [{k: v for k, v in d.items() if k not in ("created_by", "updated_by")}
+                          for d in fdl.list_all(db, False, "", str(a.get("query") or "")[:60])]}
+    if name == "download_save":
+        d = _download(c, token, a)
+        c.changed()
+        return d
     if name == "gallery_list":
         return {"items": gallery.list_items(db, str(a.get("kind") or ""), str(a.get("query") or "")[:60])[:200]}
     if name == "gallery_upload":

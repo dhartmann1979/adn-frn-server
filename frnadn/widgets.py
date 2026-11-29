@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 
 from . import n8feed
 
-BUILTIN = {"frn_today": "📊 Today", "frn_rooms": "🎙️ Rooms", "frn_connect": "📻 Connect"}
+BUILTIN = {"frn_today": "📊 Today", "frn_rooms": "🎙️ Rooms", "frn_connect": "📻 Connect", "downloads": "⬇️ Downloads"}
 REMOTE = {"hblink4": "📡 HBlink4 DMR", "crosslink": "🔀 N8 Crosslink", "hotspot": "📶 N8 Hotspot", "gateway": "🛰️ N8 Gateway"}
 LOCAL_ONLY = ("hotspot", "gateway")
 KINDS = {**BUILTIN, **REMOTE}
@@ -30,7 +30,7 @@ class WidgetError(Exception):
 
 
 def ensure_builtin(db) -> None:
-    """The three boxes of the own FRN server exist once – the first time in the order of before."""
+    """The built-in boxes (own FRN server, downloads) exist once – the first time in the order of before."""
     have = {r["kind"] for r in db.q("SELECT kind FROM portal_widgets")}
     pos = (db.q("SELECT COALESCE(MAX(position), -1) p FROM portal_widgets")[0]["p"] or 0) + 1 if have else 0
     for kind in BUILTIN:

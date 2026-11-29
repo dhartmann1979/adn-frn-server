@@ -226,6 +226,53 @@ CREATE TABLE IF NOT EXISTS media (              -- 2.39: 🗂️ gallery of the 
 );
 CREATE INDEX IF NOT EXISTS media_kind ON media(kind);
 
+CREATE TABLE IF NOT EXISTS downloads (          -- 2.41: ⬇️ download database of the authoring system (downloads.py)
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category    TEXT NOT NULL DEFAULT 'software',
+    kind        TEXT NOT NULL DEFAULT 'link',   -- link | file
+    url         TEXT NOT NULL DEFAULT '',
+    filename    TEXT NOT NULL DEFAULT '',
+    mime        TEXT NOT NULL DEFAULT '',
+    size        INTEGER NOT NULL DEFAULT 0,
+    sha256      TEXT NOT NULL DEFAULT '',
+    version     TEXT NOT NULL DEFAULT '',
+    system      TEXT NOT NULL DEFAULT '',        -- N8schicht system (logo)
+    published   INTEGER NOT NULL DEFAULT 0,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    hits        INTEGER NOT NULL DEFAULT 0,
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL,
+    created_by  TEXT NOT NULL DEFAULT '',
+    updated_by  TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS download_files (     -- 2.41: the file of a download (only on this server, not synced to the backup)
+    download_id INTEGER PRIMARY KEY,
+    data        BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS portal_visits (      -- 2.41: 📈 visitors of the portal page per day (pstats.py) – no IP, no cookie
+    day      TEXT NOT NULL,
+    vid      TEXT NOT NULL,                     -- hash with a salt of the day that only lives in memory
+    country  TEXT NOT NULL DEFAULT '',
+    region   TEXT NOT NULL DEFAULT '',
+    first_ts REAL NOT NULL,
+    last_ts  REAL NOT NULL,
+    views    INTEGER NOT NULL DEFAULT 0,
+    articles INTEGER NOT NULL DEFAULT 0,        -- different articles opened
+    dur      REAL NOT NULL DEFAULT 0,           -- seconds the page was looked at
+    ref      TEXT NOT NULL DEFAULT '',          -- host the visitor came from
+    PRIMARY KEY (day, vid)
+);
+CREATE TABLE IF NOT EXISTS portal_reads (
+    day     TEXT NOT NULL,
+    vid     TEXT NOT NULL,
+    news_id INTEGER NOT NULL,
+    views   INTEGER NOT NULL DEFAULT 0,
+    dur     REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, vid, news_id)
+);
+
 CREATE TABLE IF NOT EXISTS mcp_tokens (         -- 2.40: 🤖 tokens for Claude & MCP (mcp.py) – only the SHA-256 of the token is stored
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
@@ -259,7 +306,7 @@ CREATE TABLE IF NOT EXISTS mail_signatures (    -- 2.38: signatures of the webma
 );
 CREATE TABLE IF NOT EXISTS portal_widgets (     -- portal page: widgets at the side (widgets.py), cache of the live data of other N8 systems
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,                         -- frn_today | frn_rooms | frn_connect | hblink4 | crosslink | hotspot | gateway
+    kind TEXT NOT NULL,                         -- frn_today | frn_rooms | frn_connect | downloads | hblink4 | crosslink | hotspot | gateway
     title TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL DEFAULT '',               -- dashboard address of the other system (asked over n8feed.py)
     key TEXT NOT NULL DEFAULT '',               -- sync key of that system

@@ -49,6 +49,9 @@ from . import htmlsafe
 from . import dav as fdav
 from . import gallery as fgallery
 from . import mcp as fmcp
+from . import downloads as fdl
+from . import pstats as fpstats
+from .geoip import GeoIP
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
 from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
@@ -368,6 +371,13 @@ async def dashboard_page():
 
 @app.get("/portal")
 async def portal_page():
+    if not ctx.settings.get("portal.enabled"):
+        return RedirectResponse("/", status_code=302)
+    return _page("portal.html")
+
+
+@app.get("/downloads")
+async def portal_downloads_page():
     if not ctx.settings.get("portal.enabled"):
         return RedirectResponse("/", status_code=302)
     return _page("portal.html")
@@ -1368,6 +1378,153 @@ async def api_portal_body_image(iid: int, request: Request):
         raise HTTPError(404, "No such picture.")
     return Response(img[1], media_type=img[0], headers={"Cache-Control": "private, no-cache" if admin else "public, max-age=86400",
                                                         "X-Content-Type-Options": "nosniff"})
+
+
+# ---------------------------------------------------------------- ✍️ authoring system: 📈 visitors, ⬇️ downloads (2.41)
+_tracker = fpstats.Tracker()
+_geo: Optional[GeoIP] = None
+
+
+def _geoip() -> GeoIP:
+    global _geo
+    if _geo is None:
+        _geo = GeoIP(DATA)
+    return _geo
+
+
+@app.post("/portal/beacon")
+async def portal_beacon(request: Request):
+    """📈 Page view / time on the page from the portal page (navigator.sendBeacon) – no cookie, the IP is never stored."""
+    s = ctx.settings.all()
+    if not s.get("stats.portal", True) or not s.get("portal.enabled"):
+        return Response(status_code=204)
+    raw = await request.body()
+    if len(raw) > 2048:
+        return Response(status_code=204)
+    if not s.get("stats.count_admins") and is_admin(user_of(request)):
+        return Response(status_code=204)
+    try:
+        ev = json.loads(raw or b"{}")
+    except ValueError:
+        return Response(status_code=204)
+    if isinstance(ev, dict):
+        level = s.get("stats.geoip") or "country"
+        await asyncio.to_thread(_tracker.event, ctx.db, _geoip(), ip_of(request), request.headers.get("user-agent", ""), ev, level)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/admin/author/stats")
+async def author_stats(request: Request, days: int = 30):
+    need_admin(request)
+    r = await asyncio.to_thread(fpstats.report, ctx.db, days)
+    s = ctx.settings.all()
+    level = s.get("stats.geoip") or "country"
+    r["geoip"] = {**_geoip().status(level), "level": level}
+    r["enabled"] = bool(s.get("stats.portal", True))
+    r["news"] = {"published": ctx.db.q("SELECT COUNT(*) n FROM news WHERE published=1")[0]["n"],
+                 "drafts": ctx.db.q("SELECT COUNT(*) n FROM news WHERE published=0")[0]["n"]}
+    r["gallery"] = await asyncio.to_thread(fgallery.counts, ctx.db)
+    r["downloads"] = {"count": ctx.db.q("SELECT COUNT(*) n FROM downloads")[0]["n"],
+                      "hits": ctx.db.q("SELECT COALESCE(SUM(hits),0) n FROM downloads")[0]["n"]}
+    r["mcp"] = {"enabled": bool(s.get("mcp.enabled")), "tokens": ctx.db.q("SELECT COUNT(*) n FROM mcp_tokens WHERE revoked=0")[0]["n"]}
+    return r
+
+
+@app.post("/api/admin/author/geoip")
+async def author_geoip_update(request: Request):
+    u = need_admin(request)
+    level = ctx.settings.get("stats.geoip") or "country"
+    if level == "off":
+        raise HTTPError(400, "Where visitors come from is switched off.")
+    res = await asyncio.to_thread(_geoip().update, level, True)
+    ctx.auth.audit("geoip_update", u["username"], f"{level}: {res}", ip_of(request))
+    if res == "error":
+        raise HTTPError(502, _geoip().error)
+    return {"ok": True, "result": res, "status": _geoip().status(level)}
+
+
+async def author_daily() -> None:
+    """Once a day: delete old visitor statistics; once a month: fetch the GeoIP database."""
+    await asyncio.sleep(60)
+    while True:
+        try:
+            s = ctx.settings.all()
+            await asyncio.to_thread(fpstats.cleanup, ctx.db, s.get("stats.portal_days") or 400)
+            level = s.get("stats.geoip") or "country"
+            if s.get("stats.portal", True) and level != "off" and not DEMO:
+                await asyncio.to_thread(_geoip().update, level, False)
+        except Exception as e:  # noqa: BLE001
+            log.warning("author daily: %s", e)
+        await asyncio.sleep(86400)
+
+
+@app.get("/api/portal/downloads")
+async def portal_downloads(request: Request, category: str = ""):
+    if not ctx.settings.get("portal.enabled"):
+        raise HTTPError(404, "The portal page is switched off.")
+    return {"items": await asyncio.to_thread(fdl.list_all, ctx.db, True, category), "categories": fdl.CATEGORIES}
+
+
+@app.get("/dl/{did}")
+async def download_get(did: int, request: Request):
+    """⬇️ A download: count, then forward to the link or send the file (as attachment, never shown as a page)."""
+    admin = is_admin(user_of(request))
+    d = await asyncio.to_thread(fdl.get, ctx.db, did)
+    if not d or (not d["published"] and not admin):
+        raise HTTPError(404, "No such download.")
+    if not admin:
+        await asyncio.to_thread(fdl.hit, ctx.db, did)
+    if d["kind"] == "link":
+        return RedirectResponse(d["url"], status_code=302, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    f = await asyncio.to_thread(fdl.file_of, ctx.db, did, not admin)
+    if not f:
+        raise HTTPError(404, "The file is not on this server.")
+    from urllib.parse import quote
+    return Response(f[1], media_type=f[0]["mime"] or "application/octet-stream", headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f[0]['filename'])}", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "no-store", "X-SHA256": f[0]["sha256"]})
+
+
+@app.get("/api/admin/downloads")
+async def admin_downloads(request: Request, q: str = ""):
+    need_admin(request)
+    return {"items": await asyncio.to_thread(fdl.list_all, ctx.db, False, "", q.strip()[:60]), "categories": fdl.CATEGORIES,
+            "systems": [x for x in fdl.SYSTEMS if x], "max_file": fdl.MAX_FILE}
+
+
+@app.post("/api/admin/downloads")
+async def admin_download_save(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        d = await asyncio.to_thread(fdl.save, ctx.db, b, u["username"])
+    except (fdl.DownloadError, ValueError) as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("download_saved", u["username"], f"#{d['id']} {d['title'][:60]} ({d['kind']}{', published' if d['published'] else ''})", ip_of(request))
+    return {"ok": True, "item": d}
+
+
+@app.post("/api/admin/downloads/{did}/file")
+async def admin_download_file(did: int, request: Request):
+    u = need_admin(request)
+    data = await request.body()
+    from urllib.parse import unquote
+    name = unquote(request.headers.get("x-filename", "") or "download.bin")
+    try:
+        d = await asyncio.to_thread(fdl.put_file, ctx.db, did, data, name, request.headers.get("content-type", ""))
+    except fdl.DownloadError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("download_file", u["username"], f"#{did} {d['filename']} ({d['size'] // 1024} KB, sha256 {d['sha256'][:12]}…)", ip_of(request))
+    return {"ok": True, "item": d}
+
+
+@app.delete("/api/admin/downloads/{did}")
+async def admin_download_delete(did: int, request: Request):
+    u = need_admin(request)
+    if not await asyncio.to_thread(fdl.delete, ctx.db, did):
+        raise HTTPError(404, "No such download.")
+    ctx.auth.audit("download_deleted", u["username"], f"#{did}", ip_of(request))
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- 🤖 Claude & MCP for the authoring system (2.40, mcp.py)
@@ -4178,6 +4335,7 @@ async def _startup() -> None:
     ctx.tasks.append(asyncio.ensure_future(cluster_hourly()))
     ctx.tasks.append(asyncio.ensure_future(cluster_auto_return()))
     ctx.tasks.append(asyncio.ensure_future(widget_loop()))
+    ctx.tasks.append(asyncio.ensure_future(author_daily()))
     pend = _cluster_get("cluster.return_pending")
     if pend:                                           # dashboard restarted while stations were sent back: start FRN again
         ctx.tasks.append(asyncio.ensure_future(_return_restart(float(pend.get("start_at") or 0))))

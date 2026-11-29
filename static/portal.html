@@ -39,6 +39,7 @@
             <a class="tab-link" href="/dashboard" id="tabStations" data-hash="#stations">📇 <span class="t-long">Stations</span><span class="t-short">Stations</span></a>
             <a class="tab-link hidden" href="/dashboard" id="tabChat" data-hash="#chat">💬 Chat</a>
             <a class="tab-link hidden" href="/dashboard" id="tabMail" data-hash="#mail">✉️ Mail</a>
+            <a class="tab-link hidden n8-menu-admin" href="/dashboard" id="tabAuthor" data-hash="#author">✍️ Authoring system</a>
             <a class="tab-link hidden n8-menu-admin" href="/dashboard" id="tabAdmin" data-hash="#admin">⚙️ Admin</a>
         </nav>
         <div class="chips">
@@ -81,6 +82,11 @@
                     <h3>🎙️ Rooms <span class="badge" id="liveOnline"></span></h3>
                     <div id="liveRooms"></div>
                     <a class="btn ps-cta" id="liveBtn" href="/">🎙️ Open the live dashboard</a>
+                </div>
+                <div class="card ps-box" id="dlBox" hidden>
+                    <h3>⬇️ Downloads</h3>
+                    <div id="dlSide"></div>
+                    <a class="btn ps-cta" href="/downloads">⬇️ All downloads</a>
                 </div>
                 <div class="card ps-box" id="connectBox">
                     <h3>📻 Connect</h3>
