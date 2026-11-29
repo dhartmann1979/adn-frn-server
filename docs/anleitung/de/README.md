@@ -89,6 +89,8 @@ Unter **🖥️ System → 💾 Backup** ① erstellst du eine verschlüsselte S
 
 In der Stationsliste von **🎙️ Live** steht vor dem Rufzeichen die Rolle: 👑 *Owner* (Besitzer des Servers), 👑 *Room owner* (Besitzer des Raums) oder 🛡️ *Admin*. Ein Klick auf die Station zeigt sie auch in der Detailansicht. Vergibt der Owner Admin-Rechte (z. B. im N8-Client unter *Verwalten*), erscheint 🛡️ sofort – die Station muss sich nicht neu anmelden. Stationen mit dem **N8-Client** (ab 1.22.0) tragen hinter dem Rufzeichen das N8-Abzeichen; die Detailansicht nennt Version, System und Betriebsart. Der Client meldet sich dafür selbst beim Portal – an der FRN-Anmeldung ändert sich nichts, einstellen musst du nichts.
 
+**Fehlt das N8-Abzeichen?** (seit 2.47.1 / Client 1.23.1) Im N8-Client steht unter *Konto & Server → Am Server als N8-Client erkennbar sein*, was das Portal geantwortet hat. Läuft das Portal unter einer anderen Adresse als der FRN-Server, trägt man sie dort unter **N8-Portal-Adresse** ein. Als Admin siehst du abgelehnte Meldungen im Ereignisprotokoll und die letzten Meldungen unter `/api/admin/n8hello`.
+
 ---
 
 📖 Ausführliche Beschreibung (Deutsch): [docs/de/installation.md](../../../docs/de/installation.md)

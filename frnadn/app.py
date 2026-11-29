@@ -2261,6 +2261,19 @@ async def api_n8_hello(request: Request):
         raise HTTPError(e.status, e.msg)
 
 
+@app.get("/api/n8/hello")
+async def api_n8_hello_probe(request: Request):
+    """2.47.1: an N8-Client finds out that this address is the portal of the FRN server (and which version it runs)."""
+    return {"ok": True, "n8hello": 1, "version": __version__}
+
+
+@app.get("/api/admin/n8hello")
+async def api_admin_n8hello(request: Request):
+    """2.47.1: the last N8-Client hellos with their result – why is a station not shown as N8-Client?"""
+    need_admin(request)
+    return {"entries": ctx.n8hello.recent()}
+
+
 @app.get("/api/chat")
 async def api_chat(request: Request, limit: int = 100):
     u = need_view(request)

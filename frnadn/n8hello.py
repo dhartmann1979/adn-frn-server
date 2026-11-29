@@ -50,6 +50,11 @@ def _ip(s: str) -> Optional[ipaddress._BaseAddress]:
     return a
 
 
+def norm_id(s: str) -> str:
+    """"~bf8d~", " bf8d", "BF8D" are the same client ID."""
+    return str(s or "").strip().strip("~").strip().lower()
+
+
 def same_origin(peer: str, remote: str) -> bool:
     """False only when both addresses are known, of the same family and different. Loopback (a station on the server
     itself, a proxy that hides the client) and IPv4 ↔ IPv6 (dual stack: FRN over IPv4, HTTPS over IPv6) cannot be
@@ -64,6 +69,8 @@ class Hello:
     def __init__(self, live):
         self.live = live
         self.hits: Dict[str, Deque[float]] = {}
+        self.log: Deque[Dict[str, Any]] = collections.deque(maxlen=50)
+        self._told: Dict[Tuple[Any, Any], float] = {}
 
     def _limit(self, ip: str) -> None:
         now = time.time()
@@ -93,24 +100,71 @@ class Hello:
         return call, cid, room, {"name": name, "version": version, "os": os_ if os_ in OS else "other",
                                  "mode": mode if mode in MODES else "client"}
 
+    def _find(self, call: str, cid: str, room_name: str):
+        """2.47.1: the station of a hello. The room the client names first (exactly, then ignoring case), then every room –
+        a client that switched rooms or spells the room differently is still found. A station matches by callsign and
+        ID; one whose ID the portal does not know (dashboard started after the login) by callsign alone."""
+        srv = self.live.server
+        rooms = list(srv.rooms.values()) if srv else []
+        rooms.sort(key=lambda r: (r.name != room_name, r.name.casefold() != room_name.casefold()))
+        loose = None
+        for room in rooms:
+            for x in room.clients:
+                if x.is_parrot or (x.callsign or "").upper() != call:
+                    continue
+                if x.cid and norm_id(x.cid) == norm_id(cid):
+                    return room, x, True
+                if not x.cid and loose is None:
+                    loose = (room, x, False)
+        return loose or (None, None, False)
+
     def hello(self, b: Dict[str, Any], remote: str) -> Dict[str, Any]:
+        info: Dict[str, Any] = {"ts": time.time(), "ip": remote, "callsign": str(b.get("callsign") or "")[:24].upper(),
+                                "room": str(b.get("room") or "")[:64], "version": str(b.get("version") or "")[:24],
+                                "os": str(b.get("os") or "")[:12]}
+        try:
+            res = self._hello(b, remote, info)
+            info.update(status=200, reason="ok")
+            return res
+        except HelloError as e:
+            info.update(status=e.status, reason=e.msg)
+            if e.status != 429:
+                self._refused(info)
+            raise
+        finally:
+            self.log.appendleft(info)
+
+    def _refused(self, info: Dict[str, Any]) -> None:
+        """A refused hello lands in the event log – once per station and reason in ten minutes."""
+        key = (info.get("callsign"), info.get("status"))
+        now = time.time()
+        if now - self._told.get(key, 0) < 600:
+            return
+        self._told[key] = now
+        try:
+            self.live._event("denied", f"N8-Client {info.get('version')} of {info.get('callsign') or '?'} not recognised "
+                                       f"({info.get('status')}: {info.get('reason')}) · {info.get('ip')}", info.get("room") or "")
+        except Exception:
+            pass
+
+    def _hello(self, b: Dict[str, Any], remote: str, info: Dict[str, Any]) -> Dict[str, Any]:
         self._limit(remote or "?")
         call, cid, room_name, app = self.check(b)
-        srv = self.live.server
-        room = srv.rooms.get(room_name) if srv else None
-        c = None
-        for x in (room.clients if room else ()):
-            if x.callsign == call and not x.is_parrot and (not x.cid or x.cid == cid):
-                c = x
-                break
+        room, c, by_id = self._find(call, cid, room_name)
         if c is None:
             raise HelloError(404, "This station is not online in this room (yet).")
-        if not same_origin(c.peer, remote):
+        # The ID of the login is the proof. Only a station whose ID the portal never saw is compared by address.
+        if not by_id and not same_origin(c.peer, remote):
             raise HelloError(403, "The request does not come from the address of the FRN connection.")
+        info["room"] = room.name
         first = c.app.get("version") != app["version"]
         c.app = {**app, "ts": time.time()}
         self.live.n8_hello(room.name, c, first)
         return {"ok": True, "room": room.name, "role": role_of(c.access), "stations": self.stations(room)}
+
+    def recent(self) -> List[Dict[str, Any]]:
+        """The last hellos with their result – for the admins (why is a station not shown as N8-Client?)."""
+        return list(self.log)
 
     @staticmethod
     def stations(room) -> List[Dict[str, Any]]:

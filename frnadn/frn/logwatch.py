@@ -200,7 +200,7 @@ class LogWatch:
         self.java = java                       # JavaServer (status, version)
         self.rooms: Dict[str, RoomState] = {}
         self.pending: Dict[str, Dict[str, Any]] = {}        # operator name -> CTRequest details
-        self.ips: Deque[str] = collections.deque(maxlen=50)
+        self.ips: Deque[Tuple[float, str]] = collections.deque(maxlen=50)   # (time, address) of "socket connect from ip …"
         self.listen: List[str] = []
         self.started: Optional[float] = None
         self.error = ""
@@ -435,7 +435,7 @@ class LogWatch:
                     state_changed = True
                     continue
                 if msg.startswith("socket connect from ip "):
-                    self.ips.append(msg.rsplit(" ", 1)[-1])
+                    self.ips.append((ts, msg.rsplit(" ", 1)[-1]))
                     continue
                 if msg.startswith("CTRequest ["):
                     d = dict(CT_RE.findall(msg[len("CTRequest ["):].rstrip("]")))
@@ -447,7 +447,7 @@ class LogWatch:
                     self.pending[on] = {"email": d.get("email_address", "").lower(), "client": ctype,
                                         "band": d.get("band_channel", ""), "descr": d.get("description", ""),
                                         "country": d.get("country", ""), "city": d.get("city", ""), "room": d.get("network", ""),
-                                        "peer": self.ips.popleft() if self.ips else "", "ts": ts}
+                                        "peer": self._peer(ts), "ts": ts}
                     if len(self.pending) > 500:
                         for k in list(self.pending)[:100]:
                             self.pending.pop(k, None)
@@ -459,6 +459,17 @@ class LogWatch:
                 log.exception("log line: %s", line)
         if state_changed:
             self._state_changed()
+
+    def _peer(self, ts: float) -> str:
+        """2.47.1: the address of a login = the latest "socket connect" right before its CTRequest. Before, the oldest
+        waiting address was taken – connections that never log in (keep-alive check of n8-admin.sh, port scanners,
+        the SystemManager) piled up and every later station got an address of someone else."""
+        ip = ""
+        while self.ips:
+            t, a = self.ips.pop()
+            if not ip and ts - t <= 30:
+                ip = a
+        return ip
 
     def _client_line(self, room_name: str, on: str, rest: str, ts: float) -> None:
         m = RESP_RE.match(rest)

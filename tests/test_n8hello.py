@@ -72,7 +72,10 @@ def test_hello_marks_station_and_returns_roles(client):
 def test_hello_is_checked(client):
     assert client.post("/api/n8/hello", json=hello()).status_code == 403                                  # X-N8 header
     assert client.post("/api/n8/hello", json=hello(id="~ffff~"), headers=H).status_code == 404            # wrong ID
-    assert client.post("/api/n8/hello", json=hello(room="Nachtschicht Ü"), headers=H).status_code == 404  # other room
+    # 2.47.1: a client that names another room is still found in the room it is online in
+    r = client.post("/api/n8/hello", json=hello(room="Nachtschicht Ü"), headers=H)
+    assert r.status_code == 200 and r.json()["room"] == "Test"
+    assert client.post("/api/n8/hello", json=hello(id="bf8d", callsign="dl1aaa"), headers=H).status_code == 200   # ID without ~
     assert client.post("/api/n8/hello", json=hello(callsign="DL9ZZZ"), headers=H).status_code == 404
     assert client.post("/api/n8/hello", json=hello(version="1.0; rm -rf"), headers=H).status_code == 400
     assert client.post("/api/n8/hello", json=hello(name="Other"), headers=H).status_code == 400
@@ -84,15 +87,58 @@ def test_hello_is_checked(client):
 def test_hello_wrong_address_and_rate_limit(app_mod):
     app_mod.ctx.server.feed_main(LOG.splitlines())
     h = n8hello.Hello(app_mod.ctx.live)
+    # 2.47.1: the ID of the login is the proof – another address (proxy, IPv6, mobile network) does not matter
+    assert h.hello(hello(callsign="DL2BBB", id="~c001~"), "198.51.100.8")["ok"]
+    # a station whose ID the portal does not know is compared by address
+    c = next(x for x in app_mod.ctx.server.rooms["Test"].clients if x.callsign == "DL2BBB")
+    c.cid = ""
     with pytest.raises(n8hello.HelloError) as e:
         h.hello(hello(callsign="DL2BBB", id="~c001~"), "198.51.100.8")
     assert e.value.status == 403
     assert h.hello(hello(callsign="DL2BBB", id="~c001~"), "198.51.100.7")["ok"]
+    assert [x["status"] for x in h.recent()[:3]] == [200, 403, 200]
+    assert any("not recognised (403" in e["text"] for e in app_mod.ctx.live.events)
     for _ in range(n8hello.PER_MINUTE):
         h.hello(hello(), "198.51.100.9")
     with pytest.raises(n8hello.HelloError) as e:
         h.hello(hello(), "198.51.100.9")
     assert e.value.status == 429
+
+
+STALE = """2026-11-29 16:05:00,000 INFO  - socket connect from ip 203.0.113.50
+2026-11-29 16:05:30,000 INFO  - socket connect from ip 127.0.0.1
+2026-11-29 16:06:00,000 INFO  - socket connect from ip 203.0.113.51
+2026-11-29 16:06:10,000 INFO  - socket connect from ip 198.51.100.20
+2026-11-29 16:06:10,100 INFO  - CTRequest [version=2014003, email_address=d@example.org, password=********, operator_name=DL4DDD, Dora, client_type=2, band_channel=PC Only, description=, country=Germany, city=Kiel, network=Test]
+2026-11-29 16:06:10,200 INFO  - {Test [DL4DDD, Dora]}: server response: AL=OK, NT=Test, ID=~d004~, MT=
+2026-11-29 16:06:10,300 INFO  - {Test [DL4DDD, Dora]}: >>> CLIENT CONNECT <<<
+2026-11-29 16:07:10,100 INFO  - CTRequest [version=2014003, email_address=e@example.org, password=********, operator_name=DL5EEE, Emil, client_type=2, band_channel=PC Only, description=, country=Germany, city=Ulm, network=Test]
+2026-11-29 16:07:10,300 INFO  - {Test [DL5EEE, Emil]}: >>> CLIENT CONNECT <<<
+"""
+
+
+def test_peer_is_the_latest_connect(app_mod):
+    """2.47.1: connections that never log in (keep-alive, scanners) no longer shift the addresses of later stations."""
+    srv = app_mod.ctx.server
+    srv.feed_main(STALE.splitlines())
+    peers = {x.callsign: x.peer for x in srv.rooms["Test"].clients}
+    assert peers["DL4DDD"] == "198.51.100.20" and peers["DL5EEE"] == ""
+
+
+def test_probe_admin_log_and_redirect(client):
+    r = client.get("/api/n8/hello")
+    assert r.status_code == 200 and r.json()["n8hello"] == 1
+    assert client.get("/api/admin/n8hello").status_code in (401, 403)
+    from starlette.testclient import TestClient as TC
+    from frnadn.tls import build_http_app
+
+    class CM:
+        def https_url(self, path, host=""):
+            return "https://portal.example.org" + path
+    http = TC(build_http_app(CM()))
+    assert http.post("/api/n8/hello", json={}, follow_redirects=False).status_code == 308
+    assert http.get("/", follow_redirects=False).status_code == 301
+    assert n8hello.norm_id(" ~BF8D~ ") == "bf8d"
 
 
 ACL = """2026-11-29 16:02:00,000 INFO  - socket connect from ip 198.51.100.8
