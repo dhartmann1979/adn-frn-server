@@ -212,6 +212,60 @@ Seit **2.34.0** kann jede News beliebig viele Bilder im Text haben (höchstens 4
 
 <p align="center"><img src="../images/portal-news-groessen.png" alt="Artikel mit Banner und Bildern in verschiedenen Größen" width="70%"></p>
 
+## 🤖 Claude & MCP: Releases automatisch vorstellen (seit 2.40)
+
+Claude kann über das **Model Context Protocol (MCP)** News im Autorensystem schreiben – vor allem **Release-Artikel mit Changelog,
+Logo und Screenshots** zu jedem N8schicht-Projekt. Standardmäßig landen sie als **Entwurf**; ein Admin sieht sie an und veröffentlicht.
+
+<p align="center"><img src="../images/admin-mcp.png" alt="Admin → Portal → Claude & MCP" width="95%"></p>
+
+### Einrichten (Admin → 📰 Portal → 🤖 Claude & MCP)
+
+1. **MCP-Zugang an** (nur der Superadmin; braucht **HTTPS** – claude.ai verbindet sich aus der Anthropic-Cloud, der Server muss also
+   öffentlich per HTTPS erreichbar sein).
+2. **＋ Neues Token:** Name, **Rechte**, Gültigkeit (30/90/365 Tage oder ohne Ende), optional **nur von** bestimmten IP-Adressen/Netzen.
+   Das Token (`n8mcp_…`) wird **nur einmal** angezeigt – sofort kopieren.
+3. Claude verbinden:
+   - **claude.ai / Claude Desktop:** *Einstellungen → Konnektoren → Benutzerdefinierten Konnektor hinzufügen*, Adresse
+     `https://<domain>/mcp`, unter **Request headers**: `Authorization` = `Bearer n8mcp_…`.
+   - **Claude Code:** `claude mcp add --transport http n8-portal https://<domain>/mcp --header "Authorization: Bearer n8mcp_…"`
+   - **Test:** `curl -s https://<domain>/mcp -H "Authorization: Bearer n8mcp_…" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
+4. Claude bitten, z. B.: *„Schreib einen Release-Artikel für N8 Crosslink 1.31.0 mit dem Changelog aus CHANGELOG.md und dem Screenshot
+   docs/screenshots/links-n8-netz.png.“*
+
+<p align="center"><img src="../images/admin-mcp-neu.png" alt="Neues Token" width="60%"></p>
+
+### Was Claude kann (Werkzeuge)
+
+| Werkzeug | Recht | macht |
+|---|---|---|
+| `news_list`, `news_get` | `news.read` | News auflisten und lesen (auch Entwürfe) |
+| `news_create_draft` | `news.write` | News als **Entwurf** schreiben – Text in Markdown oder HTML, Bilder werden in die Galerie gelegt und platziert (links/rechts mit Textumfluss oder zentriert, Breite) |
+| `news_update` | `news.write` | Entwurf ändern; **veröffentlichte** News nur mit `news.publish` |
+| `news_publish` | `news.publish` | veröffentlichen oder zurückziehen |
+| `release_announce` | `news.write` | **Release-Artikel**: System (Logo aus dem N8schicht-Logo-Set als Kopf und Kartenbild), Version, Einleitung, „✨ Das Wichtigste“, Screenshots, „📋 Alle Änderungen“ aus dem Changelog (Markdown; relative Links wie `docs/x.md` zeigen auf das GitHub-Repository), Link. Dieselbe Version noch einmal = derselbe Artikel wird aktualisiert. Sofort veröffentlichen nur mit `news.publish`. |
+| `gallery_list`, `logo_set` | `gallery.read` | Galerie und Logo-Set ansehen (Ids zum Einbauen) |
+| `gallery_upload` | `gallery.write` | Bild in die Galerie legen |
+
+<p align="center"><img src="../images/portal-release-artikel.png" alt="Release-Artikel von Claude" width="48%"> <img src="../images/portal-release-changelog.png" alt="Changelog im Artikel" width="48%"></p>
+
+### Sicherheit
+
+- **Aus**, bis der Superadmin es einschaltet – ohne Schalter antwortet `/mcp` mit 404. Nur der Superadmin legt Tokens an und widerruft sie.
+- **Eigene Tokens statt Passwort oder Sitzung:** 32 Zufallsbytes, **nur einmal angezeigt**, gespeichert wird nur der SHA-256-Fingerabdruck;
+  je Token Rechte, Ablauf, IP-Liste; Widerruf wirkt sofort. Das Token steht **nie in der Adresse** (kein Log, kein Verlauf), nur im Header.
+- **Ein Token handelt als der Admin, der es angelegt hat** – verliert dieser die Admin-Rechte (oder wird gesperrt/gelöscht), geht das Token nicht mehr.
+- **Standard: nur Entwürfe.** Veröffentlichen, Zurückziehen und Ändern veröffentlichter News braucht das eigene Recht `news.publish`.
+- **Nur News und Galerie** – keine Benutzer, Einstellungen, Mails, Räume, kein FRN-Server, kein System.
+- **Gleiche Prüfungen wie im Editor:** HTML nur mit erlaubten Formaten (`htmlsafe`), Markdown wird erst maskiert, Bilder nur über die Galerie
+  (Typ am Inhalt erkannt, SVG ohne Skripte/Verweise, höchstens 2 MB), Links nur `https://`.
+- **Nur HTTPS** (außer vom Rechner selbst), **Origin-Prüfung** gegen fremde Webseiten (DNS-Rebinding), **64 Aufrufe je Minute** und Token,
+  höchstens 12 MB je Anfrage, **10 falsche Tokens je IP sperren 15 Minuten**.
+- **Alles im Protokoll:** jede Änderung (`mcp_news_saved`, `mcp_release`, `mcp_news_published`, `mcp_gallery_added`), jede Abweisung
+  (`mcp_refused`) mit Admin, Token-Name und IP; je Token „zuletzt benutzt“, IP und Anzahl der Aufrufe. Die Kachel **📜 Was Claude getan hat** zeigt die letzten 40.
+- Technik: Modul `frnadn/mcp.py`, MCP 2025-06-18, Transport *Streamable HTTP* (JSON-RPC 2.0 per POST, Antwort als JSON, kein SSE),
+  Tabelle `mcp_tokens` (wird bei Master & Backup nicht abgeglichen).
+
 ## 🏠 Startseite: www → Portal, frn → Live
 
 Seit **2.34.0** ist die **📰 Portal-Seite die Startseite**. Was eine Adresse unter `/` zeigt, entscheidet in dieser Reihenfolge:

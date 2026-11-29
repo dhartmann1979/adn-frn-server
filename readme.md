@@ -106,6 +106,10 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <td width="50%"><img src="docs/images/n8-logo-set.png" alt="N8schicht-Logo-Set"><br><b>🌙 N8schicht-Logo-Set</b>: Icon, Logo, Symbol und Mini-Badge für alle N8schicht-Systeme (<code>static/n8logos/</code>).</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/admin-mcp.png" alt="Claude & MCP"><br><b>🤖 Claude & MCP</b>: Claude schreibt Release-Artikel mit Changelog, Logo und Screenshots – als Entwurf, mit eigenen Tokens und Rechten.</td>
+<td width="50%"><img src="docs/images/portal-release-artikel.png" alt="Release-Artikel"><br><b>🚀 Release-Artikel</b> auf der Portal-Seite – von Claude über MCP geschrieben.</td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/images/portal.png" alt="Portal-Seite"><br><b>📰 Portal-Seite</b>: News der Betreiber, eigene Domain mit Let's Encrypt, RSS – nur Admins sind Autoren. Am Rand 🧩 Widgets mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway.</td>
 <td width="50%"><img src="docs/images/admin-news-editor.png" alt="News-Editor"><br><b>📝 News-Editor</b> mit Vorschau, Kategorien, Anheften, Entwurf/Veröffentlichen.</td>
 </tr>
@@ -154,7 +158,7 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 | 🎙️ [Dashboard](docs/de/dashboard.md) | Kopfzeile und Menü, Link-Menü, Tabs Live / Statistics / Stations / Chat, Login |
 | 🔐 [Sicherheit & N8 Kit](docs/de/sicherheit.md) | **Verschlüsselte Datenbank (SQLCipher) mit Assistent**, Sicherheits-Header, API-Doku aus, Reverse-Proxy (Caddy/nginx), neun Sprachen, Anmeldefenster, Updates mit Prüfung und Rollback |
 | ✉️ [E-Mail](docs/de/email.md) | Postfach für jeden Benutzer (gleiches Passwort), eigene Mail-Domains, nur TLS mit Let's Encrypt, **Versand direkt (auch an Gmail, mit 🩺 Prüfung) oder über Upstream-Relay**, Empfang per MX, DKIM/DMARC/BIMI/MTA-STS mit DNS-Vorlagen, Webmail mit **N8 Editor, Signaturen, Aliasen, 📅 Kalender & 👤 Kontakten (CalDAV/CardDAV, Outlook-Einladungen)** |
-| 📰 [Portal-Seite](docs/de/portal.md) | **Startseite** (www → Portal, frn → Live), öffentliche News-Seite mit **Bildern im Text** und Galerien – nur Admins sind Autoren, Kategorien, Anheften, Entwürfe, RSS, eigene Domain mit Let's-Encrypt-Zertifikat; **🧩 Widgets am Rand** mit Live-Daten von HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway (verschlüsselt mit Sync-Schlüssel, in SQLite zwischengespeichert, Reihenfolge wählbar) |
+| 📰 [Portal-Seite](docs/de/portal.md) | **Startseite** (www → Portal, frn → Live), öffentliche News-Seite mit **Bildern im Text** und Galerien – nur Admins sind Autoren, Kategorien, Anheften, Entwürfe, RSS, eigene Domain mit Let's-Encrypt-Zertifikat; **🧩 Widgets am Rand** mit Live-Daten von HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway (verschlüsselt mit Sync-Schlüssel, in SQLite zwischengespeichert, Reihenfolge wählbar); **🗂️ Galerie** mit dem N8schicht-Logo-Set; **🤖 Claude & MCP** schreibt Release-Artikel (Entwurf, eigene Tokens) |
 | 🔁 [Master & Backup](docs/de/master-backup.md) | Zweiter FRN-Server mit derselben Konfiguration: Abgleich jede volle Stunde und auf Knopfdruck, **verschlüsselt mit dem Sync-Schlüssel**, Wartungs-Übergabe von Hand, **verirrte Stationen zum Master zwingen** (per Knopf, automatisch oder direkt im Stationsfenster mit **MAIN / BACKUP**), **Updates beider Server** (Prüfen / Jetzt aktualisieren) aus einem Kasten, FRN-Passwort für beide Server |
 | ⚙️ [Admin-Portal](docs/de/adminbereich.md) | Baum-Menü, Rollen, Settings, HTTPS, Rooms, ACL-Listen, FRN-Konten, Benutzer, Portal-Token, System, Theme, Updates, Links, Import, Logs |
 | ⬆️ [Updates](docs/de/updates.md) | Dashboard und Java-Server aktualisieren, Fehlermeldungen und Lösungen |

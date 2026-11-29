@@ -153,6 +153,9 @@ FIELDS: List[Field] = [
           choices=[("right", "Right of the news"), ("left", "Left of the news")]),
     Field("portal.widget_interval", "portal", "Fetch live data every (seconds)", "int", 30,
           "How often the portal asks HBlink4, N8 Crosslink, N8 Hotspot and N8 Gateway – the answers are cached in SQLite", min=15, max=600),
+    # 2.40: 🤖 Claude & MCP – the authoring system for Claude (mcp.py); off until an admin switches it on
+    Field("mcp.enabled", "mcp", "Claude & MCP on", "bool", False,
+          "MCP access to the authoring system at /mcp – only with a token of its own (Portal → 🤖 Claude & MCP)"),
     # 2.26: every domain of the dashboard with what it shows – "domain=live" or "domain=portal", one per line
     Field("web.hosts", "web", "Domains and what they show", "longtext", "",
           "Set under 🌐 Network, ports & domains → 🔒 Domains & HTTPS"),

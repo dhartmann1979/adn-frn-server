@@ -10,6 +10,7 @@ One SQLite database (WAL mode) holds everything – the FRN server and the dashb
 * chat        – text messages in the rooms
 * news        – news of the portal page (only admins write and publish)
 * news_images – pictures in the text of the news (2.34)
+* mcp_tokens  – 🤖 tokens for Claude & MCP (2.40)
 * media       – 🗂️ gallery of the authoring system: pictures, icons, the N8schicht logo set (2.39)
 
 Encryption (2.34, n8_dbcrypt.py): with a key the file is a SQLCipher database (AES-256) – see the assistant under
@@ -224,6 +225,22 @@ CREATE TABLE IF NOT EXISTS media (              -- 2.39: 🗂️ gallery of the 
     created_by TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS media_kind ON media(kind);
+
+CREATE TABLE IF NOT EXISTS mcp_tokens (         -- 2.40: 🤖 tokens for Claude & MCP (mcp.py) – only the SHA-256 of the token is stored
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    prefix     TEXT NOT NULL,                   -- first characters, to recognise it
+    hash       TEXT NOT NULL UNIQUE,
+    scopes     TEXT NOT NULL DEFAULT '',        -- news.read news.write news.publish gallery.read gallery.write
+    allow_ips  TEXT NOT NULL DEFAULT '',        -- IP addresses / networks, '' = everywhere
+    created_at REAL NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',        -- the admin – the token acts as this admin and dies with the admin rights
+    expires_at REAL,
+    last_used  REAL,
+    last_ip    TEXT NOT NULL DEFAULT '',
+    uses       INTEGER NOT NULL DEFAULT 0,
+    revoked    INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS mail_aliases (       -- 2.38: own mail aliases per user (mailcfg.py), freely editable by admins
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

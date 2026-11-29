@@ -48,6 +48,7 @@ from . import n8_dbcrypt
 from . import htmlsafe
 from . import dav as fdav
 from . import gallery as fgallery
+from . import mcp as fmcp
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
 from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
@@ -1367,6 +1368,131 @@ async def api_portal_body_image(iid: int, request: Request):
         raise HTTPError(404, "No such picture.")
     return Response(img[1], media_type=img[0], headers={"Cache-Control": "private, no-cache" if admin else "public, max-age=86400",
                                                         "X-Content-Type-Options": "nosniff"})
+
+
+# ---------------------------------------------------------------- 🤖 Claude & MCP for the authoring system (2.40, mcp.py)
+_mcp_gate = fmcp.Gate()
+
+
+def _mcp_user(tok: Dict[str, Any]) -> Dict[str, Any]:
+    """The token acts as the admin who made it – and only as long as that admin exists, is not locked and still is admin."""
+    r = ctx.db.q("SELECT * FROM users WHERE username = ?", (tok["created_by"],))
+    if not r or r[0]["disabled"] or r[0]["role"] not in ADMIN_ROLES:
+        raise fmcp.McpError("The admin of this token has no admin rights any more – the token does not work.")
+    return {"id": r[0]["id"], "username": r[0]["username"], "display_name": r[0]["display_name"] or r[0]["username"], "role": r[0]["role"]}
+
+
+async def _mcp(request: Request):
+    s = ctx.settings.all()
+    if not s.get("mcp.enabled"):
+        return JSONResponse({"error": "MCP is switched off."}, status_code=404)
+    ip = ip_of(request)
+    local = ip in ("127.0.0.1", "::1")
+    if not _sec.is_https(request) and not local:
+        return JSONResponse({"error": "MCP only over HTTPS."}, status_code=403)
+    origin = request.headers.get("origin", "")
+    if origin and not re.match(r"^https://(claude\.ai|[a-z0-9-]+\.claude\.ai|claude\.com|[a-z0-9-]+\.anthropic\.com)$", origin) \
+            and origin.rstrip("/") != f"https://{request.headers.get('host', '')}":
+        return JSONResponse({"error": "Origin not allowed."}, status_code=403)       # against DNS rebinding from a web page
+    if request.method == "GET":
+        return Response(status_code=405, headers={"Allow": "POST"})                 # no server-sent stream
+    if request.method == "DELETE":
+        return Response(status_code=405, headers={"Allow": "POST"})
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    raw = await request.body()
+    if len(raw) > fmcp.MAX_BODY:
+        return JSONResponse({"error": "Request too large."}, status_code=413)
+    try:
+        tok = await asyncio.to_thread(_mcp_gate.check, ctx.db, token, ip)
+        user = _mcp_user(tok)
+    except fmcp.McpError as e:
+        if not token:
+            return JSONResponse({"error": "Token missing."}, status_code=401, headers={"WWW-Authenticate": 'Bearer realm="N8 Portal MCP"'})
+        await asyncio.sleep(0.5)
+        ctx.auth.audit("mcp_refused", (token[:12] + "…") if token else "-", str(e)[:120], ip)
+        return JSONResponse({"error": str(e)}, status_code=401 if "unknown" in str(e) else 403,
+                            headers={"WWW-Authenticate": 'Bearer realm="N8 Portal MCP", error="invalid_token"'})
+    try:
+        msg = json.loads(raw or b"null")
+    except ValueError:
+        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, status_code=400)
+    changed = {"news": False}
+    c = fmcp.Ctx(ctx.db, STATIC, user, lambda what, det: ctx.auth.audit(what, f"{user['username']} via {tok['name']}", det, ip),
+                 lambda: changed.__setitem__("news", True))
+    if isinstance(msg, list):                          # JSON-RPC batch (older clients)
+        out = [r for r in [await asyncio.to_thread(fmcp.handle, m, c, tok, __version__) for m in msg[:20]] if r is not None]
+    else:
+        out = await asyncio.to_thread(fmcp.handle, msg, c, tok, __version__)
+    if changed["news"]:
+        await push({"type": "news"})
+    if out is None or out == []:
+        return Response(status_code=202)
+    return JSONResponse(out, headers={"Cache-Control": "no-store", "MCP-Protocol-Version": fmcp.PROTOCOL})
+
+
+@app.api_route("/mcp", methods=["GET", "POST", "DELETE"])
+async def mcp_endpoint(request: Request):
+    return await _mcp(request)
+
+
+def need_superadmin_mcp(request: Request):
+    u = need_admin(request)
+    if u["role"] != "superadmin":
+        raise HTTPError(403, "Only the superadmin manages Claude & MCP.")
+    return u
+
+
+@app.get("/api/admin/mcp")
+async def admin_mcp(request: Request):
+    u = need_admin(request)
+    s = ctx.settings.all()
+    base = _web_base().rstrip("/")
+    log = [dict(r) for r in ctx.db.q("SELECT ts, action, username, detail, ip FROM audit WHERE action LIKE 'mcp_%' ORDER BY id DESC LIMIT 40")]
+    return {"enabled": bool(s.get("mcp.enabled")), "url": f"{base}/mcp",
+            "https": base.startswith("https://"), "tokens": await asyncio.to_thread(fmcp.tokens, ctx.db), "scopes": fmcp.SCOPES,
+            "default_scopes": list(fmcp.DEFAULT_SCOPES), "tools": [{"name": t["name"], "title": t["title"], "scope": t["scope"],
+            "description": t["description"]} for t in fmcp.TOOLS], "log": log, "can_manage": u["role"] == "superadmin"}
+
+
+@app.post("/api/admin/mcp/settings")
+async def admin_mcp_settings(request: Request):
+    u = need_superadmin_mcp(request)
+    b = await body(request)
+    ch = {"mcp.enabled": bool(b.get("enabled"))}
+    ctx.settings.update(ch, u["username"])
+    ctx.auth.audit("mcp_settings", u["username"], ", ".join(f"{k}={v}" for k, v in ch.items()), ip_of(request))
+    return {"ok": True}
+
+
+@app.post("/api/admin/mcp/tokens")
+async def admin_mcp_token_new(request: Request):
+    u = need_superadmin_mcp(request)
+    b = await body(request)
+    try:
+        tok, row = await asyncio.to_thread(fmcp.create_token, ctx.db, b.get("name"), b["scopes"] if "scopes" in b else fmcp.DEFAULT_SCOPES,
+                                           b.get("days") or 0, str(b.get("allow_ips") or ""), u["username"])
+    except fmcp.McpError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mcp_token_created", u["username"], f"{row['name']} ({' '.join(row['scopes'])})", ip_of(request))
+    return {"ok": True, "token": tok, "item": row}
+
+
+@app.post("/api/admin/mcp/tokens/{tid}/revoke")
+async def admin_mcp_token_revoke(tid: int, request: Request):
+    u = need_superadmin_mcp(request)
+    if not await asyncio.to_thread(fmcp.revoke, ctx.db, tid):
+        raise HTTPError(404, "No such token.")
+    ctx.auth.audit("mcp_token_revoked", u["username"], f"#{tid}", ip_of(request))
+    return {"ok": True}
+
+
+@app.delete("/api/admin/mcp/tokens/{tid}")
+async def admin_mcp_token_delete(tid: int, request: Request):
+    need_superadmin_mcp(request)
+    if not await asyncio.to_thread(fmcp.delete_token, ctx.db, tid):
+        raise HTTPError(400, "Only revoked tokens can be deleted.")
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- 🗂️ gallery of the authoring system (2.39)

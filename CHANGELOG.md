@@ -2,6 +2,48 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.40.0 – 2026-11-29
+
+### 🤖 Claude & MCP: Claude stellt Releases im Autorensystem vor – mit Changelog, Logo und Screenshots, nach strengen Regeln
+
+**Was es kann**
+- Neuer **MCP-Server** (Model Context Protocol 2025-06-18, Transport *Streamable HTTP*) unter **`https://<domain>/mcp`** – für
+  claude.ai und Claude Desktop (benutzerdefinierter Konnektor mit Request-Header), Claude Code (`claude mcp add --transport http … --header`)
+  und Skripte (curl).
+- Werkzeuge: `news_list`, `news_get`, `news_create_draft`, `news_update`, `news_publish`, **`release_announce`**, `gallery_list`,
+  `gallery_upload`, `logo_set`.
+- **`release_announce`** baut den ganzen Artikel: breites Logo des Systems aus dem N8schicht-Logo-Set als Kopf (und als Kartenbild), Titel
+  „<Produkt> <Version> ist da“, Einleitung als Anreißer, „✨ Das Wichtigste“, Screenshots (in die Galerie, rechts/links mit Textumfluss oder
+  zentriert, mit Bildunterschrift), „📋 Alle Änderungen“ aus dem Changelog in Markdown (Überschriften eine Stufe tiefer, Listen, Code, Links;
+  relative Links wie `docs/x.md` zeigen aufs GitHub-Repository), Link zum Release. Dieselbe Version noch einmal aktualisiert denselben Artikel.
+- Neues Modul `frnadn/mdlite.py`: kleines Markdown → HTML (maskiert alles zuerst, danach noch einmal durch `htmlsafe`).
+
+**Sicherheit**
+- **Aus**, bis der Superadmin es einschaltet (*Admin → 📰 Portal → 🤖 Claude & MCP*); sonst antwortet `/mcp` mit 404.
+- **Eigene Tokens** (`n8mcp_…`, 32 Zufallsbytes): nur einmal angezeigt, gespeichert nur SHA-256; je Token **Rechte** (`news.read`,
+  `news.write`, `news.publish`, `gallery.read`, `gallery.write`), **Ablauf** (30/90/365 Tage oder ohne), **IP-Liste**; sofort widerrufbar.
+  Token nur im `Authorization`-Header, nie in der Adresse.
+- Ein Token **handelt als der Admin, der es angelegt hat**, und geht nicht mehr, sobald dieser kein Admin mehr ist (oder gesperrt ist).
+- **Standard nur Entwürfe**; veröffentlichen, zurückziehen und veröffentlichte News ändern nur mit `news.publish`. Nur News und Galerie –
+  keine Benutzer, Einstellungen, Mails, Räume, kein System.
+- Dieselben Prüfungen wie im Editor (HTML-Säuberung, Galerie-Prüfung der Bilder samt SVG, nur `https://`-Links).
+- **Nur HTTPS** (außer von 127.0.0.1), **Origin-Prüfung** gegen DNS-Rebinding, 64 Aufrufe je Minute und Token, 12 MB je Anfrage,
+  10 falsche Tokens je IP → 15 Minuten Sperre.
+- **Protokoll** jeder Änderung und Abweisung (`mcp_news_saved`, `mcp_release`, `mcp_news_published`, `mcp_gallery_added`, `mcp_refused`,
+  `mcp_token_created`, `mcp_token_revoked`, `mcp_settings`) mit Admin, Token-Name und IP; je Token zuletzt benutzt, IP, Aufrufe.
+- Neue Tabelle `mcp_tokens`; Einstellung `mcp.enabled` (wird bei Master & Backup nicht abgeglichen).
+
+**Oberfläche:** *Admin → 📰 Portal → 🤖 Claude & MCP* – Schalter, Adresse, „So ist es geschützt“, Anleitung für claude.ai/Desktop, Claude
+Code und curl, Token-Liste (Rechte, gültig bis, zuletzt benutzt, Widerrufen/Löschen), neues Token mit Rechten, Ablauf und IP-Liste (Token einmal
+anzeigen und kopieren), Werkzeuge, „📜 Was Claude getan hat“. Komplett auf Deutsch.
+
+**Doku & Tests**
+- [`docs/de/portal.md`](docs/de/portal.md): *🤖 Claude & MCP* (Einrichten, Werkzeuge, Sicherheit) mit 4 neuen Bildern; readme.
+- Neue Tests `tests/test_mcp.py`: aus per Standard, Token nötig, Protokoll (initialize, Notification 202, tools/list nur mit Rechten, GET 405),
+  nur HTTPS, Origin, Token nie in der Adresse, Entwurf mit Bild und Säuberung (kein Skript, kein `javascript:`-Link), Rechte fürs
+  Veröffentlichen, Audit, Release-Artikel (Aufbau, Logo, erneuter Aufruf aktualisiert), IP-Liste, Widerruf, Token stirbt mit den
+  Admin-Rechten, Markdown.
+
 ## 2.39.0 – 2026-11-29
 
 ### 🌙 N8schicht-Logo-Set · 🗂️ Galerie im Autorensystem · ⚡ Updates starten nur geänderte Dienste neu · 🔗 N8-Systeme über Kreuz in der Link-Liste
