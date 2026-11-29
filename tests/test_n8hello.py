@@ -1,0 +1,95 @@
+"""2.46: N8-Client stations make themselves known (POST /api/n8/hello), roles from the server response."""
+import pytest
+from fastapi.testclient import TestClient
+
+from frnadn import n8hello
+from frnadn.frn.logwatch import app_public, role_of
+
+H = {"X-N8": "1"}
+
+LOG = """2026-11-29 16:01:18,252 INFO  - socket connect from ip 127.0.0.1
+2026-11-29 16:01:18,257 INFO  - CTRequest [version=2014003, email_address=a@example.org, password=********, operator_name=DL1AAA, Anke, client_type=2, band_channel=PC Only, description=N8, country=Germany, city=Minden, network=Test]
+2026-11-29 16:01:18,363 INFO  - {Test [DL1AAA, Anke]}: server response: AL=OWNER, NT=Test, ID=~bf8d~, MT=
+2026-11-29 16:01:18,365 INFO  - {Test [DL1AAA, Anke]}: >>> CLIENT CONNECT <<<
+2026-11-29 16:01:19,252 INFO  - socket connect from ip 198.51.100.7
+2026-11-29 16:01:19,257 INFO  - CTRequest [version=2014003, email_address=b@example.org, password=********, operator_name=DL2BBB, Bernd, client_type=2, band_channel=PC Only, description=, country=Germany, city=Bonn, network=Test]
+2026-11-29 16:01:19,363 INFO  - {Test [DL2BBB, Bernd]}: server response: AL=ADMIN, NT=Test, ID=~c001~, MT=
+2026-11-29 16:01:19,365 INFO  - {Test [DL2BBB, Bernd]}: >>> CLIENT CONNECT <<<
+"""
+
+
+def hello(**kw):
+    b = {"callsign": "DL1AAA", "id": "~bf8d~", "room": "Test", "name": "N8-Client", "version": "1.22.0", "os": "android", "mode": "client"}
+    b.update(kw)
+    return b
+
+
+def test_roles_and_public_view():
+    assert [role_of(x) for x in ("OWNER", "NETOWNER", "ADMIN", "OK", "", None)] == ["owner", "netowner", "admin", "", "", ""]
+    assert app_public({}) is None
+    assert app_public({"name": "N8-Client", "version": "1", "os": "ios", "mode": "client", "ts": 5}) == \
+        {"name": "N8-Client", "version": "1", "os": "ios", "mode": "client"}
+
+
+def test_same_origin():
+    assert n8hello.same_origin("203.0.113.5", "203.0.113.5")
+    assert not n8hello.same_origin("203.0.113.5", "203.0.113.6")
+    assert n8hello.same_origin("203.0.113.5", "2001:db8::1")          # dual stack: not comparable
+    assert n8hello.same_origin("203.0.113.5", "::ffff:203.0.113.5")   # IPv4-mapped
+    assert n8hello.same_origin("203.0.113.5", "127.0.0.1")            # local proxy without forwarded address
+    assert n8hello.same_origin("", "203.0.113.6")
+
+
+@pytest.fixture
+def client(app_mod):
+    with TestClient(app_mod.app) as c:
+        app_mod.ctx.server.feed_main(LOG.splitlines())
+        c.A = app_mod
+        yield c
+
+
+def test_hello_marks_station_and_returns_roles(client):
+    r = client.post("/api/n8/hello", json=hello(), headers=H)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["role"] == "owner" and d["room"] == "Test"
+    st = {s["callsign"]: s for s in d["stations"]}
+    assert st["DL1AAA"]["app"]["version"] == "1.22.0" and st["DL1AAA"]["id"] == "~bf8d~"
+    assert st["DL2BBB"] == {"id": "~c001~", "callsign": "DL2BBB", "role": "admin", "app": None}
+    # live list and station window
+    client.A.ctx.settings.update({"dashboard.public": True}, "test")
+    live = client.get("/api/live").json()
+    c = next(c for r in live["rooms"] for c in r["clients"] if c["callsign"] == "DL1AAA")
+    assert c["role"] == "owner" and c["app"]["os"] == "android"
+    s = client.get("/api/station/DL1AAA").json()
+    assert s["station"]["role"] == "owner" and s["station"]["app"]["name"] == "N8-Client" and s["station"]["app_ts"] > 0
+    assert s["online"][0]["app"]["version"] == "1.22.0"
+    dirs = {x["callsign"]: x for x in client.get("/api/stations").json()["stations"]}
+    assert dirs["DL1AAA"]["app"]["version"] == "1.22.0" and dirs["DL2BBB"]["app"] is None and dirs["DL2BBB"]["role"] == "admin"
+    assert any("uses N8-Client 1.22.0" in e["text"] for e in client.A.ctx.live.events)
+
+
+def test_hello_is_checked(client):
+    assert client.post("/api/n8/hello", json=hello()).status_code == 403                                  # X-N8 header
+    assert client.post("/api/n8/hello", json=hello(id="~ffff~"), headers=H).status_code == 404            # wrong ID
+    assert client.post("/api/n8/hello", json=hello(room="Nachtschicht Ü"), headers=H).status_code == 404  # other room
+    assert client.post("/api/n8/hello", json=hello(callsign="DL9ZZZ"), headers=H).status_code == 404
+    assert client.post("/api/n8/hello", json=hello(version="1.0; rm -rf"), headers=H).status_code == 400
+    assert client.post("/api/n8/hello", json=hello(name="Other"), headers=H).status_code == 400
+    assert client.post("/api/n8/hello", json=hello(callsign=""), headers=H).status_code == 400
+    # FRN connection from 198.51.100.7, HTTP request from the test client: not comparable (loopback) → accepted
+    assert client.post("/api/n8/hello", json=hello(callsign="DL2BBB", id="~c001~"), headers=H).status_code == 200
+
+
+def test_hello_wrong_address_and_rate_limit(app_mod):
+    app_mod.ctx.server.feed_main(LOG.splitlines())
+    h = n8hello.Hello(app_mod.ctx.live)
+    with pytest.raises(n8hello.HelloError) as e:
+        h.hello(hello(callsign="DL2BBB", id="~c001~"), "198.51.100.8")
+    assert e.value.status == 403
+    assert h.hello(hello(callsign="DL2BBB", id="~c001~"), "198.51.100.7")["ok"]
+    for _ in range(n8hello.PER_MINUTE):
+        h.hello(hello(), "198.51.100.9")
+    with pytest.raises(n8hello.HelloError) as e:
+        h.hello(hello(), "198.51.100.9")
+    assert e.value.status == 429

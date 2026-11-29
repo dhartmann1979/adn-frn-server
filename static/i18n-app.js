@@ -3,6 +3,8 @@
 N8Kit.i18n.add({
     base: 'en',
     de: {
+        // 2.46: roles and N8-Client in the station list, station window and directory
+        'Room owner': 'Raum-Owner', 'Owner': 'Owner',
         // 2.14.0: admin menu tree
         'Server & data': 'Server & Daten', 'Upgrade Java now': 'Java jetzt aktualisieren', 'Java FRN server': 'Java-FRN-Server',
         // 2.14.0: Keep-Alive (N8 Admin-Kit)

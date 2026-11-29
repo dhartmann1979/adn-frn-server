@@ -409,6 +409,9 @@ MIGRATIONS = [
     ("news", "image_layout", "TEXT NOT NULL DEFAULT 'wide'"),    # 2.36: header image – wide | banner | classic | original | left | right | card
     ("news", "image_size", "TEXT NOT NULL DEFAULT 'm'"),         # s | m | l | xl
     ("news", "image_focus", "TEXT NOT NULL DEFAULT 'center'"),   # top | center | bottom – which part stays when it is cut           # 2.25: SHA512-CRYPT of the password for the mailbox (mailpw.py)
+    ("stations", "role", "TEXT NOT NULL DEFAULT ''"),           # 2.46: owner | netowner | admin | '' at the last login (AL)
+    ("stations", "app", "TEXT NOT NULL DEFAULT ''"),            # 2.46: JSON of the N8-Client that registered last (POST /api/n8/hello)
+    ("stations", "app_ts", "REAL NOT NULL DEFAULT 0"),
 ]
 
 

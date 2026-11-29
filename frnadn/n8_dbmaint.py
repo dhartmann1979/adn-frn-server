@@ -116,6 +116,13 @@ def next_run(last: Optional[Dict[str, Any]], now: Optional[float] = None, weekda
     return t
 
 
+def incremental_vacuum(con) -> None:
+    """Every free page back to the file system. Each sqlite3_step frees one page and the statement returns no rows, so
+    execute().fetchall() freed only one page with Python 3.11 (SQLite 3.45) – executescript() runs it to the end
+    (sqlite3_exec) with every module, sqlcipher3 included."""
+    con.executescript("PRAGMA incremental_vacuum;")
+
+
 def run(con, db_path: Optional[Path] = None, lock=None, purge: Optional[Callable[[], Dict[str, int]]] = None,
         vacuum: bool = False, actor: str = "auto", log: Optional[Callable[[str], Any]] = None) -> Dict[str, Any]:
     """The weekly maintenance. Never raises – look at result["ok"] and result["error"]."""
@@ -163,7 +170,7 @@ def run(con, db_path: Optional[Path] = None, lock=None, purge: Optional[Callable
             step("vacuum", locked(_vacuum))
             res["mode"] = "vacuum"
         elif av == "incremental":
-            step("incremental_vacuum", locked(lambda: con.execute("PRAGMA incremental_vacuum").fetchall()))
+            step("incremental_vacuum", locked(lambda: incremental_vacuum(con)))
             res["mode"] = "incremental"
         else:
             res["mode"] = "none"

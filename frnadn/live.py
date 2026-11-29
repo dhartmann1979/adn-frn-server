@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import json
 import time
 from datetime import datetime
 from typing import Any, Callable, Deque, Dict, List, Optional
 
 from .db import DB
 from . import clientsw
+from .frn.logwatch import role_of
 
 LAST_HEARD = 60
 EVENTS = 800
@@ -69,13 +71,13 @@ class Live:
     def _station(self, c, room: str, ts: float) -> None:
         if c.is_parrot or not c.callsign:
             return
-        self.db.x("INSERT INTO stations (callsign, cid, name, band, country, city, descr, client, first_ts, last_ts, last_net) "
-                  "VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(callsign) DO UPDATE SET cid=excluded.cid, "
+        self.db.x("INSERT INTO stations (callsign, cid, name, band, country, city, descr, client, first_ts, last_ts, last_net, role) "
+                  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(callsign) DO UPDATE SET cid=excluded.cid, role=excluded.role, "
                   "name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE name END, band=excluded.band, "
                   "country=CASE WHEN excluded.country<>'' THEN excluded.country ELSE country END, "
                   "city=CASE WHEN excluded.city<>'' THEN excluded.city ELSE city END, descr=excluded.descr, "
                   "client=excluded.client, last_ts=MAX(last_ts, excluded.last_ts), last_net=excluded.last_net",
-                  (c.callsign, c.cid, c.name, c.band, c.country, c.city, c.descr, c.client, ts, ts, room))
+                  (c.callsign, c.cid, c.name, c.band, c.country, c.city, c.descr, c.client, ts, ts, room, role_of(c.access)))
 
     # ------------------------------------------------------------ sink of the FRN server
     def server_state(self, state: Dict[str, Any]) -> None:
@@ -117,6 +119,15 @@ class Live:
             self.db.x("UPDATE visits SET email=?, peer=?, band=? WHERE id=?", (c.email, c.peer, c.band, vid))
         self._station(c, room, time.time())
         self._event("login", f"{c.callsign} ({c.name}) in {room} · {c.access} · {c.email} · {c.peer}", room)
+
+    def n8_hello(self, room: str, c, first: bool) -> None:
+        """2.46: an N8-Client registered itself – keep it with the station, tell the dashboards."""
+        app = c.app
+        self.db.x("UPDATE stations SET app=?, app_ts=? WHERE callsign=?",
+                  (json.dumps({k: app.get(k, "") for k in ("name", "version", "os", "mode")}), time.time(), c.callsign))
+        self._touch(room)
+        if first:
+            self._event("login", f"{c.callsign} uses {app.get('name')} {app.get('version')} ({app.get('os')}, {app.get('mode')}) in {room}", room)
 
     def updated(self, room: str) -> None:
         self._touch(room)

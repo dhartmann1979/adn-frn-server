@@ -10,6 +10,7 @@ Statistics with a small cache.
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from datetime import datetime, timedelta
@@ -50,6 +51,17 @@ def _buckets(start: float, now: float, kind: str) -> List[float]:
         else:
             d = d.replace(year=d.year + (d.month // 12), month=d.month % 12 + 1)
     return out
+
+
+def app_of(raw: Any) -> Optional[Dict[str, Any]]:
+    """2.46: stations.app – the N8-Client the station registered with last (JSON), None for other clients."""
+    if not raw:
+        return None
+    try:
+        d = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
 
 
 class Stats:
@@ -205,6 +217,7 @@ class Stats:
             return None
         s = dict(rows[0])
         s["sw"] = clientsw.detect(s.get("band"), s.get("descr"), s.get("name"), s.get("client"))
+        s["app"] = app_of(s.get("app"))
         hide = " AND net NOT IN (%s)" % ",".join("?" * len(hidden)) if hidden else ""
         hargs = list(hidden or ())
         since = time.time() - 30 * 86400
@@ -234,11 +247,12 @@ class Stats:
             "SELECT callsign, COUNT(*) AS n, SUM(duration) AS d FROM talks WHERE ts>=? AND end_ts IS NOT NULL AND callsign<>''" + hide +
             " GROUP BY callsign", [since] + list(hidden or ()))}
         out = []
-        for r in self.db.q("SELECT callsign, name, band, country, city, client, descr, first_ts, last_ts, last_net FROM stations ORDER BY last_ts DESC"):
+        for r in self.db.q("SELECT callsign, name, band, country, city, client, descr, first_ts, last_ts, last_net, role, app, app_ts FROM stations ORDER BY last_ts DESC"):
             if hidden and r["last_net"] in hidden:
                 continue
             a = act.get(r["callsign"])
             row = dict(r)
             row["sw"] = clientsw.detect(row["band"], row.pop("descr"), row["name"], row["client"])
+            row["app"] = app_of(row["app"])
             out.append({**row, "talks": a["n"] if a else 0, "duration": round(a["d"], 1) if a else 0})
         return out

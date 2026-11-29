@@ -41,7 +41,8 @@ ADN FRN Server ist eine **frische Oberfläche für den Java-FRN-Server** von fre
 | 🎙️ **Live-Dashboard** | Aufgebaut wie die Startseite von DMR Die N8schicht: Tageskacheln, **ON AIR**, darunter Last heard und Räume nebeneinander in gleicher Höhe – am Desktop ohne Scrollen. Stationslisten sortiert (Crosslinks, Admins, QRV, QRL; PC Only zuletzt). Comings & goings im Statistik-Tab. Für Smartphone und Desktop gebaut, Änderungen kommen per WebSocket sofort. |
 | 📡 **Avatar = Client-Software** | Jede Station zeigt, woher sie kommt: DMR, Zello, SvxLink, EchoLink, AllStar, YSF, D-STAR, M17, TeamSpeak, Crosslink, Funk-Gateway, PC. 👑 Owner und 🛡️ Admin stehen direkt vor dem Rufzeichen. Eigene Bilder je Art hochladbar. |
 | 📈 **Statistik** | Sprechzeit und Durchgänge je Raum und Station, heute bis ein Jahr, Aktivität nach Wochentag und Uhrzeit, Spitzenwert der Stationen online. |
-| 📇 **Stationen** | Alle gehörten Stationen mit Suche, Avatar, Land und Ort; Detailansicht je Station. |
+| 📇 **Stationen** | Alle gehörten Stationen mit Suche, Avatar, Land und Ort; Detailansicht je Station mit Rolle (👑 Owner, 👑 Raum-Owner, 🛡️ Admin). |
+| 🌙 **N8-Client erkennen** | Stationen mit dem N8-Client melden sich ohne Änderung am FRN-Protokoll beim Portal (`/api/n8/hello`, geprüft gegen Rufzeichen, Login-ID, Raum und Adresse) – N8-Abzeichen mit Version und System in Live-Liste, Detailansicht und Stationsverzeichnis; der Client bekommt dafür die Rollen aller Stationen im Raum. |
 | ⚙️ **Admin-Portal statt Config-Dateien** | Alle Einstellungen, Räume und FRN-Konten liegen in SQLite; frn_adn schreibt daraus `server.properties`. Server starten, stoppen und neu starten per Knopf. |
 | 👥 **Benutzer & Rechte** | Superadmin, Admins und Benutzer. **E-Mail- und IP-Adressen der Stationen sehen nur Admins.** Dazu **🔑 Sitzungen** (abmelden) und ein **📜 Protokoll** aller Änderungen – gleiche Ansicht wie in HBlink4 und allen N8-Systemen. |
 | 🧩 **Dienste & Berechtigungen** | Dienste schlank aktivieren, deaktivieren, starten, stoppen, neu starten; Berechtigungsprüfer mit Korrektur und sudo-Einrichtung (`scripts/n8-admin.sh`) – wie in N8 Crosslink |
@@ -147,7 +148,7 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 </tr>
 <tr>
 <td><img src="docs/images/stats-30d.png" alt="Statistik"><br><b>📈 Statistics</b>: Sprechzeit je Raum und Station, Verlauf, Spitzenwerte.</td>
-<td><img src="docs/images/stations.png" alt="Stationen"><br><b>📇 Stations</b>: alle gehörten Stationen mit Suche und Filtern.</td>
+<td><img src="docs/images/stations.png" alt="Stationen"><br><b>📇 Stations</b>: alle gehörten Stationen mit Suche und Filtern, Rolle und N8-Abzeichen.</td>
 </tr>
 <tr>
 <td><img src="docs/images/admin-rooms.png" alt="Räume"><br><b>🏠 Rooms</b>: Räume net00 … net63 mit allen Parametern.</td>

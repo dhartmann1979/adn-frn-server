@@ -99,10 +99,35 @@ Die Abschnitte lassen sich wie beim DMR-Dashboard mit **▾** zuklappen; der Bro
 
 - **Today** – Online jetzt, Durchgänge, Sprechzeit, gehörte Stationen und Spitzenwert heute.
 - **On air** – pro Raum eine grüne Karte mit Client-Avatar, Rufzeichen, Name, Ort, Band und laufender Zeit; `max. 180 s` ist die maximale Sendezeit des Raums. Auch der Parrot erscheint hier, wenn er einen Durchgang abspielt.
-- **Rooms** – jeder Raum mit seinen Stationen, Avatar = Client-Software (siehe oben), danach 👑/🛡️ und das Rufzeichen; rechts Band und Dauer; 🔇 stumm. Die Stationsliste sortiert Crosslinks zuerst, dann Admins/Owner, QRV, QRL und die übrigen Stationen. **PC Only steht immer am Ende.** 🔒 = auf dem Dashboard versteckt (nur nach Login).
+- **Rooms** – jeder Raum mit seinen Stationen, Avatar = Client-Software (siehe oben), danach 👑/🛡️, das Rufzeichen und das N8-Abzeichen (siehe unten); rechts Band und Dauer; 🔇 stumm. Die Stationsliste sortiert Crosslinks zuerst, dann Admins/Owner, QRV, QRL und die übrigen Stationen. **PC Only steht immer am Ende.** 🔒 = auf dem Dashboard versteckt (nur nach Login).
 - **Last heard** – die letzten Durchgänge mit Dauer laut FRN-Server, filterbar nach Raum (*All* oder ein Raum); neben den Räumen, gleich hoch.
 
 Ein Klick auf eine Station öffnet ihre Detailansicht. Moderiert wird – wie bei FRN üblich – im FRN-Client als Owner oder Admin (Rechtsklick auf die Station); das Dashboard zeigt das Ergebnis sofort an.
+
+### 👑 Rollen und 🌙 N8-Client (seit 2.46)
+
+<p align="center"><img src="../images/station-n8.png" alt="Detailansicht mit Rolle Admin und N8-Client 1.22.0 · Windows" width="60%"></p>
+
+- **Rolle** – 👑 *Owner* (Besitzer des Servers), 👑 *Room owner* (Besitzer des Raums, `NETOWNER`), 🛡️ *Admin*. Sie kommt aus der Antwort des
+  Java-FRN-Servers bei der Anmeldung (`AL=`) und steht in der **Stationsliste** vor dem Rufzeichen, in der **Detailansicht** als Pill
+  und im Reiter **📇 Stations** (Rolle bei der letzten Anmeldung).
+- **N8-Abzeichen** – hinter dem Rufzeichen, wenn die Station den **N8-Client** nutzt; der Tooltip und die Detailansicht nennen Version,
+  System und bei Crosslink/Gateway die Betriebsart, z. B. *N8-Client 1.22.0 · Linux · Gateway*. Ist die Station gerade nicht online,
+  zeigt die Detailansicht den zuletzt gemeldeten Stand mit Zeit.
+
+**Wie der N8-Client erkannt wird:** Die FRN-Anmeldung bleibt unverändert – jeder FRN-Client und jeder FRN-Server funktioniert wie
+bisher. Der N8-Client meldet sich nach dem Verbinden zusätzlich hier im Portal: `POST /api/n8/hello` (Header `X-N8: 1`, ohne
+Portal-Login) mit Rufzeichen, der Kennung aus der FRN-Anmeldung (`ID`), Raum, Name, Version, System und Betriebsart, danach einmal
+pro Minute. Das Portal nimmt die Meldung nur an, wenn
+
+1. genau diese Station mit dieser Kennung gerade **in diesem Raum online** ist (sonst 404),
+2. die Anfrage von der **Adresse der FRN-Verbindung** kommt, sofern beide Adressen vergleichbar sind (gleiche IP-Familie, nicht
+   lokal; sonst 403),
+3. höchstens **20 Meldungen pro Minute** von einer Adresse kommen (sonst 429).
+
+Die Antwort nennt für jede Station im Raum Rolle und N8-Kennung – so zeigt der Client dieselben Abzeichen, auch wenn das Dashboard
+nicht öffentlich ist. Das Ereignisprotokoll vermerkt *„DL1ABC uses N8-Client 1.22.0 (windows, client)“*. Gespeichert werden nur
+Name, Version, System und Betriebsart (Tabelle `stations`, Spalten `app`, `app_ts`, `role`) – keine weiteren Daten.
 
 ## Tab 📈 Statistics
 
@@ -122,7 +147,8 @@ Für lange Zeiträume rechnet frn_adn mit Tagessummen und speichert Ergebnisse i
 
 ## Tab 📇 Stations
 
-Alle gehörten Stationen mit Suche (Rufzeichen, Name, Ort, Land) und Filtern *Online now* und *Talked (30 d)*.
+Alle gehörten Stationen mit Suche (Rufzeichen, Name, Ort, Land) und Filtern *Online now* und *Talked (30 d)*. Vor dem Rufzeichen
+die Rolle bei der letzten Anmeldung (👑/🛡️), dahinter das N8-Abzeichen für Stationen mit N8-Client.
 
 <p align="center"><img src="../images/stations.png" alt="Stationen" width="90%"></p>
 
