@@ -181,10 +181,17 @@ class Box:
                     text = _html_to_text(h.get_content())
                 except Exception:  # noqa: BLE001
                     text = ""
-        atts = []
+        atts, invite = [], None
         for i, part in enumerate(msg.walk()):
             if part.is_multipart():
                 continue
+            if invite is None and part.get_content_type() in ("text/calendar", "application/ics"):
+                try:                                          # 📅 2.38: an invitation (iMIP) – the webmail shows Accept / Decline
+                    from . import dav
+                    raw = part.get_payload(decode=True) or b""
+                    invite = dav.parse_invite(raw.decode(part.get_content_charset() or "utf-8", "replace")) or None
+                except Exception:  # noqa: BLE001
+                    invite = None
             fn = part.get_filename()
             disp = part.get_content_disposition()
             if fn or disp == "attachment":
@@ -199,7 +206,7 @@ class Box:
         return {"uid": int(uid), "folder": folder, "subject": _dec(msg.get("Subject")), "from": _dec(msg.get("From")),
                 "to": _dec(msg.get("To")), "cc": _dec(msg.get("Cc")), "reply_to": _dec(msg.get("Reply-To")), "date": ts,
                 "message_id": str(msg.get("Message-ID") or ""), "references": str(msg.get("References") or ""),
-                "text": text[:500_000], "html": has_html, "attachments": atts,
+                "text": text[:500_000], "html": has_html, "attachments": atts, "invite": invite,
                 "checks": {k: (re.search(rf"{k}=(\w+)", auth) or [0, ""])[1] for k in ("spf", "dkim", "dmarc")},
                 "spam": "yes" in str(msg.get("X-Spam") or "").lower() or str(msg.get("X-Spam-Status") or "").lower().startswith("yes")}
 
@@ -329,6 +336,23 @@ def compose(sender: str, sender_name: str, d: Dict[str, Any]) -> Tuple[EmailMess
                 hp.add_related(data, maintype=main, subtype=sub, cid=f"<{cid}>", disposition="inline")
     else:
         m.set_content(str(d.get("text") or ""))
+    ics = d.get("ics") if isinstance(d.get("ics"), dict) else None
+    if ics and ics.get("text"):
+        # 📅 2.38: invitation (iMIP, RFC 6047) like Outlook sends it – text/calendar;method=… as alternative and invite.ics as attachment
+        method = str(ics.get("method") or "REQUEST").upper()
+        if method not in ("REQUEST", "CANCEL", "REPLY", "PUBLISH"):
+            raise MailboxError("Invalid calendar method.")
+        cal = str(ics["text"])
+        if len(cal) > 200_000 or not cal.startswith("BEGIN:VCALENDAR"):
+            raise MailboxError("Invalid calendar data.")
+        if not m.is_multipart():
+            m.make_alternative()
+        alt = m if m.get_content_subtype() == "alternative" else m.get_payload()[0]
+        part = EmailMessage()
+        part.set_content(cal, subtype="calendar", charset="utf-8", cte="base64", params={"method": method})
+        alt.attach(part)
+        m.add_attachment(cal.encode("utf-8"), maintype="application", subtype="ics",
+                         filename="cancel.ics" if method == "CANCEL" else "invite.ics")
     for a in d.get("attachments") or []:
         data = base64.b64decode(str(a.get("data") or ""), validate=False)
         total += len(data)

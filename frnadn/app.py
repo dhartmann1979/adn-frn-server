@@ -927,23 +927,10 @@ async def mail_att(request: Request, folder: str, uid: int, part: int):
 _WEBMAIL_SENT: Dict[str, List[float]] = {}
 
 
-@app.post("/api/mail/send")
-async def mail_send(request: Request):
-    u, addr = _need_mail(request)
-    b = await body(request)
-    frm = str(b.get("from") or addr).strip().lower()           # 2.38: send from an alias
-    if frm != addr and frm not in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), u["username"]):
-        raise HTTPError(400, "You cannot send from this address.")
-    s = ctx.settings.all()
-    if s.get("mail.signature_force") and s.get("mail.signature"):     # 2.38: the server signature below every webmail mail
-        srv = fwebmail.sig_render(s["mail.signature"], _sig_values(u, frm))
-        if b.get("html"):
-            b["html"] = str(b["html"]) + f'<div><br>{srv}</div>'
-            b["text"] = ""
-        else:
-            b["text"] = str(b.get("text") or "") + "\n\n" + htmlsafe.to_text(srv)
+async def _deliver(addr: str, frm: str, name: str, b: Dict[str, Any]) -> List[str]:
+    """Compose, send (limit 200 recipients/hour) and keep a copy in „Sent“ – webmail mails and 📅 invitations."""
     try:
-        msg, rcpts = fwebmail.compose(frm, u.get("display_name") or "", b)
+        msg, rcpts = fwebmail.compose(frm, name, b)
     except (fwebmail.MailboxError, ValueError) as e:
         raise HTTPError(400, str(e))
     # against spam from a taken-over account: at most 200 recipients per user and hour from the webmail
@@ -969,7 +956,325 @@ async def mail_send(request: Request):
         await _box(addr, after)
     except HTTPError:
         pass
+    return rcpts
+
+
+
+
+@app.post("/api/mail/send")
+async def mail_send(request: Request):
+    u, addr = _need_mail(request)
+    b = await body(request)
+    frm = str(b.get("from") or addr).strip().lower()           # 2.38: send from an alias
+    if frm != addr and frm not in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), u["username"]):
+        raise HTTPError(400, "You cannot send from this address.")
+    s = ctx.settings.all()
+    if s.get("mail.signature_force") and s.get("mail.signature"):     # 2.38: the server signature below every webmail mail
+        srv = fwebmail.sig_render(s["mail.signature"], _sig_values(u, frm))
+        if b.get("html"):
+            b["html"] = str(b["html"]) + f'<div><br>{srv}</div>'
+            b["text"] = ""
+        else:
+            b["text"] = str(b.get("text") or "") + "\n\n" + htmlsafe.to_text(srv)
+    rcpts = await _deliver(addr, frm, u.get("display_name") or "", b)
     return {"ok": True, "message": f"Gesendet an {len(rcpts)} Empfänger"}
+
+
+# ---------------------------------------------------------------- 📅 calendar & 👤 contacts (2.38, CalDAV/CardDAV via Radicale)
+from . import dav as fdav  # noqa: E402
+
+_DAV_AUTH: Dict[str, Tuple[float, str]] = {}
+_DAV_FAILS: Dict[str, List[float]] = {}
+DAV_METHODS = ["GET", "HEAD", "PUT", "POST", "DELETE", "OPTIONS", "PROPFIND", "PROPPATCH", "MKCOL", "MKCALENDAR", "REPORT", "MOVE", "COPY",
+               "LOCK", "UNLOCK"]
+
+
+def _dav() -> "fdav.Dav":
+    if not getattr(ctx, "dav", None):
+        ctx.dav = fdav.Dav(DATA)
+    return ctx.dav
+
+
+def _dav_on() -> bool:
+    s = ctx.settings.all()
+    return bool(s.get("mail.enabled") and s.get("mail.dav", True))
+
+
+def _need_dav(request: Request):
+    u, addr = _need_mail(request)
+    if not _dav_on():
+        raise HTTPError(404, "Calendar and contacts are switched off.")
+    if not fdav.available():
+        raise HTTPError(503, "Calendar and contacts need the Python package radicale – please run the update.")
+    return u, addr
+
+
+async def _davcall(fn, *a):
+    try:
+        return await asyncio.to_thread(fn, *a)
+    except fdav.DavError as e:
+        raise HTTPError(400, str(e))
+
+
+def _dav_login(header: str, ip: str) -> Optional[str]:
+    """Basic auth of a CalDAV/CardDAV client: dashboard user name or mail address + dashboard password → user name."""
+    if not header.lower().startswith("basic "):
+        return None
+    try:
+        name, _, pw = base64.b64decode(header[6:].strip()).decode("utf-8").partition(":")
+    except Exception:  # noqa: BLE001
+        return None
+    key = hashlib.sha256(header.encode()).hexdigest()
+    hit = _DAV_AUTH.get(key)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1]
+    now = time.time()
+    fails = [t for t in _DAV_FAILS.get(ip, []) if now - t < 900]
+    if len(fails) >= 10:
+        return None
+    from .auth import verify_password
+    name = name.strip()
+    row = None
+    for r in ctx.db.q("SELECT * FROM users WHERE disabled = 0"):
+        if r["username"].lower() == name.lower() or ("@" in name and _mail_address(dict(r)).lower() == name.lower()):
+            row = r
+            break
+    if not row or not verify_password(pw, row["password_hash"]):
+        _DAV_FAILS[ip] = fails + [now]
+        ctx.auth.audit("dav_login_failed", name[:64], "", ip)
+        return None
+    _DAV_FAILS.pop(ip, None)
+    if len(_DAV_AUTH) > 500:
+        _DAV_AUTH.clear()
+    _DAV_AUTH[key] = (now, row["username"])
+    return row["username"]
+
+
+@app.get("/.well-known/caldav")
+@app.get("/.well-known/carddav")
+async def dav_wellknown():
+    return RedirectResponse("/dav/", status_code=301)
+
+
+@app.api_route("/.well-known/caldav", methods=["PROPFIND", "OPTIONS"])
+@app.api_route("/.well-known/carddav", methods=["PROPFIND", "OPTIONS"])
+async def dav_wellknown_pf():
+    return RedirectResponse("/dav/", status_code=301)
+
+
+@app.api_route("/dav", methods=DAV_METHODS)
+@app.api_route("/dav/{path:path}", methods=DAV_METHODS)
+async def dav_gate(request: Request, path: str = ""):
+    if not _dav_on() or not fdav.available():
+        return Response("Calendar and contacts are not available on this server.", status_code=404)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request))
+    if not user:
+        return Response("Login with the dashboard user name (or mail address) and password.", status_code=401,
+                        headers={"WWW-Authenticate": 'Basic realm="N8 Mail Kalender & Kontakte", charset="UTF-8"'})
+    data = await request.body()
+    if len(data) > 20 * 1024 * 1024:
+        return Response("Too large.", status_code=413)
+    hdrs = {k: v for k, v in request.headers.items() if k.lower() in (
+        "content-type", "depth", "destination", "overwrite", "if-match", "if-none-match", "prefer", "brief", "accept", "if")}
+    try:
+        await asyncio.to_thread(_dav().ensure, user)
+        st, rh, out = await asyncio.to_thread(_dav().call, request.method, "/" + path, user, data, hdrs, "/dav",
+                                              request.url.query, request.url.scheme, request.headers.get("host", "localhost"))
+    except fdav.DavError as e:
+        return Response(str(e), status_code=500)
+    keep = {k: v for k, v in rh if k.lower() not in ("content-length", "connection", "transfer-encoding", "server")}
+    return Response(out, status_code=st, headers=keep)
+
+
+@app.get("/dav-feed/{token}.ics")
+async def dav_feed(token: str):
+    """Read-only ICS subscription (e.g. Outlook „Add calendar → From internet“) – secret link per user."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", token) or not _dav_on():
+        raise HTTPError(404, "Not found.")
+    user = ctx.db.kv_get(f"dav.feed.{token}", "")
+    if not user:
+        raise HTTPError(404, "Not found.")
+    text = await _davcall(_dav().raw_calendar, user)
+    if not text.strip():
+        text = f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:{fdav.PRODID}\r\nEND:VCALENDAR\r\n"
+    return Response(text, media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "no-store",
+                    "Content-Disposition": 'inline; filename="kalender.ics"'})
+
+
+@app.get("/api/mail/dav")
+async def mail_dav_info(request: Request):
+    u, addr = _need_dav(request)
+    base = _web_base().rstrip("/")
+    tok = ctx.db.kv_get(f"dav.feedof.{u['username']}", "")
+    return {"base": f"{base}/dav/", "caldav": f"{base}/dav/{u['username']}/{fdav.CAL}/", "carddav": f"{base}/dav/{u['username']}/{fdav.BOOK}/",
+            "user": u["username"], "address": addr, "feed": f"{base}/dav-feed/{tok}.ics" if tok else ""}
+
+
+@app.post("/api/mail/dav/feed")
+async def mail_dav_feed(request: Request):
+    u, _ = _need_dav(request)
+    b = await body(request)
+    old = ctx.db.kv_get(f"dav.feedof.{u['username']}", "")
+    if old:
+        ctx.db.x("DELETE FROM kv WHERE key = ?", (f"dav.feed.{old}",))
+        ctx.db.kv_set(f"dav.feedof.{u['username']}", "")
+    if b.get("action") == "off":
+        return {"ok": True, "feed": ""}
+    tok = fdav.new_feed_token()
+    ctx.db.kv_set(f"dav.feed.{tok}", u["username"])
+    ctx.db.kv_set(f"dav.feedof.{u['username']}", tok)
+    ctx.auth.audit("dav_feed", u["username"], "new ICS link", ip_of(request))
+    return {"ok": True, "feed": f"{_web_base().rstrip('/')}/dav-feed/{tok}.ics"}
+
+
+@app.get("/api/mail/contacts")
+async def mail_contacts(request: Request):
+    u, _ = _need_dav(request)
+    return {"items": await _davcall(_dav().contacts, u["username"])}
+
+
+@app.post("/api/mail/contacts")
+async def mail_contact_save(request: Request):
+    u, _ = _need_dav(request)
+    b = await body(request)
+    return {"ok": True, "item": await _davcall(_dav().contact_save, u["username"], b)}
+
+
+@app.delete("/api/mail/contacts/{uid}")
+async def mail_contact_delete(uid: str, request: Request):
+    u, _ = _need_dav(request)
+    if not await _davcall(_dav().contact_delete, u["username"], uid):
+        raise HTTPError(404, "No such contact.")
+    return {"ok": True}
+
+
+@app.post("/api/mail/contacts/import")
+async def mail_contacts_import(request: Request):
+    u, _ = _need_dav(request)
+    b = await body(request)
+    text = str(b.get("text") or "")
+    if len(text) > 5 * 1024 * 1024 or "BEGIN:VCARD" not in text.upper():
+        raise HTTPError(400, "Please choose a vCard file (.vcf).")
+    n = await _davcall(_dav().contacts_import, u["username"], text)
+    return {"ok": True, "message": f"{n} Kontakte importiert", "count": n}
+
+
+@app.get("/api/mail/contacts/export")
+async def mail_contacts_export(request: Request):
+    u, _ = _need_dav(request)
+    text = await _davcall(_dav()._get, u["username"], fdav.BOOK)
+    return Response(text, media_type="text/vcard; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="kontakte.vcf"'})
+
+
+@app.get("/api/mail/calendar")
+async def mail_calendar(request: Request, start: str, end: str):
+    u, _ = _need_dav(request)
+    try:
+        a = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        z = datetime.fromisoformat(end.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPError(400, "Invalid time range.")
+    a, z = (a if a.tzinfo else a.astimezone()), (z if z.tzinfo else z.astimezone())
+    if (z - a).days > 400:
+        raise HTTPError(400, "At most one year at a time.")
+    return {"items": await _davcall(_dav().events, u["username"], a, z)}
+
+
+@app.get("/api/mail/calendar/export")
+async def mail_calendar_export(request: Request):
+    u, _ = _need_dav(request)
+    text = await _davcall(_dav().raw_calendar, u["username"])
+    return Response(text, media_type="text/calendar; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="kalender.ics"'})
+
+
+async def _invite(u, addr: str, ev: Dict[str, Any], method: str, rcpts: List[Dict[str, Any]], note: str = "") -> int:
+    """📅 iMIP: one mail with text/calendar;method=… to the attendees (Outlook, Gmail, Apple, Thunderbird show the buttons)."""
+    to = [a["email"] for a in rcpts if fdav.EMAIL_RE.match(str(a.get("email") or "")) and a["email"].lower() != addr.lower()]
+    if not to:
+        return 0
+    name = u.get("display_name") or u["username"]
+    cal = fdav.ical(ev, (addr, name), method)
+    when = str(ev.get("start") or "")[:16].replace("T", " ")
+    word = {"REQUEST": "Einladung" if not ev.get("sequence") else "Geänderte Einladung", "CANCEL": "Abgesagt"}[method]
+    text = f"{word}: {ev.get('summary')}\nWann: {when}\n" + (f"Wo: {ev['location']}\n" if ev.get("location") else "") + \
+           (f"\n{ev['description']}\n" if ev.get("description") else "") + (f"\n{note}\n" if note else "") + \
+           f"\nOrganisator: {name} <{addr}>\n"
+    await _deliver(addr, addr, name, {"to": ", ".join(to), "subject": f"{word}: {ev.get('summary')} ({when})", "text": text,
+                                     "ics": {"method": method, "text": cal}})
+    return len(to)
+
+
+@app.post("/api/mail/calendar")
+async def mail_event_save(request: Request):
+    u, addr = _need_dav(request)
+    b = await body(request)
+    ev = b.get("event") if isinstance(b.get("event"), dict) else b
+    old = await _davcall(_dav().event, u["username"], str(ev.get("uid") or "")) if ev.get("uid") else None
+    saved, _ = await _davcall(_dav().event_save, u["username"], ev, (addr, u.get("display_name") or u["username"]))
+    n = 0
+    if b.get("notify", True) and saved.get("attendees"):
+        n = await _invite(u, addr, saved, "REQUEST", saved["attendees"])
+        gone = [a for a in (old or {}).get("attendees", []) if a["email"].lower() not in {x["email"].lower() for x in saved["attendees"]}]
+        if gone:
+            await _invite(u, addr, {**saved, "attendees": gone}, "CANCEL", gone)
+    return {"ok": True, "item": saved, "message": f"Gespeichert – Einladung an {n} Teilnehmer gesendet" if n else "Gespeichert"}
+
+
+@app.delete("/api/mail/calendar/{uid}")
+async def mail_event_delete(uid: str, request: Request, notify: int = 1):
+    u, addr = _need_dav(request)
+    ev = await _davcall(_dav().event, u["username"], uid)
+    if not ev:
+        raise HTTPError(404, "No such event.")
+    mine = not ev.get("organizer") or ev["organizer"]["email"].lower() in {a.lower() for a in mailcfg.sender_addresses(
+        ctx.db, ctx.settings.all(), u["username"])}
+    if notify and mine and ev.get("attendees"):
+        await _invite(u, addr, {**ev, "sequence": ev["sequence"] + 1}, "CANCEL", ev["attendees"])
+    await _davcall(_dav().event_delete, u["username"], uid)
+    return {"ok": True}
+
+
+@app.post("/api/mail/invite")
+async def mail_invite_respond(request: Request):
+    """Answer an invitation from a mail: ACCEPTED / TENTATIVE / DECLINED (→ REPLY to the organizer), or take over a REPLY/CANCEL."""
+    u, addr = _need_dav(request)
+    b = await body(request)
+    folder, uid = str(b.get("folder") or "INBOX"), int(b.get("uid") or 0)
+    msg = await _box(addr, lambda x: x.message(folder, uid))
+    inv = msg.get("invite")
+    if not inv:
+        raise HTTPError(400, "This mail has no invitation.")
+    ev, method, user = inv["event"], inv["method"], u["username"]
+    if method == "REPLY":
+        r = await _davcall(fdav.apply_reply, _dav(), user, inv)
+        return {"ok": True, "message": "Antwort im Kalender eingetragen" if r else "Der Termin ist nicht (mehr) in deinem Kalender"}
+    if method == "CANCEL":
+        await _davcall(_dav().event_delete, user, ev["uid"])
+        return {"ok": True, "message": "Termin aus dem Kalender entfernt"}
+    ps = str(b.get("partstat") or "").upper()
+    if ps not in ("ACCEPTED", "TENTATIVE", "DECLINED"):
+        raise HTTPError(400, "Please choose accept, tentative or decline.")
+    org = ev.get("organizer") or {}
+    if not org.get("email"):
+        raise HTTPError(400, "The invitation has no organizer.")
+    mine = {a.lower() for a in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), user)}
+    me = next((a for a in ev["attendees"] if a["email"].lower() in mine), None) or {"email": addr, "name": u.get("display_name") or user}
+    for a in ev["attendees"]:
+        if a is me:
+            a["partstat"] = ps
+    if ps == "DECLINED":
+        await _davcall(_dav().event_delete, user, ev["uid"])
+    else:
+        await _davcall(_dav().event_store_raw, user, ev["uid"], fdav.ical(ev, (org["email"], org.get("name") or "")))
+    reply = fdav.ical({**ev, "attendees": [{**me, "partstat": ps}]}, (org["email"], org.get("name") or ""), "REPLY", me["email"], ps)
+    word = {"ACCEPTED": "Zugesagt", "TENTATIVE": "Vorläufig", "DECLINED": "Abgelehnt"}[ps]
+    name = u.get("display_name") or user
+    comment = str(b.get("comment") or "")[:2000]
+    await _deliver(addr, me["email"].lower() if me["email"].lower() in mine else addr, name, {
+        "to": org["email"], "subject": f"{word}: {ev.get('summary')}",
+        "text": f"{name} hat die Einladung „{ev.get('summary')}“ beantwortet: {word}.\n" + (f"\n{comment}\n" if comment else ""),
+        "ics": {"method": "REPLY", "text": reply}})
+    return {"ok": True, "message": f"{word} – Antwort an {org['email']} gesendet", "partstat": ps}
 
 
 @app.post("/api/mail/act")

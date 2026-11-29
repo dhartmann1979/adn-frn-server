@@ -195,6 +195,8 @@ FIELDS: List[Field] = [
           "Offered to every user in the webmail (✍️ Signatures). HTML or text; placeholders: {name} {username} {address} {domain} {title}"),
     Field("mail.signature_force", "mail", "Add the server signature to every webmail mail", "bool", False,
           "On: it is added below every mail sent from the webmail (e.g. a legal notice) – the users cannot remove it"),
+    Field("mail.dav", "mail", "Calendar and contacts (CalDAV/CardDAV)", "bool", True,
+          "On: every mailbox gets a calendar and an address book – in the webmail and for Thunderbird, iPhone, Android (DAVx⁵) and Outlook at https://<domain>/dav/"),
     Field("mail.max_size_mb", "mail", "Largest message (MB)", "int", 25, "", min=1, max=200),
     Field("mail.postmaster", "mail", "Postmaster", "text", "",
           "Dashboard user who gets postmaster@, abuse@ and the DMARC reports – empty = the superadmin", pattern=r"[^\s:]*"),
