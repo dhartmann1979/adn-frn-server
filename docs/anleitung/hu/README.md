@@ -21,6 +21,7 @@ Az ADN FRN Server egy FreeRadioNetwork-szerver vezérlőpulttal, admin területt
 7. [Felhasználók hozzáadása](#7-felhasználók-hozzáadása)
 8. [Frissítés](#8-frissítés)
 9. [Biztonsági mentés](#9-biztonsági-mentés)
+10. [Szerepkörök és az N8-kliens felismerése](#10-szerepkörök-és-az-n8-kliens-felismerése)
 
 ## 1. Telepítés
 
@@ -81,6 +82,12 @@ A **🖥️ Rendszer → ⬆️ Frissítés** alatt ① látja a telepített ver
 <p align="center"><img src="../img/hu/backup.webp" alt="Biztonsági mentés" width="100%"></p>
 
 A **🖥️ Rendszer → 💾 Biztonsági mentés** alatt ① titkosított mentést készíthet minden adatról ②, és szükség esetén visszaállíthatja – új szerveren is. Őrizze meg jól a mentés jelszavát: nélküle a mentés nem nyitható meg.
+
+## 10. Szerepkörök és az N8-kliens felismerése
+
+<p align="center"><img src="../../images/station-n8.png" alt="Állomásablak szerepkörrel és N8-klienssel" width="70%"></p>
+
+A **🎙️ Live** állomáslistájában a hívójel előtt látható a szerepkör: 👑 *Owner* (a szerver tulajdonosa), 👑 *Room owner* (a szoba tulajdonosa) vagy 🛡️ *Admin*. Az állomásra kattintva a részletes nézet is mutatja. Az **N8-klienst** (1.22.0-tól) használó állomások hívójele mögött N8-jelvény áll; a részletes nézet megadja a verziót, a rendszert és az üzemmódot. A kliens magától jelentkezik a portálon – az FRN-bejelentkezés nem változik, beállítani semmit sem kell.
 
 ---
 

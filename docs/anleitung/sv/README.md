@@ -21,6 +21,7 @@ ADN FRN Server är en FreeRadioNetwork-server med instrumentpanel, adminområde,
 7. [Lägg till användare](#7-lägg-till-användare)
 8. [Uppdatera](#8-uppdatera)
 9. [Säkerhetskopiera](#9-säkerhetskopiera)
+10. [Känna igen roller och N8-klienten](#10-känna-igen-roller-och-n8-klienten)
 
 ## 1. Installera
 
@@ -81,6 +82,12 @@ Under **🖥️ System → ⬆️ Uppdatering** ① ser du den installerade vers
 <p align="center"><img src="../img/sv/backup.webp" alt="Säkerhetskopiera" width="100%"></p>
 
 Under **🖥️ System → 💾 Säkerhetskopia** ① skapar du en krypterad säkerhetskopia av all data ② och återställer den vid behov – även på en ny server. Förvara säkerhetskopians lösenord väl: utan det kan den inte öppnas.
+
+## 10. Känna igen roller och N8-klienten
+
+<p align="center"><img src="../../images/station-n8.png" alt="Stationsfönster med roll och N8-klient" width="70%"></p>
+
+I stationslistan under **🎙️ Live** står rollen före anropssignalen: 👑 *Owner* (serverns ägare), 👑 *Room owner* (rummets ägare) eller 🛡️ *Admin*. Klickar du på stationen syns den även i detaljvyn. Stationer som använder **N8-klienten** (från 1.22.0) har N8-märket efter anropssignalen; detaljvyn visar version, system och driftläge. Klienten anmäler sig själv hos portalen – FRN-inloggningen är oförändrad och inget behöver ställas in.
 
 ---
 
