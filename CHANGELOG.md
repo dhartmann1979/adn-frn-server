@@ -28,6 +28,10 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 - Gespeichert: `stations.app` (JSON: Name, Version, System, Betriebsart) und `stations.app_ts` – Spalten werden beim Start ergänzt.
 - `tools/demo_live.py --n8 URL` meldet vier Demo-Stationen als N8-Client (Screenshots).
 
+**Behoben (seit 2.44 rot im Validate-Lauf):** Die Datenbank-Wartung gab mit Python 3.11 / SQLite 3.45 bei `incremental_vacuum`
+nur **eine** freie Seite zurück (`execute().fetchall()` führt den Befehl dort nur einen Schritt aus). Jetzt per `executescript()`
+bis zum Ende – mit allen SQLite-Modulen, auch `sqlcipher3`.
+
 **Tests:** `tests/test_n8hello.py` (Rollen, Adressvergleich inkl. Dual-Stack und IPv4-mapped, Annahme und Ablehnung, Ratenbegrenzung,
 Anzeige in Live, Detailansicht und Verzeichnis). **Doku:** [Dashboard → Rollen und N8-Client](docs/de/dashboard.md#-rollen-und--n8-client-seit-246)
 mit neuen Screenshots (Live, Detailansicht, Stationsverzeichnis).
