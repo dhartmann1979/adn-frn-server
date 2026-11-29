@@ -73,6 +73,21 @@ def split_on(on: str) -> Tuple[str, str]:
     return call.strip().upper(), name.strip()
 
 
+ROLES = {"OWNER": "owner", "NETOWNER": "netowner", "ADMIN": "admin"}
+
+
+def role_of(access: str) -> str:
+    """AL of the server response → owner (server owner), netowner (owner of the room), admin or "" (normal station)."""
+    return ROLES.get(str(access or "").upper(), "")
+
+
+def app_public(app: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What everybody may see of a registered N8-Client: name, version, platform, mode."""
+    if not app:
+        return None
+    return {k: app.get(k, "") for k in ("name", "version", "os", "mode")}
+
+
 def type_of_band(band: str) -> int:
     b = (band or "").strip().lower()
     if b in ("pc only", "pc-only", "pconly", "parrot", ""):
@@ -100,12 +115,14 @@ class LClient:
     status: int = 0
     joined: float = field(default_factory=time.time)
     is_parrot: bool = False
+    app: Dict[str, Any] = field(default_factory=dict)    # 2.45: N8-Client registered itself (POST /api/n8/hello)
 
     def public(self) -> Dict[str, Any]:
         return {"callsign": self.callsign, "name": self.name, "client": self.client, "band": self.band, "descr": self.descr,
                 "country": self.country, "city": self.city, "cid": self.cid or self.on, "status": self.status, "muted": self.muted,
                 "since": self.joined, "access": self.access, "parrot": self.is_parrot,
-                "sw": clientsw.detect(self.band, self.descr, self.name, self.client, self.is_parrot)}
+                "sw": clientsw.detect(self.band, self.descr, self.name, self.client, self.is_parrot),
+                "role": role_of(self.access), "app": app_public(self.app)}
 
 
 @dataclass(eq=False)

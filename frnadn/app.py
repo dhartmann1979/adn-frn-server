@@ -48,6 +48,7 @@ from . import cluster, n8feed, widgets as fwidgets
 from . import frn_errorlog
 from . import n8_dbcrypt
 from . import n8_dbmaint as fdbmaint
+from . import n8hello
 from . import htmlsafe
 from . import dav as fdav
 from . import gallery as fgallery
@@ -94,6 +95,7 @@ class Ctx:
         self.java = JavaServer(self.store, self.settings, FRN_HOME, FRN_JAR, demo=DEMO)
         self.server = LogWatch(self.store, self.live, FRN_HOME, self.java)
         self.live.server = self.server
+        self.n8hello = n8hello.Hello(self.live)
         self.live.chat_mode = self.settings.get("dashboard.chat")
         self.system = System(demo=DEMO)
         from .frn.chatclient import ChatSender
@@ -2145,6 +2147,16 @@ async def api_station(call: str, request: Request):
         raise HTTPError(404, "Not heard on this server yet.")
     d["online"] = [dict(c, room=r["name"]) for r in ctx.live.rooms(ctx.see_hidden(u)) for c in r["clients"] if c["callsign"] == call.upper()]
     return d
+
+
+# ---------------------------------------------------------------- 🌙 2.45: N8-Client stations make themselves known
+@app.post("/api/n8/hello")
+async def api_n8_hello(request: Request):
+    """No portal login: an N8-Client proves itself by being online on the FRN server (callsign, ID, room, address)."""
+    try:
+        return ctx.n8hello.hello(await body(request), ip_of(request))
+    except n8hello.HelloError as e:
+        raise HTTPError(e.status, e.msg)
 
 
 @app.get("/api/chat")

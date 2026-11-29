@@ -2,6 +2,36 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.45.0 – 2026-11-29
+
+### 👑 Owner, Admin und 🌙 N8-Client sichtbar – in Stationsliste, Detailansicht und Stationsverzeichnis
+
+**Rollen** (aus der Antwort des Java-FRN-Servers bei der Anmeldung, `AL=OWNER|NETOWNER|ADMIN`)
+- Live-Stationsliste: 👑 *Owner*, 👑 *Room owner* (neu unterschieden, vorher beide „Owner“), 🛡️ *Admin* vor dem Rufzeichen.
+- **Detailansicht** einer Station: Rolle als Pill neben „online in …“ – bisher fehlte sie dort.
+- **📇 Stations**: Rolle bei der letzten Anmeldung vor dem Rufzeichen (neue Spalte `stations.role`).
+- API: `/api/live`, `/api/station/{call}` und `/api/stations` liefern `role` (`owner`, `netowner`, `admin` oder leer).
+
+**N8-Client erkennen – ohne das FRN-Protokoll anzufassen** (`frnadn/n8hello.py`)
+- Die FRN-Anmeldung bleibt unverändert (`VX`, `CL`, `DS` wie bei jedem Client); eine Kennung dort hätte ältere Server bzw. die Anzeige
+  in allen anderen Clients verändert.
+- Neu: **`POST /api/n8/hello`** (Header `X-N8: 1`, ohne Portal-Login). Der N8-Client (ab 1.22.0) meldet nach dem Verbinden Rufzeichen,
+  die **Kennung aus der FRN-Anmeldung** (`ID`), Raum, Name, Version, System und Betriebsart – danach einmal pro Minute.
+- **Geprüft:** Die Station muss mit genau dieser Kennung gerade in diesem Raum online sein (404), die Anfrage muss von der Adresse der
+  FRN-Verbindung kommen, wenn beide vergleichbar sind (gleiche IP-Familie, nicht lokal – sonst 403), höchstens 20 Meldungen pro Minute
+  und Adresse (429). Name, Version, System und Betriebsart werden streng geprüft (400).
+- **Antwort:** Rolle und N8-Kennung aller Stationen im Raum – der Client zeigt so dieselben Abzeichen, auch wenn das Dashboard nicht
+  öffentlich ist (nur der eigene Raum, keine E-Mail- oder IP-Adressen).
+- **Anzeige:** N8-Abzeichen hinter dem Rufzeichen in der Live-Liste und im Stationsverzeichnis (Tooltip mit Version und System), Pill
+  *„N8-Client 1.22.0 · Windows“* in der Detailansicht – offline mit dem zuletzt gemeldeten Stand und Zeit. Ereignisprotokoll:
+  *„DL1ABC uses N8-Client 1.22.0 (windows, client) in Nachtschicht“* bei der ersten Meldung bzw. neuer Version.
+- Gespeichert: `stations.app` (JSON: Name, Version, System, Betriebsart) und `stations.app_ts` – Spalten werden beim Start ergänzt.
+- `tools/demo_live.py --n8 URL` meldet vier Demo-Stationen als N8-Client (Screenshots).
+
+**Tests:** `tests/test_n8hello.py` (Rollen, Adressvergleich inkl. Dual-Stack und IPv4-mapped, Annahme und Ablehnung, Ratenbegrenzung,
+Anzeige in Live, Detailansicht und Verzeichnis). **Doku:** [Dashboard → Rollen und N8-Client](docs/de/dashboard.md#-rollen-und--n8-client-seit-245)
+mit neuen Screenshots (Live, Detailansicht, Stationsverzeichnis).
+
 ## 2.44.0 – 2026-11-29
 
 ### 🧹 Datenbank pflegt sich selbst – einmal pro Woche optimieren und verkleinern · Prüfung auf Sicherheit und Stabilität

@@ -88,9 +88,30 @@ async function loadClientLogos() {
     try { const d = await api('GET', '/api/client-logos'); S.clientLogos = Object.fromEntries(d.kinds.filter(k => k.own).map(k => [k.key, k.own])); }
     catch (e) { S.clientLogos = {}; }
 }
+// 2.45: role from the server response (AL) – live list, station window and directory
+function roleOf(c) {
+    if (!c) return '';
+    if (c.role !== undefined) return c.role || '';
+    return { OWNER: 'owner', NETOWNER: 'netowner', ADMIN: 'admin' }[c.access] || '';
+}
+const ROLE_LABEL = { owner: ['👑', 'Owner'], netowner: ['👑', 'Room owner'], admin: ['🛡️', 'Admin'] };
 function roleBadge(c) {
-    return c.access === 'OWNER' || c.access === 'NETOWNER' ? '<span class="role-badge owner" title="Owner">👑</span>'
-         : c.access === 'ADMIN' ? '<span class="role-badge admin" title="Admin">🛡️</span>' : '';
+    const r = roleOf(c), x = ROLE_LABEL[r];
+    return x ? `<span class="role-badge ${r === 'admin' ? 'admin' : 'owner'}" title="${esc(x[1])}">${x[0]}</span>` : '';
+}
+function rolePill(c) {
+    const r = roleOf(c), x = ROLE_LABEL[r];
+    return x ? `<span class="pill role-pill ${r === 'admin' ? 'admin' : 'owner'}">${x[0]} ${esc(x[1])}</span>` : '';
+}
+// 2.45: station uses the N8-Client (registered itself via POST /api/n8/hello)
+const N8_OS = { windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS', web: 'Web' };
+const N8_MODE = { client: 'Client', crosslink: 'Crosslink', gateway: 'Gateway' };
+function n8Text(a) {
+    if (!a) return '';
+    return [`${a.name || 'N8-Client'} ${a.version || ''}`.trim(), N8_OS[a.os] || '', a.mode && a.mode !== 'client' ? N8_MODE[a.mode] || '' : ''].filter(Boolean).join(' · ');
+}
+function n8Badge(c) {
+    return c && c.app ? `<img class="n8c-badge" src="/static/n8logos/n8-client-badge.png" alt="N8" title="${esc(n8Text(c.app))}">` : '';
 }
 async function renderClientLogoAdmin() {
     const el = $('clientLogoAdmin'); if (!el) return;
@@ -470,7 +491,7 @@ function renderRooms() {
     }).join('');
     const n = selected.clients.filter(c => !c.parrot).length;
     const rows = selected.clients.map((c, i) => ({ c, i })).sort((a, b) => clientOrder(a.c) - clientOrder(b.c) || a.i - b.i).map(({ c }) => `<div class="st-row ${c.talking ? 'talk' : ''} ${c.parrot ? '' : 'station-link'}" ${c.parrot ? '' : `onclick="openStation('${esc(c.callsign)}')"`}>
-        ${avatar(c.callsign, 'sm', c.parrot ? 'parrot' : c.sw)}<div class="c"><b class="st-call">${roleBadge(c)}${esc(c.callsign)}</b>${c.talking ? '<span class="mic"></span>' : ''}${c.muted ? ' <span title="muted">🔇</span>' : ''}
+        ${avatar(c.callsign, 'sm', c.parrot ? 'parrot' : c.sw)}<div class="c"><b class="st-call">${roleBadge(c)}${esc(c.callsign)}${n8Badge(c)}</b>${c.talking ? '<span class="mic"></span>' : ''}${c.muted ? ' <span title="muted">🔇</span>' : ''}
         <small>${esc(c.name)}${c.name && (c.city || c.country) ? ' · ' : ''}${flag(c.country)} ${esc(place(c))}</small></div>
         <div class="r"><span class="band" title="${esc(c.band)}">${clIcon(c)} <span class="band-txt">${esc((c.band || '').length > 22 ? c.band.slice(0, 21) + '…' : c.band || '')}</span></span>${c.since ? `<div data-since="${c.since}">${since(c.since)}</div>` : ''}</div>
     </div>`).join('');
@@ -540,7 +561,10 @@ async function openStation(call) {
             <div class="st-call">${esc(s.callsign)} ${flag(s.country)}</div>
             <div class="dim">${esc(s.name)}${s.name && place(s) ? ' · ' : ''}${esc(place(s))}${s.country && flag(s.country) ? ' · ' + esc(s.country) : ''}</div>
             <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${s.band ? `<span class="pill">${isRadio(s) ? '📻' : '💻'} ${esc(s.band)}</span>` : ''}${s.descr ? `<span class="pill">${esc(s.descr)}</span>` : ''}
-            ${d.online.length ? d.online.map(o => `<span class="pill ok">🟢 online in ${esc(o.room)}</span>`).join('') : `<span class="pill">last seen ${ago(s.last_ts)}${s.last_net ? ' · ' + esc(s.last_net) : ''}</span>`}</div></div>
+            ${d.online.length ? d.online.map(o => `<span class="pill ok">🟢 online in ${esc(o.room)}</span>`).join('') : `<span class="pill">last seen ${ago(s.last_ts)}${s.last_net ? ' · ' + esc(s.last_net) : ''}</span>`}
+            ${rolePill(d.online.length ? d.online[0] : s)}
+            ${(() => { const live = d.online.find(o => o.app); const a = live ? live.app : s.app;
+                return a ? `<span class="pill n8-pill"><img class="n8c-badge" src="/static/n8logos/n8-client-badge.png" alt="">${esc(n8Text(a))}${!live && s.app_ts ? ` <span class="dim">· ${ago(s.app_ts)}</span>` : ''}</span>` : ''; })()}</div></div>
             <button class="btn small" style="margin-left:auto;align-self:flex-start" onclick="closeModal()">✕</button></div>
         <div class="kpis" style="margin:14px 0 10px">
             <div class="kpi"><div class="k">🎙️ Talks (30 d)</div><div class="v">${d.talks_30d}</div></div>
@@ -761,7 +785,7 @@ function renderDirectory() {
     if (DIR.filter === 'talked') rows = rows.filter(r => r.talks > 0).sort((a, b) => b.duration - a.duration);
     if (q) rows = rows.filter(r => [r.callsign, r.name, r.city, r.country].some(x => (x || '').toLowerCase().includes(q)));
     $('dirCount').textContent = num(rows.length);
-    $('dirBody').innerHTML = rows.slice(0, DIR.limit).map(r => `<tr><td><span class="who station-link" onclick="openStation('${esc(r.callsign)}')">${avatar(r.callsign, 'sm', r.sw)}<span><b>${esc(r.callsign)}</b><small>${esc(r.name)}</small></span></span></td>
+    $('dirBody').innerHTML = rows.slice(0, DIR.limit).map(r => `<tr><td><span class="who station-link" onclick="openStation('${esc(r.callsign)}')">${avatar(r.callsign, 'sm', r.sw)}<span><b>${roleBadge(r)}${esc(r.callsign)}${n8Badge(r)}</b><small>${esc(r.name)}</small></span></span></td>
         <td class="hide-sm">${flag(r.country)} ${esc(place(r))}</td><td class="hide-sm">${bandHtml(r)}</td>
         <td class="num">${r.talks || '<span class="dim">–</span>'}</td><td class="num hide-sm">${r.talks ? fmtDur(r.duration, true) : ''}</td>
         <td>${online.has(r.callsign) ? `<span class="pill ok">🟢 ${esc(online.get(r.callsign))}</span>` : `${ago(r.last_ts)}${r.last_net ? ` <span class="dim">· ${esc(r.last_net)}</span>` : ''}`}</td></tr>`).join('')

@@ -9,6 +9,7 @@ client software avatars, owners and admins their badges.
 
     FRNADN_DATA=/tmp/demo python3 tools/demo_live.py            # stations log in, one talks
     FRNADN_DATA=/tmp/demo python3 tools/demo_live.py --quiet    # nobody talks
+    ... tools/demo_live.py --n8 http://127.0.0.1:8080            # 2.45: some stations register as N8-Client
 
 Never use it on a real installation: it writes into the server's log files.
 """
@@ -35,6 +36,25 @@ STATIONS = [
     ("Test",         "DM0STA", "D-STAR Link",   "XLX262 D",                 "D-STAR Reflector",    "Berlin",       "Germany",     0, "OK"),
 ]
 
+# 2.45: these stations use the N8-Client (version, platform, mode) – registered with --n8 URL
+N8 = {"DL1ABC": ("1.22.0", "windows", "client"), "DO5ALF": ("1.22.0", "android", "client"),
+      "HB9QFG": ("1.22.0", "linux", "gateway"), "DG2QCK": ("1.21.0", "ios", "client")}
+
+
+def n8_hello(url: str) -> None:
+    import json
+    import urllib.request
+    time.sleep(3)                                   # the dashboard reads the log once a second
+    for i, (room, call, *_rest) in enumerate(STATIONS):
+        if call not in N8:
+            continue
+        v, os_, mode = N8[call]
+        body = json.dumps({"callsign": call, "id": f"~d{i:03x}~", "room": room, "name": "N8-Client", "version": v,
+                           "os": os_, "mode": mode}).encode()
+        req = urllib.request.Request(url.rstrip("/") + "/api/n8/hello", body, {"Content-Type": "application/json", "X-N8": "1"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            print(f"  {call}: N8-Client {v} ({r.status})")
+
 
 def stamp(t: float) -> str:
     return datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S") + ",%03d" % int((t % 1) * 1000)
@@ -43,6 +63,7 @@ def stamp(t: float) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quiet", action="store_true", help="nobody is on air")
+    ap.add_argument("--n8", metavar="URL", help="dashboard address: register some stations as N8-Client (POST /api/n8/hello)")
     a = ap.parse_args()
     data = Path(os.environ.get("FRNADN_DATA", Path(__file__).resolve().parent.parent / "data"))
     logs = Path(os.environ.get("FRNADN_FRN_HOME", data / "frn")) / "logs"
@@ -77,6 +98,8 @@ def main() -> None:
     with open(logs / "server_clients.log", "a", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print(f"{len(STATIONS)} demo stations written to {logs}")
+    if a.n8:
+        n8_hello(a.n8)
 
 
 if __name__ == "__main__":
