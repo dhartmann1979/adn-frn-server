@@ -2,6 +2,32 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.47.1 – 2026-11-29
+
+### 🌙 N8-Client wird wieder erkannt – und man sieht, warum nicht
+
+**Der Fehler:** Nach 2.46/2.47 zeigte weder das Portal noch der N8-Client, wer den N8-Client nutzt.
+
+- **Falsche Adresse je Anmeldung:** Das Portal merkte sich jede Zeile `socket connect from ip …` des Java-Logs und gab bei der
+  nächsten Anmeldung die **älteste** wartende Adresse aus. Verbindungen, die sich nie anmelden (Keep-alive-Prüfung von
+  `n8-admin.sh` jede Minute, Port-Scanner, SystemManager), stauten sich – jede Station bekam die Adresse von jemand anderem.
+  `/api/n8/hello` lehnte die Meldung dann als „andere Adresse“ (403) ab, und die Adresse in Live-Liste und Ereignisprotokoll war falsch.
+  Jetzt zählt die **letzte** Verbindung höchstens 30 Sekunden vor der Anmeldung; die übrigen werden verworfen.
+- **Kennung ist der Beweis:** Passt die `ID` aus der FRN-Anmeldung, nimmt das Portal die Meldung an – auch wenn die HTTPS-Anfrage über
+  eine andere Adresse kommt (Proxy, IPv6, Mobilfunk). Den Adressvergleich gibt es nur noch für Stationen, deren Kennung das Portal
+  nicht kennt. Kennung mit/ohne `~` und in beliebiger Schreibweise; Rufzeichen ohne Rücksicht auf Groß-/Kleinschreibung.
+- **Raum:** Findet das Portal die Station nicht im genannten Raum, sucht es in allen Räumen (Raumwechsel, andere Schreibweise).
+- **Port 80 → HTTPS:** POST-Anfragen werden mit **308** statt 301 umgeleitet, die Methode bleibt POST.
+
+### 🔎 Fehlersuche
+
+- Abgelehnte Meldungen im **Ereignisprotokoll**: *„N8-Client 1.23.1 of DL1ABC not recognised (404: …) · Adresse“* – je Station und Grund
+  höchstens einmal in 10 Minuten.
+- **`GET /api/admin/n8hello`** (Admins): die letzten 50 Meldungen mit Zeit, Adresse, Rufzeichen, Raum, Version, Status und Grund.
+- **`GET /api/n8/hello`** (ohne Login): `{"ok": true, "n8hello": 1, "version": …}` – zeigt, ob unter einer Adresse das Portal läuft.
+- Tests: Adresszuordnung mit liegengebliebenen Verbindungen, Kennung als Beweis, Suche in allen Räumen, Umleitung 308, Protokoll.
+- Gegenstück: **N8-Client 1.23.1** (folgt Umleitungen, probiert weitere Adressen, zeigt den Status in den Einstellungen).
+
 ## 2.47.0 – 2026-11-29
 
 ### 🛡️ Vergebene Admin-Rechte und Stummschaltungen sofort sichtbar

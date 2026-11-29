@@ -167,7 +167,8 @@ def build_http_app(cm: CertManager, redirect: bool = True) -> Starlette:
         if not redirect:
             return PlainTextResponse("HTTPS only", status_code=404)
         query = f"?{request.url.query}" if request.url.query else ""
-        return RedirectResponse(cm.https_url(request.url.path + query, request.headers.get("host", "")), status_code=301)
+        return RedirectResponse(cm.https_url(request.url.path + query, request.headers.get("host", "")),
+                                status_code=301 if request.method in ("GET", "HEAD") else 308)   # 2.47.1: POST stays POST
 
     return Starlette(routes=[
         Route("/.well-known/acme-challenge/{token}", challenge),

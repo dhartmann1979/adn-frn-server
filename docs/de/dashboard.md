@@ -123,10 +123,17 @@ bisher. Der N8-Client meldet sich nach dem Verbinden zusätzlich hier im Portal:
 Portal-Login) mit Rufzeichen, der Kennung aus der FRN-Anmeldung (`ID`), Raum, Name, Version, System und Betriebsart, danach einmal
 pro Minute. Das Portal nimmt die Meldung nur an, wenn
 
-1. genau diese Station mit dieser Kennung gerade **in diesem Raum online** ist (sonst 404),
-2. die Anfrage von der **Adresse der FRN-Verbindung** kommt, sofern beide Adressen vergleichbar sind (gleiche IP-Familie, nicht
-   lokal; sonst 403),
+1. eine Station mit diesem Rufzeichen und dieser Kennung gerade **online** ist (sonst 404) – gesucht wird zuerst im genannten Raum,
+   seit 2.47.1 auch in allen anderen; die Kennung zählt mit und ohne `~` und unabhängig von Groß-/Kleinschreibung,
+2. die Kennung passt – sie ist der Beweis. Nur wenn das Portal die Kennung der Station nicht kennt (z. B. nach einem Neustart des
+   Dashboards), muss die Anfrage von der **Adresse der FRN-Verbindung** kommen, sofern beide vergleichbar sind (sonst 403),
 3. höchstens **20 Meldungen pro Minute** von einer Adresse kommen (sonst 429).
+
+**Fehlersuche (seit 2.47.1):** Abgelehnte Meldungen stehen im Ereignisprotokoll (*„N8-Client 1.23.1 of DL1ABC not recognised (404: …)“*,
+höchstens einmal in 10 Minuten je Station und Grund). Admins sehen die letzten 50 Meldungen mit Ergebnis unter
+**`GET /api/admin/n8hello`** (Zeit, Adresse, Rufzeichen, Raum, Version, Status, Grund). `GET /api/n8/hello` antwortet ohne Login mit
+`{"ok": true, "n8hello": 1, "version": …}` – so prüft man, ob unter einer Adresse das Portal läuft. Port 80 leitet POST-Anfragen
+mit **308** auf HTTPS um (Methode bleibt POST); der N8-Client folgt seit 1.23.1 solchen Umleitungen.
 
 Die Antwort nennt für jede Station im Raum Rolle und N8-Kennung – so zeigt der Client dieselben Abzeichen, auch wenn das Dashboard
 nicht öffentlich ist. Das Ereignisprotokoll vermerkt *„DL1ABC uses N8-Client 1.22.0 (windows, client)“*. Gespeichert werden nur
