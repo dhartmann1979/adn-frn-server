@@ -115,7 +115,7 @@ class LClient:
     status: int = 0
     joined: float = field(default_factory=time.time)
     is_parrot: bool = False
-    app: Dict[str, Any] = field(default_factory=dict)    # 2.45: N8-Client registered itself (POST /api/n8/hello)
+    app: Dict[str, Any] = field(default_factory=dict)    # 2.46: N8-Client registered itself (POST /api/n8/hello)
 
     def public(self) -> Dict[str, Any]:
         return {"callsign": self.callsign, "name": self.name, "client": self.client, "band": self.band, "descr": self.descr,

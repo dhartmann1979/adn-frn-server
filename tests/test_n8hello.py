@@ -1,4 +1,4 @@
-"""2.45: N8-Client stations make themselves known (POST /api/n8/hello), roles from the server response."""
+"""2.46: N8-Client stations make themselves known (POST /api/n8/hello), roles from the server response."""
 import pytest
 from fastapi.testclient import TestClient
 

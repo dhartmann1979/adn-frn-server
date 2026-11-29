@@ -88,7 +88,7 @@ async function loadClientLogos() {
     try { const d = await api('GET', '/api/client-logos'); S.clientLogos = Object.fromEntries(d.kinds.filter(k => k.own).map(k => [k.key, k.own])); }
     catch (e) { S.clientLogos = {}; }
 }
-// 2.45: role from the server response (AL) – live list, station window and directory
+// 2.46: role from the server response (AL) – live list, station window and directory
 function roleOf(c) {
     if (!c) return '';
     if (c.role !== undefined) return c.role || '';
@@ -103,7 +103,7 @@ function rolePill(c) {
     const r = roleOf(c), x = ROLE_LABEL[r];
     return x ? `<span class="pill role-pill ${r === 'admin' ? 'admin' : 'owner'}">${x[0]} ${esc(x[1])}</span>` : '';
 }
-// 2.45: station uses the N8-Client (registered itself via POST /api/n8/hello)
+// 2.46: station uses the N8-Client (registered itself via POST /api/n8/hello)
 const N8_OS = { windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS', web: 'Web' };
 const N8_MODE = { client: 'Client', crosslink: 'Crosslink', gateway: 'Gateway' };
 function n8Text(a) {
@@ -370,8 +370,31 @@ function confirmBox(text, okLabel, cls) {
     });
 }
 
+// ---------------------------------------------------------------- 📈 visitors (2.45): time on the page and the tabs
+// The server counts the page itself when it delivers it; the page only reports which tab is open (statistics, stations, chat,
+// webmail …) and how many seconds it was looked at – sendBeacon, no cookie, the server never stores the IP.
+const VB = { a: 'live', since: document.hidden ? 0 : Date.now() };
+function vbeacon(t, extra) {
+    const body = JSON.stringify({ t, a: VB.a, ...(extra || {}) });
+    try { if (!(navigator.sendBeacon && navigator.sendBeacon('/portal/beacon', new Blob([body], { type: 'text/plain' })))) fetch('/portal/beacon', { method: 'POST', body, keepalive: true }); } catch (e) { }
+}
+function vbeaconTime(kind) {
+    if (!VB.since) return;
+    const s = Math.round((Date.now() - VB.since) / 1000); VB.since = document.hidden ? 0 : Date.now();
+    if (s > 0) vbeacon(kind, { s });
+}
+function vbeaconTab(tab) {
+    const a = tab === 'author' ? 'author' : tab;
+    if (!a || a === VB.a) return;
+    vbeaconTime('leave'); VB.a = a; vbeacon('tab');
+}
+setInterval(() => { if (!document.hidden) vbeaconTime('ping'); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) vbeaconTime('leave'); else VB.since = Date.now(); });
+window.addEventListener('pagehide', () => vbeaconTime('leave'));
+
 // ---------------------------------------------------------------- tabs
 function showTab(tab, sub) {
+    vbeaconTab(tab);
     // ✍️ the authoring system is the admin area with only its own branch (2.41)
     S.authorMode = tab === 'author';
     if (S.authorMode && !(sub && AUTHOR_GROUP().items.some(i => i.id === String(sub).split(':')[0]))) sub = 'author';

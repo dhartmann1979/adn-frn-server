@@ -54,7 +54,7 @@ def _buckets(start: float, now: float, kind: str) -> List[float]:
 
 
 def app_of(raw: Any) -> Optional[Dict[str, Any]]:
-    """2.45: stations.app – the N8-Client the station registered with last (JSON), None for other clients."""
+    """2.46: stations.app – the N8-Client the station registered with last (JSON), None for other clients."""
     if not raw:
         return None
     try:

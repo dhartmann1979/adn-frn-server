@@ -3,7 +3,7 @@
 N8Kit.i18n.add({
     base: 'en',
     de: {
-        // 2.45: roles and N8-Client in the station list, station window and directory
+        // 2.46: roles and N8-Client in the station list, station window and directory
         'Room owner': 'Raum-Owner', 'Owner': 'Owner',
         // 2.14.0: admin menu tree
         'Server & data': 'Server & Daten', 'Upgrade Java now': 'Java jetzt aktualisieren', 'Java FRN server': 'Java-FRN-Server',
@@ -1050,4 +1050,20 @@ N8Kit.i18n.add({ base: 'en', de: {
     'Where visitors come from is switched off': 'Die Herkunft der Besucher ist abgeschaltet',
     'see the download database': 'Download-Datenbank sehen', 'add and change downloads (links or files)': 'Downloads anlegen und ändern (Links oder Dateien)',
     'Show the downloads': 'Downloads zeigen', 'Add or change a download': 'Download anlegen oder ändern',
+} });
+// 2.45: 🌐 visitors of every domain and subdomain
+N8Kit.i18n.add({ base: 'en', de: {
+    'All domains & subdomains': 'Alle Domains & Subdomains', 'All domains': 'Alle Domains', 'all domains': 'alle Domains', 'Domain': 'Domain', 'Domains': 'Domains',
+    'Every page this server delivers is counted – also without JavaScript.': 'Jede Seite, die dieser Server ausliefert, wird gezählt – auch ohne JavaScript.',
+    'Visitors in total': 'Besucher gesamt', 'Page views': 'Seitenaufrufe', 'per visitor': 'je Besucher', 'Average time': 'Ø Verweildauer',
+    'per visitor and day': 'je Besucher und Tag', 'Countries': 'Länder', 'Areas': 'Bereiche', 'Area': 'Bereich', 'other': 'andere',
+    'Show on the map': 'Auf der Karte zeigen', 'From where into which area': 'Von wo in welchen Bereich', 'Areas of all domains': 'Bereiche aller Domains',
+    'Portal page (news)': 'Portal-Seite (News)', 'Articles': 'Artikel', 'Live dashboard': 'Live-Dashboard', 'Statistics': 'Statistik', 'Stations': 'Stationen',
+    'Chat': 'Chat', 'Webmail': 'Webmail', 'Admin area': 'Admin-Bereich', 'Account': 'Konto', 'Other pages': 'Andere Seiten',
+    'Backup server': 'Backup-Server', 'Master server': 'Master-Server', 'this server': 'dieser Server', 'other names': 'andere Namen', 'IP address': 'IP-Adresse',
+    'Including the domains of the partner server': 'Mit den Domains des Partner-Servers',
+    'its visitors are added, they cannot be matched with ours.': 'seine Besucher werden addiert, sie lassen sich nicht mit unseren abgleichen.',
+    'Count visitors (all domains)': 'Besucher zählen (alle Domains)',
+    'Counting is switched off (Portal page → Count visitors (all domains)).': 'Das Zählen ist abgeschaltet (Portal-Seite → Besucher zählen (alle Domains)).',
+    'Without cookies and without storing IP addresses: visitors per day of every domain (www, frn, mail …) and area, opened articles, time on the page, country/region': 'Ohne Cookies und ohne gespeicherte IP-Adressen: Besucher je Tag für jede Domain (www, frn, mail …) und jeden Bereich, geöffnete Artikel, Verweildauer, Land/Region',
 } });

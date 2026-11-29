@@ -222,10 +222,11 @@ function renderDownloads() {
         : `<div class="dim">${esc(t('No downloads yet.'))}</div>`}</article>`;
     $('moreBtn').hidden = true; if ($('catFilter')) $('catFilter').hidden = true;
 }
-// 📈 visitors (2.41): a page view and how long the page was looked at – sendBeacon, no cookie (the server never stores the IP)
-const BEACON = { n: 0, since: 0 };
+// 📈 visitors (2.41): how long the page was looked at – sendBeacon, no cookie (the server never stores the IP).
+// 2.45: the page view itself is counted by the server when it delivers the page (works without JavaScript and with blockers)
+const BEACON = { n: 0, a: 'portal', since: 0 };
 function beacon(t, extra) {
-    const body = JSON.stringify({ t, n: BEACON.n || 0, ...(extra || {}) });
+    const body = JSON.stringify({ t, n: BEACON.n || 0, a: BEACON.a, ...(extra || {}) });
     try { if (!(navigator.sendBeacon && navigator.sendBeacon('/portal/beacon', new Blob([body], { type: 'text/plain' })))) fetch('/portal/beacon', { method: 'POST', body, keepalive: true }); } catch (e) { }
 }
 function beaconTime(kind) {
@@ -235,8 +236,8 @@ function beaconTime(kind) {
 }
 function startBeacon() {
     const m = location.pathname.match(/^\/news\/(\d+)/);
-    BEACON.n = m ? +m[1] : 0; BEACON.since = document.hidden ? 0 : Date.now();
-    beacon('view', { r: document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : '' });
+    BEACON.n = m ? +m[1] : 0; BEACON.a = m ? 'article' : location.pathname.startsWith('/downloads') ? 'downloads' : 'portal';
+    BEACON.since = document.hidden ? 0 : Date.now();
     setInterval(() => { if (!document.hidden) beaconTime('ping'); }, 30000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) beaconTime('leave'); else BEACON.since = Date.now(); });
     window.addEventListener('pagehide', () => beaconTime('leave'));

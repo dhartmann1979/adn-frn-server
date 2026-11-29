@@ -160,8 +160,8 @@ FIELDS: List[Field] = [
     Field("portal.widget_interval", "portal", "Fetch live data every (seconds)", "int", 30,
           "How often the portal asks HBlink4, N8 Crosslink, N8 Hotspot and N8 Gateway – the answers are cached in SQLite", min=15, max=600),
     # 2.41: 📈 visitor statistics of the portal page (pstats.py, geoip.py)
-    Field("stats.portal", "portal", "Count visitors of the portal page", "bool", True,
-          "Without cookies and without storing IP addresses: visitors per day, opened articles, time on the page, country/region"),
+    Field("stats.portal", "portal", "Count visitors (all domains)", "bool", True,
+          "Without cookies and without storing IP addresses: visitors per day of every domain (www, frn, mail …) and area, opened articles, time on the page, country/region"),
     Field("stats.geoip", "portal", "Where visitors come from", "choice", "country",
           "Local GeoIP database of DB-IP (CC BY 4.0), loaded once a month – regions need a bigger file (about 130 MB)",
           choices=[("country", "Country"), ("region", "Country and region"), ("off", "Not at all")]),

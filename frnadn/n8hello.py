@@ -1,5 +1,5 @@
 """
-2.45: N8-Client stations make themselves known – without touching the FRN protocol.
+2.46: N8-Client stations make themselves known – without touching the FRN protocol.
 
 The FRN login (CT:<VX>…</VX>…) stays exactly what every FRN server expects. After the login an N8-Client sends
 one small HTTP request to the portal of the same server:

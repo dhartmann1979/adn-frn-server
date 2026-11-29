@@ -121,7 +121,7 @@ class Live:
         self._event("login", f"{c.callsign} ({c.name}) in {room} · {c.access} · {c.email} · {c.peer}", room)
 
     def n8_hello(self, room: str, c, first: bool) -> None:
-        """2.45: an N8-Client registered itself – keep it with the station, tell the dashboards."""
+        """2.46: an N8-Client registered itself – keep it with the station, tell the dashboards."""
         app = c.app
         self.db.x("UPDATE stations SET app=?, app_ts=? WHERE callsign=?",
                   (json.dumps({k: app.get(k, "") for k in ("name", "version", "os", "mode")}), time.time(), c.callsign))

@@ -15,7 +15,7 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"}
 def client(app_mod, monkeypatch):
     A = app_mod
     A.ctx.auth.set_superadmin("chef", "chef-passwort-1")
-    A.ctx.settings.update({"portal.enabled": True}, "t")
+    A.ctx.settings.update({"portal.enabled": True, "web.hosts": "portal.example.org=portal\nfrn.example.org=live"}, "t")
 
     class FakeGeo:
         def lookup(self, ip, level="country"):
@@ -33,20 +33,36 @@ def beacon(c, **ev):
     return c.post("/portal/beacon", content=json.dumps(ev), headers={"Content-Type": "text/plain", **UA})
 
 
+def settle(c, n=1, table="site_visits"):
+    """The server counts a page in the background – wait until the rows are there."""
+    import time
+    for _ in range(100):
+        if len(c.A.ctx.db.q(f"SELECT * FROM {table}")) >= n:
+            return
+        time.sleep(0.02)
+
+
 def test_visitors_articles_time_and_privacy(client):
     assert beacon(client, t="ping", s=30).status_code == 204            # ping without a view: not counted
-    beacon(client, t="view", r="https://www.google.com/search?q=frn")
+    assert client.get("/", headers={**UA, "Referer": "https://www.google.com/search?q=frn"}).status_code == 200   # the server counts
+    settle(client)
     beacon(client, t="ping", s=30)
-    beacon(client, t="view", n=5)
-    beacon(client, t="ping", n=5, s=45)
-    beacon(client, t="leave", n=5, s=999)                                # capped at 120 s
-    client.post("/portal/beacon", content=json.dumps({"t": "view"}), headers={"User-Agent": "Googlebot/2.1"})   # bots: never
+    client.get("/news/5", headers=UA)
+    settle(client, 1, "portal_reads")
+    beacon(client, t="ping", n=5, a="article", s=45)
+    beacon(client, t="leave", n=5, a="article", s=999)                    # capped at 120 s
+    beacon(client, t="view", n=5)                                          # old pages (before 2.45): already counted by the server
+    client.get("/", headers={"User-Agent": "Googlebot/2.1"})                # bots: never
+    client.post("/portal/beacon", content=json.dumps({"t": "view"}), headers={"User-Agent": "Googlebot/2.1"})
     rows = client.A.ctx.db.q("SELECT * FROM portal_visits")
     assert len(rows) == 1 and rows[0]["views"] == 2 and rows[0]["articles"] == 1 and rows[0]["dur"] == 30 + 45 + 120
     assert rows[0]["country"] == "DE" and rows[0]["ref"] == "google.com" and "127.0.0.1" not in str(dict(rows[0])) and "testclient" not in str(dict(rows[0]))
     # admins are not counted (default)
     client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H)
+    client.get("/", headers={**UA, "User-Agent": "Other Browser"})
     client.post("/portal/beacon", content=json.dumps({"t": "view"}), headers={**UA, "User-Agent": "Other Browser"})
+    import time
+    time.sleep(0.3)
     assert len(client.A.ctx.db.q("SELECT * FROM portal_visits")) == 1
     r = client.get("/api/admin/author/stats?days=7").json()
     assert r["total"]["visitors"] == 1 and r["total"]["readers"] == 1 and r["total"]["read_rate"] == 100 and r["total"]["avg_dur"] == 195

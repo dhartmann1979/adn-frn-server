@@ -9,7 +9,7 @@ client software avatars, owners and admins their badges.
 
     FRNADN_DATA=/tmp/demo python3 tools/demo_live.py            # stations log in, one talks
     FRNADN_DATA=/tmp/demo python3 tools/demo_live.py --quiet    # nobody talks
-    ... tools/demo_live.py --n8 http://127.0.0.1:8080            # 2.45: some stations register as N8-Client
+    ... tools/demo_live.py --n8 http://127.0.0.1:8080            # 2.46: some stations register as N8-Client
 
 Never use it on a real installation: it writes into the server's log files.
 """
@@ -36,7 +36,7 @@ STATIONS = [
     ("Test",         "DM0STA", "D-STAR Link",   "XLX262 D",                 "D-STAR Reflector",    "Berlin",       "Germany",     0, "OK"),
 ]
 
-# 2.45: these stations use the N8-Client (version, platform, mode) – registered with --n8 URL
+# 2.46: these stations use the N8-Client (version, platform, mode) – registered with --n8 URL
 N8 = {"DL1ABC": ("1.22.0", "windows", "client"), "DO5ALF": ("1.22.0", "android", "client"),
       "HB9QFG": ("1.22.0", "linux", "gateway"), "DG2QCK": ("1.21.0", "ios", "client")}
 

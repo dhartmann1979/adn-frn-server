@@ -111,7 +111,7 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <td width="50%"><img src="docs/images/portal-release-artikel.png" alt="Release-Artikel"><br><b>🚀 Release-Artikel</b> auf der Portal-Seite – von Claude über MCP geschrieben.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/autorensystem.png" alt="Autorensystem"><br><b>✍️ Autorensystem-Zentrale</b> für Admins: News, Galerie, Downloads, Portal-Seite, Widgets und Claude an einem Ort – mit <b>Besucherstatistik</b> (Besucher/Tag, Artikel geöffnet, Verweildauer) ohne Cookies.</td>
+<td width="50%"><img src="docs/images/autorensystem.png" alt="Autorensystem"><br><b>✍️ Autorensystem-Zentrale</b> für Admins: News, Galerie, Downloads, Portal-Seite, Widgets und Claude an einem Ort – mit <b>Besucherstatistik für alle Domains und Subdomains</b> (www, frn, mail …: Besucher je Land und Bereich, Artikel, Verweildauer, gesamt) ohne Cookies.</td>
 <td width="50%"><img src="docs/images/autorensystem-weltkarte.png" alt="Weltkarte"><br><b>🌍 Woher die Besucher kommen</b>: Weltkarte, Länder und Regionen aus einer lokalen GeoIP-Datenbank (DB-IP lite, monatlich).</td>
 </tr>
 <tr>

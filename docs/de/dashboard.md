@@ -104,7 +104,7 @@ Die Abschnitte lassen sich wie beim DMR-Dashboard mit **▾** zuklappen; der Bro
 
 Ein Klick auf eine Station öffnet ihre Detailansicht. Moderiert wird – wie bei FRN üblich – im FRN-Client als Owner oder Admin (Rechtsklick auf die Station); das Dashboard zeigt das Ergebnis sofort an.
 
-### 👑 Rollen und 🌙 N8-Client (seit 2.45)
+### 👑 Rollen und 🌙 N8-Client (seit 2.46)
 
 <p align="center"><img src="../images/station-n8.png" alt="Detailansicht mit Rolle Admin und N8-Client 1.22.0 · Windows" width="60%"></p>
 
