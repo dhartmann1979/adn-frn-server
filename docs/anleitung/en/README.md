@@ -21,6 +21,7 @@ The ADN FRN Server is a FreeRadioNetwork server with dashboard, admin area, news
 7. [Add users](#7-add-users)
 8. [Update](#8-update)
 9. [Back up](#9-back-up)
+10. [Recognise roles and the N8 Client](#10-recognise-roles-and-the-n8-client)
 
 ## 1. Install
 
@@ -81,6 +82,12 @@ Under **🖥️ System → ⬆️ Update** ① you see the installed version and
 <p align="center"><img src="../img/en/backup.webp" alt="Back up" width="100%"></p>
 
 Under **🖥️ System → 💾 Backup** ① create an encrypted backup of all data ② and restore it when needed – also on a new server. Keep the backup password safe: without it the backup cannot be opened.
+
+## 10. Recognise roles and the N8 Client
+
+<p align="center"><img src="../../images/station-n8.png" alt="Station window with role and N8 Client" width="70%"></p>
+
+In the station list of **🎙️ Live** the role stands in front of the callsign: 👑 *Owner* (owner of the server), 👑 *Room owner* or 🛡️ *Admin*. Clicking a station shows it in the detail view as well. Stations using the **N8 Client** (1.22.0 or later) carry the N8 badge after the callsign; the detail view names version, system and operating mode. The client registers itself with the portal – the FRN login stays unchanged and there is nothing to set up.
 
 ---
 

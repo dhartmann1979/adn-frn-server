@@ -21,6 +21,7 @@ ADN FRN Server es un servidor FreeRadioNetwork con panel, área de administraci�
 7. [Añadir usuarios](#7-añadir-usuarios)
 8. [Actualizar](#8-actualizar)
 9. [Hacer una copia de seguridad](#9-hacer-una-copia-de-seguridad)
+10. [Reconocer roles y el N8 Client](#10-reconocer-roles-y-el-n8-client)
 
 ## 1. Instalar
 
@@ -81,6 +82,12 @@ En **🖥️ Sistema → ⬆️ Actualización** ① ve la versión instalada y 
 <p align="center"><img src="../img/es/backup.webp" alt="Hacer una copia de seguridad" width="100%"></p>
 
 En **🖥️ Sistema → 💾 Copia de seguridad** ① cree una copia cifrada de todos los datos ② y restáurela cuando haga falta – también en un servidor nuevo. Guarde bien la contraseña de la copia: sin ella no se puede abrir.
+
+## 10. Reconocer roles y el N8 Client
+
+<p align="center"><img src="../../images/station-n8.png" alt="Ventana de estación con rol y N8 Client" width="70%"></p>
+
+En la lista de estaciones de **🎙️ Live** el rol aparece delante del indicativo: 👑 *Owner* (propietario del servidor), 👑 *Room owner* (propietario de la sala) o 🛡️ *Admin*. Al hacer clic en la estación también se ve en la vista detallada. Las estaciones que usan **N8 Client** (desde 1.22.0) llevan la insignia N8 tras el indicativo; la vista detallada indica versión, sistema y modo. El cliente se anuncia solo en el portal: el inicio de sesión FRN no cambia y no hay nada que configurar.
 
 ---
 

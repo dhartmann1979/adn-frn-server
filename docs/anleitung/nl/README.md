@@ -21,6 +21,7 @@ De ADN FRN Server is een FreeRadioNetwork-server met dashboard, beheergedeelte, 
 7. [Gebruikers toevoegen](#7-gebruikers-toevoegen)
 8. [Bijwerken](#8-bijwerken)
 9. [Back-up maken](#9-back-up-maken)
+10. [Rollen en de N8-client herkennen](#10-rollen-en-de-n8-client-herkennen)
 
 ## 1. Installeren
 
@@ -81,6 +82,12 @@ Onder **🖥️ Systeem → ⬆️ Update** ① ziet u de geïnstalleerde versie
 <p align="center"><img src="../img/nl/backup.webp" alt="Back-up maken" width="100%"></p>
 
 Onder **🖥️ Systeem → 💾 Back-up** ① maakt u een versleutelde back-up van alle gegevens ② en zet u die indien nodig terug – ook op een nieuwe server. Bewaar het wachtwoord van de back-up goed: zonder kan hij niet worden geopend.
+
+## 10. Rollen en de N8-client herkennen
+
+<p align="center"><img src="../../images/station-n8.png" alt="Stationsvenster met rol en N8-client" width="70%"></p>
+
+In de stationslijst van **🎙️ Live** staat de rol vóór de roepnaam: 👑 *Owner* (eigenaar van de server), 👑 *Room owner* (eigenaar van de ruimte) of 🛡️ *Admin*. Een klik op het station toont hem ook in de detailweergave. Stations met de **N8-client** (vanaf 1.22.0) hebben het N8-badge achter de roepnaam; de detailweergave noemt versie, systeem en bedrijfsmodus. De client meldt zich zelf bij het portaal – de FRN-aanmelding blijft ongewijzigd, je hoeft niets in te stellen.
 
 ---
 

@@ -52,6 +52,19 @@ Ist der Knopf grau, steht der Grund auf der Karte. Meist hilft einmalig `sudo ./
 
 Nach der frischen Installation: **⚙️ Admin → 📥 Import** und nur die alte `server.properties` auswählen. Übernommen werden die erkannten Einstellungen und Raumdefinitionen; Datenbank, JAR, ACL-Dateien und Passwort-XML nicht. Danach den Java-FRN-Server neu starten. Details: [Installation → Alte Konfiguration übernehmen](installation.md#alte-konfiguration-optional-übernehmen).
 
+## 👑 Rollen und 🌙 N8-Client erkennen
+
+Owner, Raum-Owner und Admins erkennst du in **🎙️ Live** am Abzeichen vor dem Rufzeichen (👑 bzw. 🛡️), Stationen mit dem
+**N8-Client** am N8-Abzeichen dahinter. Ein Klick auf die Station zeigt beides in der Detailansicht – beim N8-Client mit Version,
+System und Betriebsart, z. B. ein Gateway unter Linux:
+
+<p align="center"><img src="../images/station-n8-gateway.png" alt="Detailansicht: N8-Client 1.22.0 · Linux · Gateway" width="55%"></p>
+
+Einzurichten ist nichts: Die Rolle meldet der Java-FRN-Server bei der Anmeldung, der N8-Client (ab 1.22.0) meldet sich selbst
+beim Portal (`POST /api/n8/hello`), ohne dass sich an der FRN-Anmeldung etwas ändert. Im N8-Client lässt sich das unter
+*Konto & Server → Profile & Server → Am Server als N8-Client erkennbar sein* abschalten. Technik und Prüfungen:
+[Dashboard → Rollen und N8-Client](dashboard.md#-rollen-und--n8-client-seit-246).
+
 ## 🔐 Weiteren Admin anlegen
 
 Nur der Superadmin: **⚙️ Admin → 👥 Benutzer & Zugang → 👥 Benutzer → ＋ Benutzer anlegen**, Rolle *Admin*. Passwörter haben mindestens 10 Zeichen. Rollen im Überblick: [Admin-Portal → Rollen](adminbereich.md#rollen).
