@@ -190,6 +190,21 @@ class Tail:
             self.f = None
 
 
+def port_listening(port: int, proc: Path = Path("/proc/net")) -> bool:
+    """True if a TCP socket listens on [port] (any address) – read from the kernel table, without connecting."""
+    want = f":{int(port):04X}"
+    for name in ("tcp", "tcp6"):
+        try:
+            lines = (proc / name).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            f = line.split()
+            if len(f) > 3 and f[3] == "0A" and f[1].upper().endswith(want):
+                return True
+    return False
+
+
 class LogWatch:
     """Feeds the dashboard (sink = Live) from the logs of the Java FRN server."""
 
@@ -245,16 +260,31 @@ class LogWatch:
     def _state_changed(self) -> None:
         self.sink.server_state(self.state())
 
+    def _frn_port(self) -> int:
+        try:
+            return int(self.java.settings.get("frn.port") or 0)
+        except Exception:                      # noqa: BLE001
+            return 0
+
     async def poll_service(self) -> None:
         try:
             st = await self.java.status()
         except Exception:                      # pragma: no cover
             return
-        old = (self.service, self.restarts)
+        old = (self.service, self.restarts, list(self.listen))
         self.service, self.restarts = st.get("active", "unknown"), st.get("restarts", 0)
         if self.service != "active" and old[0] == "active":
             self._server_gone("server stopped")
-        if (self.service, self.restarts) != old:
+        # 2.47.2: "server listening on port" is written only once at the start of the Java server, and server.log rolls
+        # every hour. After a restart of the dashboard (update!) the line was gone, listen stayed empty, /api/n8/health
+        # reported "nimmt keine Verbindungen an" and the keep-alive restarted a healthy FRN server 3 minutes later –
+        # all stations were thrown out. So ask the kernel instead: is the FRN port in LISTEN state? (no connection is
+        # opened – a connection without login is logged by the Java server as "not FRN protocol compliant (no input)")
+        if self.service == "active" and not self.listen:
+            port = self._frn_port()
+            if port and port_listening(port):
+                self.listen = [str(port)]
+        if (self.service, self.restarts, self.listen) != old:
             self._state_changed()
 
     def _server_gone(self, reason: str) -> None:
@@ -310,6 +340,7 @@ class LogWatch:
                     start_ts = parse_ts(m.group(1), m.group(2))
                     self.started = start_ts
                     self.error = ""
+                    self.listen = []
                 self._meta(msg, m.group(3) or "", parse_ts(m.group(1), m.group(2)))
         except FileNotFoundError:
             pass

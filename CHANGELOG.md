@@ -2,6 +2,33 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.47.2 – 2026-11-30
+
+### 💓 Keep-Alive startet einen gesunden FRN-Server nicht mehr neu
+
+**Der Fehler:** Der Keep-Alive hat den Java-FRN-Server mehrmals mit *„FRN-Server active – nimmt keine Verbindungen an (seit 3 min)
+– neu gestartet“* neu gestartet (27.11. 01:18, 29.11. 15:28 und 17:00) – alle Stationen flogen dabei heraus. Im Journal stand
+außerdem etwa jede Minute `Client behaviour not FRN protocol compliant (no input)! The connection to the client will be terminated.`
+Der Verdacht fiel auf den N8-Client; die Ursachen lagen im Portal:
+
+- **Falsche Diagnose „nimmt keine Verbindungen an“:** Ob der Java-Server lauscht, las das Dashboard nur aus der Zeile
+  `server listening on port …` in `logs/server.log`. Die schreibt der Java-Server **einmal beim Start**, und `server.log` rollt
+  **stündlich**. Wurde das Dashboard später neu gestartet (Update, Neustart des Dienstes), fand es die Zeile nicht mehr,
+  `/api/n8/health` meldete den FRN-Server als krank, und der Keep-Alive startete ihn nach 3 Minuten neu – obwohl er lief.
+  Die Zeitpunkte passen zu den Portal-Updates.
+- **„no input“ jede Minute:** Die Keep-Alive-Prüfung *FRN-Port (Stationen)* hat jede Minute eine TCP-Verbindung zum FRN-Port
+  geöffnet und ohne Anmeldung wieder geschlossen. Der Java-Server wertet das als Protokollfehler und protokolliert es.
+
+**Neu**
+- Das Dashboard fragt den **Kernel** (`/proc/net/tcp`, `tcp6`), ob auf dem FRN-Port ein Socket im Zustand LISTEN ist, wenn die
+  Startzeile im aktuellen Log fehlt – ohne Verbindung. Eine Neustart-Zeile im Log setzt die gemerkten Ports zurück.
+- Keep-Alive: neue Prüfart **`listen`** in `n8-admin.sh` (`ss -Hltn`, sonst `/proc/net/tcp*`); die Prüfung des FRN-Ports nutzt sie
+  statt `tcp`. Kein „no input“ mehr im Journal. Ist der Port wirklich zu, wird wie bisher nach 3 Minuten neu gestartet.
+- Tests: Kernel-Tabelle lesen, Dashboard-Neustart nach rotiertem Log meldet den Server als laufend, Keep-Alive-Konfiguration.
+- Hinweis: Die Fehlermeldungen `main loop, IOException msg='end of stream (i=0)'` bei einzelnen Stationen bedeuten nur, dass die
+  Verbindung von der Gegenseite geschlossen wurde (Client beendet, Netzwechsel) – kein Fehler des Servers.
+- Gegenstück: **N8-Client 1.23.2** (keine Probe-Verbindung mehr aus dem Prüfbericht, solange er verbunden ist).
+
 ## 2.47.1 – 2026-11-29
 
 ### 🌙 N8-Client wird wieder erkannt – und man sieht, warum nicht

@@ -824,6 +824,19 @@ ka_conf() {   # ka_conf schlüssel vorgabe – nur erlaubte Zeichen, keine Shell
   echo "${v:-$2}"
 }
 ka_tcp() { local h="${1%:*}" p="${1##*:}"; timeout 4 bash -c "exec 3<>/dev/tcp/$h/$p" 2>/dev/null; }
+# ka_listen [HOST:]PORT – lauscht ein Dienst auf dem Port? Fragt nur den Kernel (ss bzw. /proc/net/tcp*), baut KEINE
+# Verbindung auf: Dienste wie der Java-FRN-Server werten eine Verbindung ohne Anmeldung als Protokollfehler
+# („Client behaviour not FRN protocol compliant (no input)“) und füllen damit jede Minute ihr Protokoll.
+ka_listen() {
+  local p="${1##*:}" hex
+  [[ "$p" =~ ^[0-9]{1,5}$ ]] || return 1
+  if command -v ss >/dev/null 2>&1; then ss -Hltn "sport = :$p" 2>/dev/null | grep -q . && return 0; fi
+  printf -v hex ':%04X' "$p"
+  local f; for f in /proc/net/tcp /proc/net/tcp6; do
+    [[ -r "$f" ]] && awk -v h="$hex" 'FNR > 1 && $4 == "0A" && toupper($2) ~ (h "$") { ok = 1 } END { exit !ok }' "$f" && return 0
+  done
+  return 1
+}
 # ka_local URL – Weiterleitung (z. B. http → https, wenn die Anwendung HTTPS selbst macht) auf denselben Weg bei 127.0.0.1 umbiegen:
 # so wird immer die Anwendung auf diesem Rechner gefragt, nie die öffentliche Adresse (Hairpin-NAT, Zertifikat, „nur lokal“).
 ka_local() {
@@ -923,6 +936,7 @@ do_keepalive() {
       case "$kind" in
         http) ka_http "$tgt" || { healthy=0; why="keine Antwort von $tgt"; } ;;
         tcp)  ka_tcp "$tgt" || { healthy=0; why="Port $tgt nimmt nichts an"; } ;;
+        listen) ka_listen "$tgt" || { healthy=0; why="auf Port ${tgt##*:} lauscht niemand"; } ;;
         health) why="$(ka_health "$tgt" 2>&1)"; case $? in 0) why="" ;; 2) healthy=3 ;; *) healthy=0 ;; esac ;;
         fn)   why="$("$tgt" 2>&1)"; [[ $? == 0 ]] && why="" || { healthy=0; why="$(tail -1 <<<"$why")"; why="${why:-Prüfung $tgt fehlgeschlagen}"; } ;;
       esac
