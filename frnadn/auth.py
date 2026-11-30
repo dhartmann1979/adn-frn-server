@@ -260,6 +260,11 @@ class Auth:
             raise AuthError("You cannot delete yourself.")
         self._may_manage(actor, row["role"])
         self.db.x("DELETE FROM users WHERE id = ?", (uid,))
+        try:                                            # 2.52: the user's ActiveSync devices and their sync state go too
+            from .eas import forget_user
+            forget_user(self.db, row["username"])
+        except Exception:  # noqa: BLE001
+            pass
         self.audit("user_deleted", actor["username"], row["username"], ip)
         self.mail_changed()
 

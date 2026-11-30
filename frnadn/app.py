@@ -53,6 +53,8 @@ from . import n8hello
 from . import htmlsafe
 from . import dav as fdav
 from . import mailshare
+from . import eas as feas
+from . import autodiscover as fad
 from . import gallery as fgallery
 from . import mcp as fmcp
 from . import mcpauth as foauth
@@ -166,6 +168,10 @@ async def _settings_error(request: Request, exc: SettingsError):
 
 @app.middleware("http")
 async def _mw(request: Request, call_next):
+    low = request.url.path.lower()
+    if low == "/microsoft-server-activesync" or low.startswith("/autodiscover/"):   # 2.52: clients write these paths in any case
+        request.scope["path"] = low if low.startswith("/microsoft") else "/autodiscover/" + request.url.path[len("/autodiscover/"):].split("/", 1)[0].lower() + \
+            ("/" + request.url.path[len("/autodiscover/"):].split("/", 1)[1] if "/" in request.url.path[len("/autodiscover/"):] else "")
     if request.url.path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE") \
             and request.headers.get("x-n8") != "1":
         return JSONResponse({"error": "Missing X-N8 header."}, status_code=403)
@@ -1201,6 +1207,366 @@ async def dav_gate(request: Request, path: str = ""):
         return Response(str(e), status_code=500)
     keep = {k: v for k, v in rh if k.lower() not in ("content-length", "connection", "transfer-encoding", "server")}
     return Response(out, status_code=st, headers=keep)
+
+
+# ---------------------------------------------------------------- 🔎 Autodiscover & 📱 Exchange ActiveSync (2.52)
+_EAS_PING: Dict[int, int] = {}
+EAS_HEADERS = {"MS-Server-ActiveSync": "14.1", "Cache-Control": "private"}
+
+
+def _ad_on() -> bool:
+    s = ctx.settings.all()
+    return bool(s.get("mail.enabled") and s.get("mail.autodiscover", True) and mailcfg.domains(s))
+
+
+def _eas_on() -> bool:
+    s = ctx.settings.all()
+    return bool(s.get("mail.enabled") and s.get("mail.activesync", True) and mailcfg.domains(s))
+
+
+def _https_port_suffix() -> str:
+    s = ctx.settings.all()
+    port = int(s.get("https.port") or 443) if s.get("https.enabled") else 443
+    return "" if port == 443 else f":{port}"
+
+
+def _mail_host_for(addr: str) -> str:
+    """mail.<domain of the address> – or the main mail host while that name still waits for DNS (not on the certificate)."""
+    s = ctx.settings.all()
+    doms = mailcfg.domains(s)
+    d = addr.split("@")[-1].lower() if "@" in addr else (doms[0] if doms else "")
+    if d not in doms:
+        d = doms[0] if doms else d
+    try:
+        waiting = set(json.loads(ctx.db.kv_get("mail.dns_waiting") or "[]"))
+    except ValueError:
+        waiting = set()
+    host = mailcfg.host_of(d)
+    if host in waiting and doms and mailcfg.host_of(doms[0]) not in waiting:
+        host = mailcfg.host_of(doms[0])
+    if host in waiting and s.get("https.domain"):
+        host = s["https.domain"]
+    return host
+
+
+def _eas_url(addr: str) -> str:
+    return f"https://{_mail_host_for(addr)}{_https_port_suffix()}/Microsoft-Server-ActiveSync"
+
+
+def _eas_mailbox(addr: str):
+    """IMAP of a mailbox for ActiveSync (master login of the webmail) – tests put a fake here."""
+    @contextlib.contextmanager
+    def cm():
+        with fwebmail.Box(addr, mailcfg.webmail_secret(ctx.db)) as b:
+            yield feas.ImapMail(b.imap)
+    return cm()
+
+
+def _eas_send(sender: str, msg, rcpts: List[str]) -> None:
+    fwebmail.send(sender, msg, rcpts)
+
+
+def _eas_deliver_for(addr: str):
+    def deliver(msg, rcpts: List[str], save: bool, sender: str) -> None:
+        now = time.time()
+        sent = [t for t in _WEBMAIL_SENT.get(addr, []) if now - t < 3600]
+        if len(sent) + len(rcpts) > 200:                  # the same limit as the webmail: 200 recipients per hour
+            raise feas.SendFailed(115, "sending limit reached")
+        _WEBMAIL_SENT[addr] = sent + [now] * len(rcpts)
+        try:
+            _eas_send(sender, msg, rcpts)
+        except fwebmail.MailboxError as e:
+            raise feas.SendFailed(110, str(e))
+        if save:
+            try:
+                with _eas_mailbox(addr) as m:
+                    m.append(m.role("sent"), msg.as_bytes())
+            except Exception as e:  # noqa: BLE001
+                log.info("ActiveSync: Kopie in „Gesendet“ fehlgeschlagen: %s", e)
+    return deliver
+
+
+def _gal(query: str) -> List[Dict[str, str]]:
+    """Global address list for ActiveSync (Search GAL, ResolveRecipients): the mailboxes of this server."""
+    q = str(query or "").strip().lower()
+    if not q:
+        return []
+    out = []
+    for r in ctx.db.q("SELECT username, display_name FROM users WHERE disabled = 0 ORDER BY username COLLATE NOCASE"):
+        u = dict(r)
+        addr = _mail_address(u)
+        if not addr:
+            continue
+        name = u.get("display_name") or u["username"]
+        if q in name.lower() or q in addr.lower() or q in u["username"].lower():
+            first, _, last = name.partition(" ")
+            out.append({"name": name, "email": addr, "alias": u["username"], "first": first, "last": last})
+        if len(out) >= 100:
+            break
+    return out
+
+
+def _eas_account(username: str) -> Optional["feas.Account"]:
+    rows = ctx.db.q("SELECT * FROM users WHERE username = ? AND disabled = 0", (username,))
+    if not rows:
+        return None
+    u = dict(rows[0])
+    addr = _mail_address(u)
+    if not addr:
+        return None
+    s = ctx.settings.all()
+    pim = feas.DavPim(_dav(), u["username"]) if _dav_on() and fdav.available() else None
+    try:                                     # 2.49 mailshare: shared mailboxes with „send as“ may be the From, too
+        send_as = [o["address"] for o in mailshare.send_options(ctx.db, s, u) if o["mode"] == "as"]
+    except Exception:  # noqa: BLE001
+        send_as = []
+    return feas.Account(username=u["username"], address=addr, name=u.get("display_name") or u["username"],
+                        addresses=mailcfg.sender_addresses(ctx.db, s, u["username"]) or [addr],
+                        mail=lambda: _eas_mailbox(addr), pim=pim, deliver=_eas_deliver_for(addr), gal=_gal,
+                        zone=s.get("mail.timezone") or "Europe/Berlin", extra={"send_as": send_as})
+
+
+def _eas_engine(acct, dev_id: int, version: str, params: Dict[str, str], pk: str) -> "feas.Engine":
+    rows = ctx.db.q("SELECT * FROM eas_devices WHERE id = ?", (dev_id,))
+    return feas.Engine(ctx.db, acct, dict(rows[0]) if rows else {"id": dev_id}, version, params, pk)
+
+
+async def _eas_ping(request: Request, acct, dev: Dict[str, Any], version: str, params: Dict[str, str], pk: str, data: bytes) -> Response:
+    eng = _eas_engine(acct, dev["id"], version, params, pk)
+    block = eng.policy_block("Ping")
+    if block:
+        return Response(block[2], status_code=block[0], headers={**EAS_HEADERS, **block[1]})
+    try:
+        req = feas.decode(data) if data else None
+    except feas.WBXMLError:
+        return Response(status_code=400)
+    hb, folders = feas.parse_ping(req)
+    try:
+        saved = json.loads(dev.get("ping") or "{}")
+    except ValueError:
+        saved = {}
+    hb = hb or saved.get("hb")
+    folders = folders or saved.get("folders") or []
+    ans = lambda *a, **k: Response(feas.ping_answer(*a, **k), headers={**EAS_HEADERS, "Content-Type": feas.CT})  # noqa: E731
+    if hb and hb < feas.HEARTBEAT_MIN:
+        return ans(5, heartbeat=feas.HEARTBEAT_MIN)
+    if hb and hb > feas.HEARTBEAT_MAX:
+        return ans(5, heartbeat=feas.HEARTBEAT_MAX)
+    if not hb or not folders:
+        return ans(3)
+    if len(folders) > feas.MAX_PING_FOLDERS:
+        return ans(6, max_folders=feas.MAX_PING_FOLDERS)
+    ctx.db.x("UPDATE eas_devices SET ping = ? WHERE id = ?", (json.dumps({"hb": hb, "folders": folders}), dev["id"]))
+    gen = _EAS_PING[dev["id"]] = _EAS_PING.get(dev["id"], 0) + 1
+    deadline = time.monotonic() + hb - 10
+
+    def check():
+        e = _eas_engine(acct, dev["id"], version, params, pk)
+        try:
+            return e.ping_check(folders)
+        finally:
+            e.close()
+    while True:
+        try:
+            status, changed = await asyncio.to_thread(check)
+        except (fwebmail.MailboxError, feas.EASError, imaplib_error()) as e:
+            log.info("ActiveSync Ping %s: %s", acct.username, e)
+            return Response(status_code=503, headers={"Retry-After": "60"})
+        if status != 1:
+            return ans(status, changed)
+        if _EAS_PING.get(dev["id"]) != gen or time.monotonic() >= deadline or await request.is_disconnected():
+            return ans(1)
+        await asyncio.sleep(max(1.0, min(20.0, deadline - time.monotonic())))
+
+
+def imaplib_error():
+    import imaplib
+    return imaplib.IMAP4.error
+
+
+@app.api_route("/microsoft-server-activesync", methods=["OPTIONS", "POST", "GET"])
+async def eas_gate(request: Request):
+    """📱 Exchange ActiveSync – mail, calendar and contacts for phones and Outlook (eas.py)."""
+    if not _eas_on():
+        return Response("ActiveSync is not switched on on this server.", status_code=404)
+    ip = ip_of(request)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip)
+    if not user:
+        return Response("Login with the dashboard user name (or mail address) and password.", status_code=401,
+                        headers={"WWW-Authenticate": 'Basic realm="N8 Mail ActiveSync", charset="UTF-8"'})
+    if request.method in ("OPTIONS", "GET"):
+        return Response(status_code=200, headers={**EAS_HEADERS, "MS-ASProtocolVersions": feas.VERSIONS,
+                        "MS-ASProtocolCommands": feas.COMMANDS, "Allow": "OPTIONS,POST", "Public": "OPTIONS,POST"})
+    acct = await asyncio.to_thread(_eas_account, user)
+    if acct is None:
+        return Response("No mailbox for this user.", status_code=403)
+    params = feas.parse_query(request.url.query)
+    cmd, dev_id = params.get("Cmd", ""), params.get("DeviceId", "")
+    if cmd not in feas.COMMANDS.split(",") or not feas.DEVICE_RE.fullmatch(dev_id):
+        return Response("Bad request.", status_code=400)
+    version = request.headers.get("ms-asprotocolversion") or params.get("ProtocolVersion") or "14.1"
+    data = await request.body()
+    if len(data) > 40 * 1024 * 1024:
+        return Response(status_code=413)
+    dev = await asyncio.to_thread(feas.touch_device, ctx.db, user, dev_id, params.get("DeviceType", ""),
+                                  request.headers.get("user-agent", ""), ip, cmd, version)
+    if dev.get("blocked"):
+        return Response("This device is blocked by the administrator.", status_code=403)
+    if dev["first_seen"] == dev["last_seen"]:
+        ctx.auth.audit("activesync_device", user, f"{params.get('DeviceType', '')} {dev_id}"[:200], ip)
+    pk = request.headers.get("x-ms-policykey") or params.get("PolicyKey", "")
+    if cmd == "Ping":
+        return await _eas_ping(request, acct, dev, version, params, pk, data)
+    deadline = None
+    while True:
+        eng = _eas_engine(acct, dev["id"], version, params, pk)
+        try:
+            st, hdrs, out = await asyncio.to_thread(eng.run, cmd, data)
+        except (fwebmail.MailboxError, imaplib_error()) as e:
+            log.info("ActiveSync %s %s: Postfach nicht erreichbar: %s", user, cmd, e)
+            return Response(status_code=503, headers={"Retry-After": "60"})
+        except Exception:  # noqa: BLE001
+            log.exception("ActiveSync %s %s", user, cmd)
+            return Response(status_code=500)
+        # Sync with Wait / HeartbeatInterval: hold the answer until something changes (like Ping)
+        if cmd == "Sync" and eng.idle and eng.wait and st == 200:
+            if deadline is None:
+                deadline = time.monotonic() + max(60, min(eng.wait, feas.HEARTBEAT_MAX)) - 10
+            if time.monotonic() < deadline and not await request.is_disconnected():
+                await asyncio.sleep(max(1.0, min(20.0, deadline - time.monotonic())))
+                data = b""                  # the device's last Sync request (stored) – the same sync keys
+                continue
+        return Response(out, status_code=st, headers={**EAS_HEADERS, **hdrs})
+
+
+@app.api_route("/autodiscover/autodiscover.xml", methods=["GET", "POST"])
+async def autodiscover_pox(request: Request):
+    """🔎 Exchange Autodiscover (POX): Outlook gets IMAP/SMTP, phones the ActiveSync address."""
+    xml = lambda t, code=200: Response(t, status_code=code, media_type="text/xml; charset=utf-8")  # noqa: E731
+    if not _ad_on():
+        return xml(fad.error(600, "Autodiscover is not switched on"), 404)
+    data = await request.body() if request.method == "POST" else b""
+    mail, schema = fad.parse_request(data)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request))
+    if not user:
+        return Response("Login with your mail address and password.", status_code=401,
+                        headers={"WWW-Authenticate": 'Basic realm="N8 Mail Autodiscover", charset="UTF-8"'})
+    rows = ctx.db.q("SELECT * FROM users WHERE username = ?", (user,))
+    u = dict(rows[0]) if rows else None
+    addr = _mail_address(u) if u else ""
+    if not addr:
+        return xml(fad.error(500, "No mailbox for this user"))
+    mine = {a.lower() for a in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), user)} | {addr.lower()}
+    if mail and mail.lower() not in mine:
+        return xml(fad.error(500, "The address does not belong to this login", schema))
+    name = u.get("display_name") or user
+    if schema == fad.MOBILE:
+        if not _eas_on():
+            return xml(fad.error(600, "ActiveSync is not switched on", fad.MOBILE))
+        return xml(fad.mobilesync(mail or addr, name, _eas_url(mail or addr)))
+    if schema in (fad.OUTLOOK, ""):
+        return xml(fad.outlook(mail or addr, name, _mail_host_for(mail or addr)))
+    return xml(fad.error(600, "Invalid Request", schema))
+
+
+@app.get("/autodiscover/autodiscover.json")
+@app.get("/autodiscover/autodiscover.json/v1.0/{address}")
+async def autodiscover_json(request: Request, address: str = ""):
+    """🔎 Autodiscover v2 (JSON) – public addresses only, no login."""
+    if not _ad_on():
+        return JSONResponse({"ErrorCode": "NotFound", "ErrorMessage": "Autodiscover is not switched on"}, status_code=404)
+    q = {k.lower(): v for k, v in request.query_params.items()}
+    address = address or q.get("email", "")
+    proto = q.get("protocol", "")
+    if address and not fad.EMAIL_RE.fullmatch(address):
+        return JSONResponse({"ErrorCode": "InvalidUser", "ErrorMessage": "Invalid address"}, status_code=400)
+    if proto.lower() == "activesync" and not _eas_on():
+        return JSONResponse({"ErrorCode": "InvalidProtocol", "ErrorMessage": "ActiveSync is not switched on"}, status_code=400)
+    host = _mail_host_for(address) if address else mailcfg.host_of(mailcfg.domains(ctx.settings.all())[0])
+    code, out = fad.json_v2(proto, f"https://{host}{_https_port_suffix()}", f"https://{host}{_https_port_suffix()}/Microsoft-Server-ActiveSync")
+    return JSONResponse(out, status_code=code)
+
+
+@app.get("/mail/config-v1.1.xml")
+@app.get("/.well-known/autoconfig/mail/config-v1.1.xml")
+async def autoconfig_xml(request: Request):
+    """🔎 Mozilla Autoconfig – Thunderbird, K-9, Evolution …"""
+    if not _ad_on():
+        return Response("Not found.", status_code=404)
+    s = ctx.settings.all()
+    doms = mailcfg.domains(s)
+    mail = str(request.query_params.get("emailaddress") or "")
+    host = (request.headers.get("host") or "").split(":")[0].lower()
+    d = mail.split("@")[-1].lower() if "@" in mail else (host[len("autoconfig."):] if host.startswith("autoconfig.") else doms[0])
+    if d not in doms:
+        return Response("Unknown mail domain.", status_code=404)
+    return Response(fad.autoconfig(d, _mail_host_for(f"x@{d}"), s.get("dashboard.title") or d), media_type="text/xml; charset=utf-8")
+
+
+@app.get("/api/mail/devices")
+async def mail_devices(request: Request):
+    """📱 The own ActiveSync devices and the addresses for setting up phones and Outlook."""
+    u, addr = _need_mail(request)
+    return {"activesync": _eas_on(), "autodiscover": _ad_on(), "url": _eas_url(addr), "server": _mail_host_for(addr),
+            "address": addr, "user": u["username"], "dav": _dav_on() and fdav.available(),
+            "items": await asyncio.to_thread(feas.devices, ctx.db, u["username"])}
+
+
+@app.delete("/api/mail/devices/{dev_id}")
+async def mail_device_remove(dev_id: int, request: Request):
+    u, _ = _need_mail(request)
+    if not await asyncio.to_thread(feas.device_remove, ctx.db, dev_id, u["username"]):
+        raise HTTPError(404, "No such device.")
+    ctx.auth.audit("activesync_device_removed", u["username"], f"#{dev_id}", ip_of(request))
+    return {"ok": True}
+
+
+@app.get("/api/mail/mobileconfig")
+async def mail_mobileconfig(request: Request):
+    """📱 Apple profile (.mobileconfig) for iPhone, iPad and Mac – ActiveSync, or IMAP/SMTP with CalDAV/CardDAV."""
+    u, addr = _need_mail(request)
+    s = ctx.settings.all()
+    eas = request.query_params.get("type", "eas") == "eas" and _eas_on()
+    host = _mail_host_for(addr) + _https_port_suffix()
+    dav = (s.get("https.domain") or _mail_host_for(addr)) if _dav_on() and fdav.available() else None
+    text = fad.mobileconfig(addr, u.get("display_name") or u["username"], host, eas, _mail_host_for(addr),
+                            s.get("dashboard.title") or "N8 Mail", dav)
+    return Response(text, media_type="application/x-apple-aspen-config",
+                    headers={"Content-Disposition": f'attachment; filename="{addr.split("@")[0]}-{"activesync" if eas else "imap"}.mobileconfig"'})
+
+
+@app.get("/api/admin/mail/devices")
+async def admin_mail_devices(request: Request):
+    need_admin(request)
+    s = ctx.settings.all()
+    try:
+        waiting = set(json.loads(ctx.db.kv_get("mail.dns_waiting") or "[]"))
+    except ValueError:
+        waiting = set()
+    doms = [{"domain": d, "eas": _eas_url(f"x@{d}"), "autodiscover": f"https://autodiscover.{d}/autodiscover/autodiscover.xml",
+             "autoconfig": f"https://autoconfig.{d}/mail/config-v1.1.xml",
+             "waiting": sorted(n for n in waiting if n in (f"autodiscover.{d}", f"autoconfig.{d}", mailcfg.host_of(d)))}
+            for d in mailcfg.domains(s)]
+    return {"activesync": _eas_on(), "autodiscover": _ad_on(), "domains": doms, "fields": [f for f in ctx.settings.describe_section("mail")
+            if f["key"] in ("mail.activesync", "mail.autodiscover", "mail.timezone")],
+            "items": await asyncio.to_thread(feas.devices, ctx.db)}
+
+
+@app.post("/api/admin/mail/devices/{dev_id}")
+async def admin_mail_device(dev_id: int, request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    act = str(b.get("action") or "")
+    if act in ("block", "unblock"):
+        ok = await asyncio.to_thread(feas.device_block, ctx.db, dev_id, act == "block")
+    elif act == "remove":
+        ok = await asyncio.to_thread(feas.device_remove, ctx.db, dev_id)
+    else:
+        raise HTTPError(400, "Unknown action.")
+    if not ok:
+        raise HTTPError(404, "No such device.")
+    ctx.auth.audit(f"activesync_device_{act}", u["username"], f"#{dev_id}", ip_of(request))
+    return {"ok": True, "items": await asyncio.to_thread(feas.devices, ctx.db)}
 
 
 @app.get("/dav-feed/{token}.ics")

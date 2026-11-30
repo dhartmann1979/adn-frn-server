@@ -201,7 +201,8 @@ zusätzlich `inet_protocols=ipv4` nur für den SMTP-Client (`master.cf`, Empfang
 <p align="center"><img src="../images/admin-dns-vorlagen.png" alt="DNS-Vorlagen" width="95%"></p>
 
 Je Mail-Domain: A/AAAA von `mail.<domain>` (die öffentlichen Adressen des Servers), MX, SPF (`v=spf1 mx <upstream> -all`), DKIM,
-DMARC, BIMI, MTA-STS + TLS-RPT, SRV für Mailprogramme (`_imaps`, `_submissions`, `_submission`, `_imap` = aus) und der PTR-Hinweis.
+DMARC, BIMI, MTA-STS + TLS-RPT, SRV für Mailprogramme (`_imaps`, `_submissions`, `_submission`, `_imap` = aus), seit 2.52 A/AAAA für `autodiscover.<domain>` und
+`autoconfig.<domain>` sowie SRV `_autodiscover._tcp` (siehe [ActiveSync & Autodiscover](#-exchange-activesync---autodiscover-seit-252)) und der PTR-Hinweis.
 Jeder Wert mit **📋 Kopieren**, je Domain **📋 Alles kopieren** und **⬇ Zonendatei** (BIND-Format). **🔎 DNS jetzt prüfen** fragt die
 Nameserver des Servers: ✓ gesetzt · ≠ weicht ab (Maus drüber zeigt, was eingetragen ist) · fehlt.
 
@@ -412,10 +413,79 @@ und löschen – ändern darf sie nur der Organisator.
   die Termine – **Link erneuern** macht den alten ungültig, **Abschalten** löscht ihn.
 - `/.well-known/caldav` und `/.well-known/carddav` leiten auf `/dav/` – Programme finden den Dienst selbst.
 
-> **Warum kein MAPI / Exchange?** MAPI-over-HTTP und Exchange ActiveSync sind Microsofts eigene, nicht offen dokumentierte bzw.
-> lizenzpflichtige Protokolle; einen freien Server dafür gibt es nicht in brauchbarer Form. N8 Mail nutzt deshalb die offenen
-> Standards, die Outlook trotzdem versteht: **iMIP-Einladungen** (Zusagen/Ablehnen direkt in Outlook), **ICS-Abo** und
-> **CalDAV/CardDAV** über das kostenlose Add-in *CalDav Synchronizer* – damit sind Kalender und Kontakte in Outlook beidseitig nutzbar.
+> **Und Exchange?** Seit 2.52 spricht N8 Mail selbst **Exchange ActiveSync** – Handys und Outlook mobil richten das Konto als
+> „Exchange“ ein und gleichen Mails, Kalender und Kontakte ohne Zusatz-App ab (siehe unten). MAPI-over-HTTP (das Protokoll von
+> Outlook für Windows gegenüber Exchange) gibt es weiterhin nicht; Outlook für Windows bekommt per **Autodiscover** IMAP/SMTP
+> eingetragen, Kalender und Kontakte dort weiter über *CalDav Synchronizer* oder den ICS-Link.
+
+## 📱 Exchange ActiveSync & 🔎 Autodiscover (seit 2.52)
+
+<p align="center"><img src="../images/admin-mail-activesync.png" alt="ActiveSync & Autodiscover im Admin-Bereich" width="95%"></p>
+
+N8 Mail verhält sich für Handys und Mailprogramme jetzt **wie ein Exchange-Server**: Konto „Exchange“ hinzufügen, Adresse und
+Dashboard-Passwort eingeben – den Rest findet das Gerät selbst. Eingeschaltet ist beides ab Werk; abschalten lässt es sich unter
+**Admin → ✉️ E-Mail → 📱 ActiveSync & Autodiscover**.
+
+### 🔎 Autodiscover und Autoconfig
+
+| Dienst | Adresse | Wer fragt |
+|---|---|---|
+| **Autodiscover (POX)** | `https://autodiscover.<domain>/Autodiscover/Autodiscover.xml` | Outlook (IMAP/SMTP), iPhone, Android, Windows Mail (ActiveSync) |
+| **Autodiscover v2 (JSON)** | `https://autodiscover.<domain>/autodiscover/autodiscover.json?Email=…&Protocol=ActiveSync` | Outlook mobil, neuere Outlook-Versionen |
+| **Autoconfig** | `https://autoconfig.<domain>/mail/config-v1.1.xml` (auch `/.well-known/autoconfig/…`) | Thunderbird, K-9/Thunderbird Android, Evolution |
+| **SRV** | `_autodiscover._tcp.<domain>` → `0 0 443 mail.<domain>.` | Outlook, wenn `autodiscover.<domain>` fehlt |
+
+- Antwort **mit Anmeldung** (Basic-Auth innerhalb von TLS): Outlook bekommt IMAP 993 und SMTP 465 mit SSL/TLS, Handys
+  (`mobilesync`-Schema) die ActiveSync-Adresse `https://mail.<domain>/Microsoft-Server-ActiveSync`. Ohne gültige Anmeldung gibt es
+  nur `401`. Anfragen mit `DOCTYPE`/`ENTITY` werden abgelehnt (kein XXE).
+- `autodiscover.<domain>` und `autoconfig.<domain>` kommen **von selbst aufs Zertifikat**, sobald ihr DNS auf diesen Server zeigt
+  (bis dahin „⏳ wartet auf DNS“ – das Zertifikat wird nicht blockiert).
+
+<p align="center"><img src="../images/admin-dns-autodiscover.png" alt="DNS-Vorlagen mit Autodiscover-Einträgen" width="95%"></p>
+
+### 📱 Exchange ActiveSync
+
+Adresse: `https://mail.<domain>/Microsoft-Server-ActiveSync` · Benutzer: Mailadresse **oder** Dashboard-Benutzername ·
+Passwort: Dashboard-Passwort. Protokollversionen **12.1, 14.0, 14.1** (alles, was iOS, Android, Samsung, Nine, Outlook mobil und
+Windows Mail sprechen).
+
+| Bereich | Was geht |
+|---|---|
+| ✉️ **Mail** | Alle IMAP-Ordner (Posteingang, Entwürfe, Gesendet, Spam, Papierkorb, eigene Ordner), neue Mails per **Push** (Ping, lange gehaltene Verbindung), gelesen/ungelesen, Fähnchen, löschen, verschieben, Anhänge, Ordner anlegen/umbenennen/löschen, Suche im Postfach |
+| 📤 **Senden** | Neue Mail, Antworten und Weiterleiten (SmartReply/SmartForward mit Zitat und Anhängen des Originals), Kopie in „Gesendet“ |
+| 📅 **Kalender** | Beidseitig mit dem N8-Kalender (CalDAV): Termine, ganztägige Termine, Serien (auch gelöschte Einzeltermine), Erinnerungen, Teilnehmer; **Einladungen annehmen/ablehnen** direkt im Handy |
+| 👤 **Kontakte** | Beidseitig mit dem N8-Adressbuch (CardDAV): Namen, Telefon, Mail, Adressen, Firma, Geburtstag, Notizen. Felder, die das Handy nicht kennt, bleiben erhalten |
+| 🔎 **Adressbuch** | Suche in der Benutzerliste des Servers (GAL) und Auflösen von Empfängern |
+
+### 🔐 Sicherheit
+
+- **Nur HTTPS** mit dem Let's-Encrypt-Zertifikat des Dashboards. Anmeldung wie bei CalDAV: **10 Fehlversuche je IP in 15 Minuten**,
+  danach Sperre.
+- **Richtlinie (Provision):** Jedes Gerät muss zuerst die Richtlinie abholen (Bildschirmsperre empfohlen, verschlüsselter Speicher
+  bevorzugt); ohne gültigen Richtlinienschlüssel antwortet der Server mit `449`/Status 142 bzw. 144.
+- **Senden:** nur mit der eigenen Adresse, den Aliasen oder einem Postfach mit *Senden als* (2.49) – eine fremde `From:`-Adresse wird
+  auf die eigene umgeschrieben, `Bcc:` aus der Kopfzeile entfernt. Höchstens **200 Empfänger pro Stunde** (gemeinsam mit dem Webmail),
+  DKIM-Signatur wie im Webmail.
+- **Geräte sperren und entfernen:** Admin → 📱 ActiveSync & Autodiscover → *Geräte* (alle Benutzer) und im Webmailer **📱 Geräte**
+  (nur die eigenen). Ein gesperrtes Gerät bekommt `403`, ein entferntes muss sich neu einrichten. Wird ein Benutzer gelöscht,
+  verschwinden auch seine Geräte.
+
+### 📱 Im Webmailer: Handy & Outlook
+
+<p align="center"><img src="../images/webmail-geraete.png" alt="Dialog Handy & Outlook im Webmailer" width="85%"></p>
+
+Der Knopf **📱 Geräte** in der linken Leiste zeigt die Zugangsdaten, kurze Anleitungen je Gerät und die eigenen Geräte (entfernen
+mit 🗑). Für **iPhone/iPad/Mac** gibt es fertige **Profile** zum Herunterladen (`.mobileconfig`, ohne Passwort – das fragt das Gerät):
+
+- **iPhone-Profil (ActiveSync)** – Mail, Kalender und Kontakte als Exchange-Konto.
+- **iPhone-Profil (IMAP + CalDAV)** – klassisch: IMAP/SMTP, CalDAV und CardDAV.
+
+### Grenzen
+
+- **Freigegebene Postfächer** (2.49) erscheinen noch nicht als eigene Ordner im Handy; *Senden als* geht.
+- **Abwesenheitsnotiz** (Oof) lässt sich nicht über ActiveSync setzen – im Webmailer schon.
+- **Geänderte Einzeltermine einer Serie**, die das Handy schickt, werden nicht übernommen (gelöschte schon).
+- **Fernlöschen** (Remote Wipe) gibt es nicht – *Sperren* trennt das Gerät sofort.
 
 ## 📱 Mailprogramme
 
@@ -458,6 +528,15 @@ Thunderbird & Co. die Einstellungen von selbst.
   (eigene Sammlungen wie bisher, fremde Kalender nach `mail_perms`). API: `/api/mail/shares`, `/api/mail/folders`, `/api/mail/calendars`,
   `?box=` bei `/api/mail/list|msg|html|att`, `box` bei `/api/mail/act`, `?cal=`/`cal` beim Kalender, Admin `/api/admin/mail/shared`,
   `/api/admin/mail/groups`. Die gleichen Funktionen (`boxes_for`, `box_rights`, `cal_rights`, `send_options`) stehen auch für ActiveSync bereit.
+- **ActiveSync & Autodiscover** (2.52): Module `frnadn/wbxml.py` (WBXML-Kodierung, Codepages 0–24 nach MS-ASWBXML), `frnadn/eas.py`
+  (Befehle Provision, FolderSync/-Create/-Update/-Delete, Sync, GetItemEstimate, Ping, ItemOperations, GetAttachment, MoveItems,
+  SendMail, SmartReply, SmartForward, MeetingResponse, Search, ResolveRecipients, Settings), `frnadn/eas_tz.py` (TIME_ZONE_INFORMATION)
+  und `frnadn/autodiscover.py` (POX, JSON v2, Autoconfig, `.mobileconfig`). Mail läuft über IMAP mit dem Webmail-Master-Zugang
+  (Änderungen per `HIGHESTMODSEQ`/Fingerabdruck erkannt), Kalender und Kontakte über Radicale im Prozess; geänderte Termine und
+  Kontakte werden **zeilenweise zusammengeführt**, damit fremde Felder bleiben. Tabellen `eas_devices` (Gerät, Benutzer,
+  Richtlinienschlüssel, gesperrt) und `eas_state` (Sync-Schlüssel und Stände je Ordner, der vorige bleibt für Wiederholungen).
+  Einstellungen `mail.autodiscover`, `mail.activesync`, `mail.timezone`. API: `/api/mail/devices`, `/api/mail/mobileconfig?type=eas|imap`,
+  Admin `/api/admin/mail/devices`.
 
 <!-- n8family -->
 ---

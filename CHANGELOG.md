@@ -2,6 +2,58 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.52.0 – 2026-11-30
+
+### 📱 N8 Mail spricht Exchange: ActiveSync für Mail, Kalender und Kontakte – und Autodiscover für Outlook, Handys und Thunderbird
+
+**🔎 Autodiscover und Autoconfig** (neu: `frnadn/autodiscover.py`)
+- **Autodiscover (POX)** unter `https://autodiscover.<domain>/Autodiscover/Autodiscover.xml`: Outlook bekommt IMAP 993 und SMTP 465 (SSL/TLS)
+  eingetragen, iPhone, Android und Windows Mail (Schema `mobilesync`) die ActiveSync-Adresse.
+- **Autodiscover v2 (JSON)** unter `/autodiscover/autodiscover.json` und `/autodiscover/autodiscover.json/v1.0/<adresse>` für Outlook mobil.
+- **Autoconfig** für Thunderbird, Thunderbird Android und Evolution unter `https://autoconfig.<domain>/mail/config-v1.1.xml` und
+  `/.well-known/autoconfig/mail/config-v1.1.xml`.
+- Anmeldung mit dem Dashboard-Passwort (Basic-Auth in TLS), ohne Anmeldung nur `401`; XML mit `DOCTYPE`/`ENTITY` wird abgelehnt (kein XXE).
+- `autodiscover.<domain>` und `autoconfig.<domain>` kommen **automatisch aufs Let's-Encrypt-Zertifikat**, sobald ihr DNS auf den Server zeigt
+  (bis dahin „⏳ wartet auf DNS“, ohne das Zertifikat aufzuhalten).
+- **🧾 DNS-Vorlagen**: neu A/AAAA für `autodiscover.<domain>` und `autoconfig.<domain>` sowie SRV `_autodiscover._tcp.<domain>` → `0 0 443 mail.<domain>.`.
+
+**📱 Exchange ActiveSync** (neu: `frnadn/eas.py`, `frnadn/wbxml.py`, `frnadn/eas_tz.py`) – eigene Umsetzung im Dashboard, ohne Z-Push oder PHP
+- Adresse `https://mail.<domain>/Microsoft-Server-ActiveSync`, Protokollversionen **12.1, 14.0 und 14.1**; Anmeldung mit Mailadresse oder
+  Dashboard-Benutzername und Dashboard-Passwort.
+- **Mail**: alle IMAP-Ordner, **Push** über Ping (lang gehaltene Verbindung), gelesen/ungelesen, Fähnchen, löschen, verschieben, Anhänge,
+  Ordner anlegen/umbenennen/löschen (Ordner-IDs bleiben beim Umbenennen gleich), Suche im Postfach.
+- **Senden**: neue Mail, **Antworten und Weiterleiten** (SmartReply/SmartForward – der Server hängt Zitat und Anhänge des Originals an),
+  Kopie in „Gesendet“.
+- **Kalender** beidseitig mit dem N8-Kalender: Termine, ganztägige Termine (Mitternacht in der Zeitzone des Geräts), Serien mit gelöschten
+  Einzelterminen, Erinnerungen, Teilnehmer, **Einladungen annehmen/ablehnen** im Handy (MeetingResponse).
+- **Kontakte** beidseitig mit dem N8-Adressbuch: Namen, Telefon, Mail, Adressen, Firma, Geburtstag, Notizen. Änderungen werden **zeilenweise
+  zusammengeführt** – Felder, die das Handy nicht kennt, bleiben erhalten.
+- **Adressbuch-Suche** (GAL) und Empfänger auflösen über die Benutzerliste; **Settings** liefert Name und Adresse.
+- Neue Einstellung **Zeitzone für Kalender** (`mail.timezone`, Vorgabe Europe/Berlin).
+
+**🔐 Sicherheit**
+- Nur HTTPS mit dem Zertifikat des Dashboards; **10 Fehlversuche je IP in 15 Minuten**, danach Sperre (wie CalDAV).
+- **Richtlinie (Provision)** in zwei Schritten: ohne gültigen Richtlinienschlüssel antwortet der Server mit `449` bzw. Status 142/144.
+- **Senden** nur mit eigener Adresse, Aliasen oder Postfächern mit *Senden als* (2.49); eine fremde `From:` wird auf die eigene umgeschrieben,
+  `Bcc:` entfernt; höchstens **200 Empfänger pro Stunde** zusammen mit dem Webmail; DKIM-Signatur wie gewohnt.
+- Geräte lassen sich **sperren** (`403`) und **entfernen**; beim Löschen eines Benutzers verschwinden seine Geräte und Sync-Stände.
+
+**🖥️ Oberfläche**
+- **Admin → ✉️ E-Mail → 📱 ActiveSync & Autodiscover**: Ein/Aus, Zeitzone, alle Adressen je Mail-Domain mit Zertifikatsstand, Sicherheitsüberblick
+  und die **Geräteliste** aller Benutzer (System, EAS-Version, zuletzt gesehen mit IP und Befehl, Sperren/Erlauben, Entfernen).
+- **Webmailer → 📱 Geräte**: Zugangsdaten, Anleitungen für iPhone, Android, Outlook und Thunderbird, die eigenen Geräte (entfernen) und
+  **iPhone-Profile** (`.mobileconfig`) zum Herunterladen – „ActiveSync“ oder „IMAP + CalDAV/CardDAV“, ohne Passwort.
+
+**🧰 Technik**
+- Neue Tabellen `eas_devices` und `eas_state`; neue Einstellungen `mail.autodiscover`, `mail.activesync`, `mail.timezone` (beide Dienste ab Werk an).
+- API: `/Microsoft-Server-ActiveSync`, `/autodiscover/…`, `/mail/config-v1.1.xml`, `/api/mail/devices`, `/api/mail/mobileconfig?type=eas|imap`,
+  Admin `/api/admin/mail/devices`. Pfade werden ohne Rücksicht auf Groß-/Kleinschreibung angenommen.
+- Tests: `tests/test_eas.py` – ein simuliertes Handy gegen das Dashboard (Provision, FolderSync, Sync mit Mail/Kalender/Kontakten, Ping,
+  Senden, Antworten, Einladungen, Autodiscover, Sperren).
+
+**Grenzen**: freigegebene Postfächer erscheinen noch nicht als Ordner im Handy (Senden als geht), keine Abwesenheitsnotiz über ActiveSync,
+vom Handy geänderte Einzeltermine einer Serie werden nicht übernommen, kein Fernlöschen. Outlook für Windows nutzt weiter IMAP (MAPI gibt es nicht).
+
 ## 2.51.0 – 2026-11-30
 
 ### ✍️ Vollzugriff aufs Autorensystem für Claude – und Bilder, die sich kreativ setzen lassen

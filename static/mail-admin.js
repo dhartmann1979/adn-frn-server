@@ -387,3 +387,49 @@ async function loadMailShared() {
     P.querySelectorAll('[data-gedit]').forEach(b => b.onclick = () => editGroup(v.groups.find(g => g.id === +b.dataset.gedit)));
     P.querySelectorAll('[data-gdel]').forEach(b => b.onclick = () => { if (confirm('Delete this group and its permissions?')) go(() => api('DELETE', `/api/admin/mail/groups/${b.dataset.gdel}`), '🗑'); });
 }
+
+// ---------------------------------------------------------------- 📱 ActiveSync & 🔎 Autodiscover (2.52)
+async function loadMailEas() {
+    const P = $('admin-maileas');
+    let v; try { v = await api('GET', '/api/admin/mail/devices'); } catch (e) { P.innerHTML = `<div class="tile notice-box">⚠️ ${esc(e.message)}</div>`; return; }
+    const dev = d => esc(d.friendly || d.model || d.device_type || d.device_id);
+    const status = d => d.blocked ? '<span class="badge err">⛔ blocked</span>' : d.provisioned ? '<span class="badge ok">● active</span>' : '<span class="badge warn">○ waiting for policy</span>';
+    P.innerHTML = `<div class="tiles tiles-even">
+      <form class="tile" id="easForm" onsubmit="event.preventDefault(); saveMailForm(this, loadMailEas)">
+        <h3>📱 Exchange ActiveSync</h3>
+        <div class="subt">Phones and Outlook sync mail, calendar and contacts like with an Exchange server – choose “Exchange” when adding the account, enter the address and the dashboard password. Everything else comes by itself (Autodiscover).</div>
+        <div class="mail-svcs"><span class="badge ${v.activesync ? 'ok' : 'warn'}">${v.activesync ? '●' : '○'} ActiveSync</span> <span class="badge ${v.autodiscover ? 'ok' : 'warn'}">${v.autodiscover ? '●' : '○'} Autodiscover</span></div>
+        ${(v.fields || []).map(fieldHtml).join('')}
+        <div class="actions"><button class="btn primary">Save</button></div>
+      </form>
+      <div class="tile">
+        <h3>🔎 Addresses</h3>
+        <div class="subt">Autodiscover and Autoconfig need the DNS records autodiscover.&lt;domain&gt; and autoconfig.&lt;domain&gt; (🧾 DNS templates); the certificate gets them by itself as soon as they point to this server.</div>
+        ${(v.domains || []).length ? v.domains.map(d => `<div class="eas-dom"><b translate="no">${esc(d.domain)}</b>${d.waiting.length ? ` <span class="badge warn">⏳ waiting for DNS</span> <span class="dim" translate="no">${d.waiting.map(esc).join(', ')}</span>` : ' <span class="badge ok">✓ on the certificate</span>'}
+          <table class="tbl mail-client"><tbody>
+            <tr><td>ActiveSync</td><td><code translate="no">${esc(d.eas)}</code></td></tr>
+            <tr><td>Autodiscover</td><td><code translate="no">${esc(d.autodiscover)}</code></td></tr>
+            <tr><td>Autoconfig</td><td><code translate="no">${esc(d.autoconfig)}</code></td></tr></tbody></table></div>`).join('')
+          : '<div class="dim">Enter a mail domain first.</div>'}
+        <h3 style="margin-top:16px">🔐 Security</h3>
+        <ul class="mail-list">
+          <li>Only over HTTPS with the Let's Encrypt certificate; login with the dashboard password (Basic auth inside TLS), 10 wrong passwords per IP lock for 15 minutes.</li>
+          <li>Every device first fetches the policy (Provision) – here you can block or remove it at any time.</li>
+          <li>Sending: only from the own address or aliases (or a shared mailbox with “send as”), at most 200 recipients per hour, DKIM signature like the webmail.</li>
+        </ul>
+      </div></div>
+      <div class="tile" style="margin-top:14px">
+        <h3>📱 Devices <span class="badge">${v.items.length}</span></h3>
+        ${v.items.length ? `<table class="tbl"><thead><tr><th>User</th><th>Device</th><th>System</th><th>EAS</th><th>Last seen</th><th>Status</th><th></th></tr></thead><tbody>
+          ${v.items.map(d => `<tr><td translate="no">${esc(d.username)}</td><td><b translate="no">${dev(d)}</b><div class="dim" translate="no">${esc(d.device_type)} · ${esc(d.device_id)}</div></td>
+            <td translate="no">${esc(d.os || d.user_agent || '–')}</td><td>${esc(d.version || '–')}</td>
+            <td>${esc(fmtDate(d.last_seen))}<div class="dim" translate="no">${esc(d.last_ip)} · ${esc(d.last_cmd)}</div></td><td>${status(d)}</td>
+            <td class="nowrap"><button class="btn small" data-eas="${d.blocked ? 'unblock' : 'block'}" data-id="${d.id}">${d.blocked ? '✅ Allow' : '⛔ Block'}</button>
+              <button class="btn small danger" data-eas="remove" data-id="${d.id}" title="Removes the device and its sync state – it sets itself up again at the next sync">🗑</button></td></tr>`).join('')}</tbody></table>`
+        : '<div class="dim">No device yet. As soon as a phone or Outlook connects over ActiveSync it shows up here.</div>'}
+      </div>`;
+    P.querySelectorAll('[data-eas]').forEach(b => b.onclick = async () => {
+        if (b.dataset.eas === 'remove' && !confirm('Remove this device? It loses its sync state and sets itself up again.')) return;
+        try { await api('POST', `/api/admin/mail/devices/${b.dataset.id}`, { action: b.dataset.eas }); toast('✓'); loadMailEas(); } catch (e) { toast(e.message, true); }
+    });
+}

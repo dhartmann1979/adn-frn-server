@@ -896,7 +896,7 @@ $('chatFilter').addEventListener('click', e => { const b = e.target.closest('but
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'mailshared', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
+const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'mailshared', 'maileas', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
 // ✍️ 2.41: the authoring system – its own menu item for admins (a hub: overview with visitors, news, gallery, downloads …),
 // the same branch also in the admin menu
 const AUTHOR_GROUP = () => ({ id: 'portal', label: '✍️ Authoring system', items: [{ id: 'author', label: '📊 Overview' }, { id: 'news', label: '📝 News' },
@@ -915,6 +915,7 @@ function adminGroups() {
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'theme', label: '🎨 Theme' }, { id: 'links', label: '🔗 Links' }] },
         // ✉️ N8 Mail: Postfix, Dovecot, Rspamd – every dashboard user has a mailbox
         { id: 'email', label: '✉️ E-Mail', items: [{ id: 'mailsrv', label: '📮 Mail server' }, { id: 'mailboxes', label: '📬 Mailboxes' }, { id: 'mailshared', label: '👥 Shared mailboxes' },
+            { id: 'maileas', label: '📱 ActiveSync & Autodiscover' },
             { id: 'maildmarc', label: '🛡️ DMARC & BIMI' }, { id: 'maildns', label: '🧾 DNS templates' }] },
         { id: 'netz', label: G.netz, items: [{ id: 'ports', label: '🔌 Ports' }, { id: 'domains', label: '🔒 Domains & HTTPS' }, { id: 'maildomains', label: '✉️ Mail domains' }] },
         { id: 'system', label: G.system, items: [{ id: 'system', label: '🖥️ Server & data' }, ...N8Kit.nav.SYS_ITEMS.map(([id, label]) => ({ id, label, ...(id === 'sys-crashes' && S.crashNew ? { badge: String(S.crashNew), badgeClass: 'bad' } : {}) })),
@@ -943,7 +944,7 @@ function showAdmin(a) {
     } else if (pane === 'sys') loadSysView(base.slice(4));
     else ({ settings: loadSettings, rooms: loadRoomsAdmin, lists: loadLists, accounts: loadAccounts, users: loadUsers,
        system: loadSystem, theme: loadThemeAdmin, links: loadLinksAdmin, import: loadImportAdmin, logs: loadLogs, audit: loadAudit,
-       news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, author: loadAuthorHub, downloads: loadDownloadsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, mailshared: loadMailShared, maildmarc: loadMailDmarc,
+       news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, author: loadAuthorHub, downloads: loadDownloadsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, mailshared: loadMailShared, maileas: loadMailEas, maildmarc: loadMailDmarc,
        maildns: loadMailDns, maildomains: loadMailDomains, dbcrypt: loadDbcryptAdmin })[pane]()
        .then(() => {
            if (pane === 'system') {             // 💾 Backup has its own entry like in the other N8 systems

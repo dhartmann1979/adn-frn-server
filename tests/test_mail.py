@@ -51,7 +51,9 @@ S = {"mail.enabled": True, "mail.domains": "Example.org, example.net, bad_domain
 def test_mailboxes_and_spec(tmp_path):
     db, a = _db(tmp_path)
     assert mailcfg.domains(S) == ["example.org", "example.net"]
-    assert mailcfg.cert_names(S) == ["mail.example.org", "mta-sts.example.org", "mail.example.net", "mta-sts.example.net"]
+    assert mailcfg.cert_names(S) == ["mail.example.org", "mta-sts.example.org", "autodiscover.example.org", "autoconfig.example.org",
+                                     "mail.example.net", "mta-sts.example.net", "autodiscover.example.net", "autoconfig.example.net"]
+    assert mailcfg.cert_names({**S, "mail.autodiscover": False}) == ["mail.example.org", "mta-sts.example.org", "mail.example.net", "mta-sts.example.net"]
     mb = mailcfg.mailboxes(db, S)
     assert [b["address"] for b in mb["boxes"]] == ["dennis@example.org", "max.muster@example.org", "neu@example.org"]
     assert [x["username"] for x in mb["skipped"]] == ["abuse"]               # role address is reserved
@@ -186,7 +188,7 @@ def test_base_and_auto_domains():
 def test_mail_domains_and_certificate_automatic(client, monkeypatch):
     A = client.A
     client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H)
-    A.ctx.settings.update({"https.domain": "frn.example.org", "mail.enabled": True}, "test")
+    A.ctx.settings.update({"https.domain": "frn.example.org", "mail.enabled": True, "mail.autodiscover": False}, "test")
     assert client.post("/api/admin/domains", json={"domain": "news.other.net", "target": "portal"}, headers=H).json()["ok"]
     # DNS: only mail.example.org points to this server so far
     monkeypatch.setattr(A, "_my_ips", lambda: {"192.0.2.5"})

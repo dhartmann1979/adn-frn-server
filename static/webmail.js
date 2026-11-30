@@ -85,6 +85,7 @@ function renderWmShell() {
         ${me.dav ? `<button class="wm-app" data-v="cal" title="${esc(wmT('Calendar'))}"><span>📅</span><small>${esc(wmT('Calendar'))}</small></button>
         <button class="wm-app" data-v="book" title="${esc(wmT('Contacts'))}"><span>👤</span><small>${esc(wmT('Contacts'))}</small></button>` : ''}
         <span class="grow"></span>
+        <button class="wm-app" id="wmDevBtn" title="${esc(wmT('Phone & Outlook'))}"><span>📱</span><small>${esc(wmT('Devices'))}</small></button>
         <button class="wm-app" id="wmSigBtn" title="${esc(wmT('Signatures'))}"><span>✍️</span><small>${esc(wmT('Signatures'))}</small></button>
     </nav>
     <div class="wm-ribbon" id="wmRibbon"></div>
@@ -105,6 +106,7 @@ function renderWmShell() {
     <section class="wm-pim" id="wmPim" hidden></section>`;
     $('wm').querySelectorAll('.wm-app[data-v]').forEach(b => b.onclick = () => wmView(b.dataset.v));
     $('wmSigBtn').onclick = () => wmSigManager();
+    $('wmDevBtn').onclick = () => wmDevices();
     $('wm').querySelectorAll('.wm-lfilter [data-f]').forEach(b => b.onclick = () => { WM.filter = b.dataset.f; renderWmList(); });
     renderWmFolders();
     wmShowEmpty();
@@ -497,3 +499,33 @@ function wmListContext(e, uid) {
     ]);
 }
 window.loadWebmail = loadWebmail;
+
+// ---------------------------------------------------------------- 📱 phone & Outlook: ActiveSync, Autodiscover, own devices (2.52)
+async function wmDevices() {
+    let d; try { d = await api('GET', '/api/mail/devices'); } catch (e) { return toast(e.message, true); }
+    const name = x => esc(x.friendly || x.model || x.device_type || x.device_id);
+    modal(`<h3>📱 ${esc(wmT('Phone & Outlook'))}</h3>
+        ${d.activesync ? `<p class="dim">${esc(wmT('Add the account as „Exchange“ – mail, calendar and contacts stay in sync both ways. Address and dashboard password are enough, the server is found by itself.'))}</p>
+        <div class="pim-urls">
+            <span>✉️ ${esc(wmT('E-mail'))}</span><code translate="no">${esc(d.address)}</code>
+            <span>🌐 ${esc(wmT('Server'))}</span><code translate="no">${esc(d.server)}</code>
+            <span>🔑 ${esc(wmT('User'))}</span><span><code translate="no">${esc(d.address)}</code> · <code translate="no">${esc(d.user)}</code></span>
+            <span>🔒 ${esc(wmT('Password'))}</span><span>${esc(wmT('your dashboard password'))}</span></div>
+        <details open><summary>📱 ${esc(wmT('Which device?'))}</summary><ul class="pim-tips">
+            <li><b>iPhone / iPad</b> – ${esc(wmT('Settings → Apps → Mail → Mail Accounts → Add Account → Microsoft Exchange. Or install the profile below.'))}</li>
+            <li><b>Android</b> – ${esc(wmT('Gmail app: Add account → Exchange and Microsoft 365. Samsung Email, Nine, Outlook: „Exchange“ / „ActiveSync“.'))}</li>
+            <li><b>Outlook</b> – ${esc(wmT('Outlook for Windows and Mac finds IMAP and SMTP by itself through Autodiscover; Windows Mail and Outlook mobile use ActiveSync.'))}</li>
+            <li><b>Thunderbird</b> – ${esc(wmT('enter address and password – Autoconfig fills in IMAP and SMTP; calendar and contacts over CalDAV/CardDAV (🔗 Sync in the calendar).'))}</li></ul></details>
+        <div class="actions" style="justify-content:flex-start"><a class="btn" href="/api/mail/mobileconfig?type=eas">⬇ ${esc(wmT('iPhone profile (ActiveSync)'))}</a><a class="btn" href="/api/mail/mobileconfig?type=imap">⬇ ${esc(wmT('iPhone profile (IMAP + CalDAV)'))}</a></div>`
+        : `<p class="dim">${esc(wmT('ActiveSync is switched off on this server – use IMAP/SMTP and CalDAV/CardDAV.'))}</p>`}
+        <h4>📱 ${esc(wmT('My devices'))}</h4>
+        ${d.items.length ? `<table class="tbl"><tbody>${d.items.map(x => `<tr><td><b translate="no">${name(x)}</b><div class="dim" translate="no">${esc(x.os || x.device_type)}</div></td>
+            <td class="dim">${esc(wmT('last seen'))} ${esc(new Date(x.last_seen * 1000).toLocaleString(N8Kit.locale()))}${x.blocked ? ' · ⛔ ' + esc(wmT('blocked')) : ''}</td>
+            <td><button class="btn small danger" data-devrm="${x.id}" title="${esc(wmT('Remove'))}">🗑</button></td></tr>`).join('')}</tbody></table>`
+        : `<div class="dim">${esc(wmT('No device yet.'))}</div>`}
+        <div class="actions"><span class="grow"></span><button class="btn primary" onclick="closeModal()">${esc(wmT('Close'))}</button></div>`, false, true);
+    document.querySelectorAll('[data-devrm]').forEach(b => b.onclick = async () => {
+        if (!confirm(wmT('Remove this device? It sets itself up again at its next sync – change your password if it was lost.'))) return;
+        try { await api('DELETE', `/api/mail/devices/${b.dataset.devrm}`); closeModal(); wmDevices(); } catch (e) { toast(e.message, true); }
+    });
+}

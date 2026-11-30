@@ -8,7 +8,7 @@
 * Only TLS: IMAPS 993, SMTPS 465 and submission 587 with STARTTLS required; port 25 offers STARTTLS (or requires it);
   the upstream is always reached encrypted. The certificate is the dashboard's Let's Encrypt certificate, which also holds
   ``mail.<domain>`` (and ``mta-sts.<domain>``) of every mail domain.
-* DNS templates for MX, A/AAAA, SPF, DKIM, DMARC, BIMI, MTA-STS, TLS-RPT and the autoconfig SRV records, with a live check.
+* DNS templates for MX, A/AAAA, SPF, DKIM, DMARC, BIMI, MTA-STS, TLS-RPT, Autodiscover/Autoconfig and the SRV records, with a live check.
 """
 from __future__ import annotations
 
@@ -97,6 +97,8 @@ def cert_names(s: Dict[str, Any]) -> List[str]:
         out.append(host_of(d))
         if s.get("mail.mta_sts", "off") != "off":
             out.append(f"mta-sts.{d}")
+        if s.get("mail.autodiscover", True):             # 2.52: Outlook / phones (autodiscover) and Thunderbird (autoconfig)
+            out += [f"autodiscover.{d}", f"autoconfig.{d}"]
     return out
 
 
@@ -381,6 +383,14 @@ def dns_templates(s: Dict[str, Any], state: Dict[str, Any], web_base: str, ips: 
             for ip in ips.get("v4", []) or ["<IPv4 of this server>"]:
                 add("A", f"mta-sts.{d}", ip, "MTA-STS policy (https://mta-sts.…/.well-known/mta-sts.txt)", need=False)
             add("TXT", f"_smtp._tls.{d}", f"v=TLSRPTv1; rua=mailto:tls-reports@{main}", "TLS-RPT: reports about TLS problems", need=False)
+        if s.get("mail.autodiscover", True):
+            for ip in ips.get("v4", []) or ["<IPv4 of this server>"]:
+                add("A", f"autodiscover.{d}", ip, "Autodiscover: Outlook and phones (Exchange/ActiveSync) find the settings", need=False)
+                add("A", f"autoconfig.{d}", ip, "Autoconfig: Thunderbird finds the settings", need=False)
+            for ip in ips.get("v6", []):
+                add("AAAA", f"autodiscover.{d}", ip, "Autodiscover over IPv6", need=False)
+                add("AAAA", f"autoconfig.{d}", ip, "Autoconfig over IPv6", need=False)
+            add("SRV", f"_autodiscover._tcp.{d}", f"0 0 443 {host}.", "Outlook finds Autodiscover by itself", need=False)
         add("SRV", f"_imaps._tcp.{d}", f"0 1 993 {host}.", "Mail programs find IMAP by themselves", need=False)
         add("SRV", f"_submissions._tcp.{d}", f"0 1 465 {host}.", "Mail programs find SMTP by themselves", need=False)
         add("SRV", f"_imap._tcp.{d}", "0 0 0 .", "No unencrypted IMAP", need=False)

@@ -214,6 +214,13 @@ FIELDS: List[Field] = [
           "On: it is added below every mail sent from the webmail (e.g. a legal notice) – the users cannot remove it"),
     Field("mail.dav", "mail", "Calendar and contacts (CalDAV/CardDAV)", "bool", True,
           "On: every mailbox gets a calendar and an address book – in the webmail and for Thunderbird, iPhone, Android (DAVx⁵) and Outlook at https://<domain>/dav/"),
+    # 2.52: 🔎 Autodiscover and 📱 Exchange ActiveSync (autodiscover.py, eas.py)
+    Field("mail.autodiscover", "mail", "Autodiscover (Outlook, phones, Thunderbird)", "bool", True,
+          "On: Outlook, iPhone, Android and Thunderbird set up the account from the address and the password alone – autodiscover.<domain> and autoconfig.<domain> come onto the certificate as soon as their DNS points here"),
+    Field("mail.activesync", "mail", "Exchange ActiveSync", "bool", True,
+          "On: phones and Outlook sync mail, calendar and contacts over ActiveSync (Exchange account) at https://mail.<domain>/Microsoft-Server-ActiveSync – login with the dashboard user name or the address and the dashboard password"),
+    Field("mail.timezone", "mail", "Time zone for calendars", "text", "Europe/Berlin",
+          "Time zone of all-day events for ActiveSync devices (IANA name, e.g. Europe/Berlin)", pattern=r"[A-Za-z]+(/[A-Za-z0-9_+-]+){0,2}"),
     Field("mail.max_size_mb", "mail", "Largest message (MB)", "int", 25, "", min=1, max=200),
     Field("mail.postmaster", "mail", "Postmaster", "text", "",
           "Dashboard user who gets postmaster@, abuse@ and the DMARC reports – empty = the superadmin", pattern=r"[^\s:]*"),

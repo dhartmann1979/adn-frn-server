@@ -339,6 +339,36 @@ CREATE TABLE IF NOT EXISTS mail_aliases (       -- 2.38: own mail aliases per us
     created_at REAL NOT NULL,
     created_by TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS eas_devices (        -- 2.52: 📱 Exchange ActiveSync devices (eas.py) – one row per user and device
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    device_type TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    friendly TEXT NOT NULL DEFAULT '',
+    os TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '',
+    policy_key INTEGER NOT NULL DEFAULT 0,
+    pending_key INTEGER NOT NULL DEFAULT 0,
+    blocked INTEGER NOT NULL DEFAULT 0,
+    first_seen REAL NOT NULL,
+    last_seen REAL NOT NULL,
+    last_ip TEXT NOT NULL DEFAULT '',
+    last_cmd TEXT NOT NULL DEFAULT '',
+    last_sync REAL NOT NULL DEFAULT 0,
+    ping TEXT NOT NULL DEFAULT '',
+    last_sync_req BLOB,
+    UNIQUE (username, device_id)
+);
+CREATE TABLE IF NOT EXISTS eas_state (          -- 2.52: sync keys and what a device already has, per collection ('' = folder list)
+    device INTEGER NOT NULL,
+    collection TEXT NOT NULL,
+    synckey TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created REAL NOT NULL,
+    PRIMARY KEY (device, collection, synckey)
+);
 CREATE TABLE IF NOT EXISTS mail_signatures (    -- 2.38: signatures of the webmail, kept on the server (per user)
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
