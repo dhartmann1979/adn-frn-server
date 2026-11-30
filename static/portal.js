@@ -158,15 +158,51 @@ function renderCats(i) {
     const cats = [{ id: '', label: '🗂️ ' + t('All') }, ...(i.categories || [])];
     $('catFilter').innerHTML = cats.map(c => `<button data-c="${esc(c.id)}" class="${c.id === P.category ? 'active' : ''}">${esc(t(c.label))}</button>`).join('');
 }
-function card(n) {
+// 2.50: the overview – a lead story on top, the other news in an even grid. Header images are framed by their real size
+// (image_w/image_h from the server): a banner logo (e.g. 1200×360) is always shown whole, a photo fills its frame.
+const CAT_IC = { info: 'ℹ️', important: '⚠️', tech: '🛠️', event: '📅', net: '📻' };
+const isNew = n => n.published_at && Date.now() / 1000 - n.published_at < 3 * 86400;
+function media(n, lead) {
     const c = catOf(n.category);
-    return `<article class="card news-card ${n.pinned ? 'pinned' : ''} ${n.image_url ? 'has-img' : ''} cat-${esc(n.category)}" data-id="${n.id}" tabindex="0">
-        ${n.image_url ? `<div class="nc-img"><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" loading="lazy" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"></div>` : ''}
-        <div class="nc-txt"><div class="nc-meta">${n.pinned ? `<span class="nc-pin">📌 ${esc(t('Pinned'))}</span>` : ''}<span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>
-            <span>${esc(fmtDate(n.published_at))}</span>${n.author_name ? `<span>· ✍️ ${esc(n.author_name)}</span>` : ''}</div>
-        <h3>${n.icon ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h3>
-        ${n.teaser ? `<div class="teaser" translate="no">${esc(n.teaser)}</div>` : n.body ? (() => { const t = plain(n); return `<div class="teaser" translate="no">${esc(t.slice(0, 260))}${t.length > 260 ? ' …' : ''}</div>`; })() : ''}
-        ${n.body ? `<div class="nc-more">${esc(t('Read more'))} →</div>` : ''}</div>
+    const badges = `<div class="nc-badges">${n.pinned ? `<span class="nc-pin">📌 ${esc(t('Pinned'))}</span>` : ''}<span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>${isNew(n) ? `<span class="nc-new">${esc(t('New'))}</span>` : ''}</div>`;
+    if (!n.image_url) return lead ? '' : `<div class="nc-img nc-ph ph-${esc(n.category)}" aria-hidden="true"><span>${esc(n.icon || CAT_IC[n.category] || '📰')}</span>${badges}</div>`;
+    const w = +n.image_w || 0, h = +n.image_h || 0, r = w && h ? w / h : 16 / 9;
+    const img = `<img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" loading="${lead ? 'eager' : 'lazy'}" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"${w && h ? ` width="${w}" height="${h}"` : ''}>`;
+    // lead: a wide picture (banner, logo) keeps its own shape – nothing is cut; a photo gets the 21:9 frame
+    if (lead) return r >= 2 ? `<div class="nc-img fit-whole" style="aspect-ratio:${w} / ${h}">${img}${badges}</div>` : `<div class="nc-img fit-cover">${img}${badges}</div>`;
+    // card (2:1 frame): pictures much wider or taller than the frame are shown whole on a blurred copy of themselves
+    const fit = r > 2.25 || r < 1.45 ? 'fit-contain' : 'fit-cover';
+    return `<div class="nc-img ${fit}">${fit === 'fit-contain' ? `<div class="nc-bg" style="background-image:url('${esc(n.image_url)}')"></div>` : ''}${img}${badges}</div>`;
+}
+function teaserOf(n, max) {
+    if (n.teaser) return n.teaser;
+    if (!n.body) return '';
+    const p = plain(n);
+    return p.length > max ? p.slice(0, max).replace(/\s+\S*$/, '') + ' …' : p;
+}
+function footer(n) {
+    return `<div class="nc-foot"><span>📅 ${esc(fmtDate(n.published_at))}</span>${n.author_name ? `<span>✍️ <span translate="no">${esc(n.author_name)}</span></span>` : ''}${n.read_min ? `<span>⏱️ ${esc(String(n.read_min))} ${esc(t('min read'))}</span>` : ''}</div>`;
+}
+function card(n) {
+    return `<article class="card news-card ${n.pinned ? 'pinned' : ''} cat-${esc(n.category)}" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
+        ${media(n, false)}
+        <div class="nc-txt">
+            <h3>${n.icon && n.image_url ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h3>
+            <div class="teaser" translate="no">${esc(teaserOf(n, 220))}</div>
+            ${footer(n)}
+        </div>
+    </article>`;
+}
+function leadCard(n) {
+    const c = catOf(n.category);
+    return `<article class="card news-card news-lead ${n.image_url ? 'has-img' : 'no-img'} cat-${esc(n.category)}" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
+        ${media(n, true)}
+        <div class="nc-txt">
+            <div class="nl-kicker">${esc(n.pinned ? t('Top story') : t('Latest report'))}${n.image_url ? '' : ` · <span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>${isNew(n) ? ` <span class="nc-new">${esc(t('New'))}</span>` : ''}`}</div>
+            <h2>${n.icon ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h2>
+            <div class="teaser" translate="no">${esc(teaserOf(n, 360))}</div>
+            <div class="nl-row">${footer(n)}<span class="btn nl-go">${esc(t('Read more'))} →</span></div>
+        </div>
     </article>`;
 }
 // 2.38: news from the N8 Editor are HTML (cleaned by the server), older ones Markdown
@@ -176,7 +212,9 @@ function plain(n) {
 }
 function renderList() {
     $('newsHead').textContent = t('Latest news');
-    $('newsList').innerHTML = P.items.length ? `<div class="news-list">${P.items.map(card).join('')}</div>`
+    const [lead, ...rest] = P.items;
+    $('newsList').innerHTML = lead ? `${leadCard(lead)}${rest.length ? `<div class="pn-sub"><h3>${esc(t('More news'))}</h3><span class="pn-count">${esc(String(P.total - 1))}</span></div>
+        <div class="news-list">${rest.map(card).join('')}</div>` : ''}`
         : `<div class="card empty">📭 ${esc(t('No news yet.'))}</div>`;
     $('moreBtn').hidden = P.items.length >= P.total;
 }
@@ -188,7 +226,9 @@ function renderArticle(n) {
     // 2.36: the header image as the author set it – layout (wide, banner, 16:9, whole picture, left/right of the text, only on the
     // card), size and the part that stays when it is cut
     const lay = n.image_layout || 'wide', side = lay === 'left' || lay === 'right';
-    const img = n.image_url && lay !== 'card' ? `<div class="nf-img hl-${esc(lay)} hs-${esc(n.image_size || 'm')}"><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"></div>` : '';
+    // 2.50: a wide picture (banner, logo) in a cutting frame (wide, banner, 16:9) is shown whole in its own shape
+    const iw = +n.image_w || 0, ih = +n.image_h || 0, whole = iw && ih && iw / ih >= 2 && ['wide', 'banner', 'classic'].includes(lay);
+    const img = n.image_url && lay !== 'card' ? `<div class="nf-img hl-${esc(lay)} hs-${esc(n.image_size || 'm')}${whole ? ' is-whole' : ''}"${whole ? ` style="aspect-ratio:${iw} / ${ih}"` : ''}><img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"></div>` : '';
     $('newsList').innerHTML = `<article class="card news-full">
         ${side ? '' : img}
         <a class="btn small back" href="${esc((P.info && P.info.news_url) || '/portal')}">← ${esc(t('All news'))}</a>

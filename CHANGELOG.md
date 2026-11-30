@@ -2,6 +2,42 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.50.0 – 2026-11-30
+
+### 📰 News-Übersicht neu gestaltet – Aufmacher, klares Raster und Bannerlogos immer ganz
+
+**Bannerlogos werden nicht mehr abgeschnitten**
+- Bisher steckte jedes Kopfbild auf der Karte in einem 16:9-Rahmen und wurde passend zugeschnitten. Die breiten N8schicht-Logos
+  (1200 × 360) verloren dabei links und rechts ein Stück – „N8 Crossli…“, „N8 Hotspo…“.
+- Der Server liest jetzt die echte Größe des Kopfbilds aus dem Bild selbst (PNG, JPEG, WebP – ohne Zusatzbibliothek, einmal pro Änderung
+  im Speicher gehalten) und liefert sie als `image_w` / `image_h` in `/api/portal` und `/api/portal/news/<Nummer>`.
+- **Aufmacher:** Ein breites Bild (Seitenverhältnis ab 2:1) erscheint in seiner eigenen Form über die ganze Breite, ein Foto im 21:9-Rahmen.
+- **Karten:** Gleicher 2:1-Rahmen für alle. Fotos füllen ihn, Logos und Banner (und sehr hohe Bilder) stehen ganz darin – über die volle
+  Breite, dahinter eine weichgezeichnete, abgedunkelte Kopie des Bildes statt leerer Balken.
+- **Artikel:** Bei den Layouts *Breit oben*, *Flaches Banner* und *Klassisch* wird ein breites Logo nicht mehr beschnitten, sondern ganz
+  in seiner eigenen Form gezeigt. Fotos bleiben wie eingestellt.
+
+**Mehr Struktur, professioneller Aufbau**
+- **Aufmacher** oben: neueste oder angeheftete Meldung (*Aktuelle Meldung* bzw. *Top-Thema*) mit großem Bild, großem Titel, Anreißer,
+  📅 Datum · ✍️ Autor · ⏱️ Lesezeit und dem Knopf **Weiterlesen**.
+- Darunter **Weitere Meldungen** mit Anzahl als gleichmäßiges Raster: zwei Spalten, auf breiten Bildschirmen drei, auf dem Handy eine.
+- Jede Karte: Kategorie (und 📌 Angeheftet) als Marke auf dem Bild, Titel und Anreißer auf höchstens drei Zeilen begrenzt, Fußzeile mit
+  Datum, Autor und Lesezeit – alle Karten sind gleich aufgebaut.
+- News **ohne Kopfbild** zeigen ihr Symbol auf der Farbe ihrer Kategorie, damit das Raster keine Lücken hat.
+- Marke **Neu** für Meldungen der letzten drei Tage.
+- **Lesezeit** (`read_min`, etwa 200 Wörter pro Minute) kommt vom Server mit.
+- Ruhigere Bewegung beim Überfahren; wer „Bewegung reduzieren“ eingestellt hat, bekommt keine.
+- Anreißer ohne eigenen Text werden am Wortende gekürzt.
+
+**Handy**
+- Die Kategorie-Leiste machte die Seite auf schmalen Bildschirmen breiter als das Display (alles ließ sich seitlich verschieben). Sie
+  rutscht jetzt seitlich in sich selbst, die Seite bleibt genau so breit wie das Handy.
+
+**Sonstiges**
+- Neue Texte auf Deutsch: *Neu*, *Min. Lesezeit*, *Top-Thema*, *Aktuelle Meldung*, *Weitere Meldungen*.
+- Doku `docs/de/portal.md`: neuer Abschnitt *News-Übersicht* mit Vorher/Nachher-Screenshots (erfundene Demo-Daten).
+- Tests: Bildgröße aus PNG, JPEG und WebP, `image_w`/`image_h`/`read_min` in der öffentlichen API.
+
 ## 2.49.0 – 2026-11-30
 
 ### ✉️ N8 Mail: Freigaben mit Rechtemanagement, freigegebene Postfächer, „Senden als“ – und der Webmailer in Outlook-Optik

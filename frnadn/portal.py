@@ -43,9 +43,61 @@ def _row(r) -> Dict[str, Any]:
     return d
 
 
-def _public(d: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: d[k] for k in ("id", "title", "teaser", "body", "body_format", "category", "icon", "author_name", "pinned", "published_at", "updated_at",
-                              "image_url", "image_alt", "image_layout", "image_size", "image_focus")}
+def _public(d: Dict[str, Any], db=None) -> Dict[str, Any]:
+    out = {k: d[k] for k in ("id", "title", "teaser", "body", "body_format", "category", "icon", "author_name", "pinned", "published_at", "updated_at",
+                             "image_url", "image_alt", "image_layout", "image_size", "image_focus")}
+    # 2.50: size of the header image – the overview and the article frame it so a banner logo (e.g. 1200×360) stays whole
+    out["image_w"], out["image_h"] = image_dims(db, d["id"], d["updated_at"]) if db is not None and d.get("has_image") else (0, 0)
+    # 2.50: reading time in minutes (about 200 words a minute) for the overview
+    words = len(re.sub(r"<[^>]+>|!\[[^\]]*\]\([^)]*\)", " ", d.get("body") or "").split())
+    out["read_min"] = max(1, round(words / 200)) if words else 0
+    return out
+
+
+_DIMS: Dict[Any, Any] = {}
+
+
+def dims_of(data: bytes) -> tuple:
+    """(width, height) of a JPEG, PNG or WebP picture from its header – (0, 0) if unknown. No image library needed."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            kind = data[12:16]
+            if kind == b"VP8 ":
+                return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+            if kind == b"VP8L":
+                b = int.from_bytes(data[21:25], "little")
+                return (b & 0x3FFF) + 1, ((b >> 14) & 0x3FFF) + 1
+            if kind == b"VP8X":
+                return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+        if data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(data):
+                if data[i] != 0xFF:
+                    i += 1
+                    continue
+                m = data[i + 1]
+                if m in (0xD8, 0x01) or 0xD0 <= m <= 0xD7 or m == 0xFF:
+                    i += 1 if m == 0xFF else 2
+                    continue
+                if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+                i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    except (IndexError, ValueError):
+        pass
+    return 0, 0
+
+
+def image_dims(db, nid: int, updated_at: float) -> tuple:
+    """Width and height of the header image of a news item – read once per change, then kept in memory."""
+    key = (int(nid), int(updated_at or 0))
+    if key not in _DIMS:
+        img = get_image(db, int(nid))
+        if len(_DIMS) > 2000:
+            _DIMS.clear()
+        _DIMS[key] = dims_of(img[1]) if img else (0, 0)
+    return _DIMS[key]
 
 
 def list_all(db) -> List[Dict[str, Any]]:
@@ -60,7 +112,7 @@ def list_public(db, offset: int = 0, limit: int = 10, category: str = "") -> Dic
     total = db.q(f"SELECT COUNT(*) AS n FROM news WHERE {where}", args)[0]["n"]
     rows = db.q(f"SELECT {COLS} FROM news WHERE {where} ORDER BY pinned DESC, published_at DESC, id DESC LIMIT ? OFFSET ?",
                 [*args, max(1, min(int(limit), 50)), max(0, int(offset))])
-    return {"total": total, "news": [_public(_row(r)) for r in rows]}
+    return {"total": total, "news": [_public(_row(r), db) for r in rows]}
 
 
 def get(db, nid: int, public: bool = False) -> Optional[Dict[str, Any]]:
@@ -68,7 +120,7 @@ def get(db, nid: int, public: bool = False) -> Optional[Dict[str, Any]]:
     if not r:
         return None
     d = _row(r[0])
-    return _public(d) if public else d
+    return _public(d, db) if public else d
 
 
 def _clean(b: Dict[str, Any]) -> Dict[str, Any]:

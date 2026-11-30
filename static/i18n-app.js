@@ -358,7 +358,8 @@ N8Kit.i18n.add({
         "Use https:// for the partner – the sync carries the FRN accounts (http only inside the LAN)": "Für den Partner https:// verwenden – der Abgleich überträgt die FRN-Konten (http nur im Heimnetz)",
         // 2.24: 📰 Portal – news page (only admins are authors)
         'Portal': 'Portal', 'News': 'News', 'Portal page': 'Portal-Seite', 'Latest news': 'Neueste News', 'All news': 'Alle News', 'All': 'Alle',
-        'Read more': 'Weiterlesen', 'Pinned': 'Angeheftet', 'updated': 'aktualisiert', 'No news yet.': 'Noch keine News.', 'Older news': 'Ältere News',
+        'Read more': 'Weiterlesen', 'Pinned': 'Angeheftet', 'New': 'Neu', 'min read': 'Min. Lesezeit', 'Top story': 'Top-Thema',
+        'Latest report': 'Aktuelle Meldung', 'More news': 'Weitere Meldungen', 'updated': 'aktualisiert', 'No news yet.': 'Noch keine News.', 'Older news': 'Ältere News',
         'Today': 'Heute', 'Rooms': 'Räume', 'Connect': 'Verbinden', 'Open the live dashboard': 'Live-Dashboard öffnen', 'Talks': 'Durchgänge',
         'Airtime': 'Sendezeit', 'Stations': 'Stationen', 'Peak online': 'Spitze online', 'Online now': 'Jetzt online', 'Talks today': 'Durchgänge heute',
         'online': 'online', 'Quiet': 'Ruhe', 'No rooms': 'Keine Räume', 'Operator': 'Betreiber', 'Website': 'Webseite', 'FRN server': 'FRN-Server',

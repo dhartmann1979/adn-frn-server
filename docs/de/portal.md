@@ -20,8 +20,9 @@ und die News können **Bilder im Text** haben – siehe [🏠 Startseite](#-star
 - **Kopfzeile wie im Dashboard** (Logo, Titel mit [Master]/[Backup]/[Standalone], 📰 News · 🎙️ Live · 📈 Statistik, Links-Menü, Sprachmenü 🌐 mit neun Sprachen, Anmelden)
   und die schmale Statuszeile (FRN-Server, online, wer sendet).
 - **Begrüßung** mit Titel, Untertitel, Begrüßungstext und zwei Kennzahlen (jetzt online, Durchgänge heute).
-- **News als Karten** über die ganze Breite: angeheftete News oben über die volle Breite, die übrigen gleich breit nebeneinander.
-  Jede Karte mit Kategorie (ℹ️ Info · ⚠️ Wichtig · 🛠️ Technik · 📅 Termin · 📻 Netz & Räume), Datum, Autor, Symbol, Titel und Anreißer.
+- **News-Übersicht mit Aufmacher und Raster** (neu gestaltet in 2.50, siehe [unten](#-news-übersicht-aufmacher-raster-und-ganze-bannerlogos-seit-250)):
+  die neueste (oder angeheftete) Meldung groß oben, darunter **Weitere Meldungen** als gleichmäßiges Raster. Jede Karte mit Kategorie
+  (ℹ️ Info · ⚠️ Wichtig · 🛠️ Technik · 📅 Termin · 📻 Netz & Räume), Datum, Autor, Lesezeit, Symbol, Titel und Anreißer.
   Oben lässt sich nach Kategorie filtern, unten lädt **Ältere News** nach.
 - **Artikel-Seite** `/news/<Nummer>` mit dem ganzen Text.
 - **Widgets am Rand** (ab 2.33.0, siehe [🧩 Widgets](#-widgets-am-rand-live-daten-der-anderen-n8-systeme)): Zahlen von heute, Räume mit
@@ -34,6 +35,39 @@ und die News können **Bilder im Text** haben – siehe [🏠 Startseite](#-star
 <p align="center"><img src="../images/portal-artikel.png" alt="Artikel" width="62%"> <img src="../images/portal-mobile.png" alt="Portal auf dem Handy" width="26%"></p>
 
 Im Dashboard steht der Menüpunkt **📰 News** vorne in der Kopfzeile, sobald die Portal-Seite an ist.
+
+### 📰 News-Übersicht: Aufmacher, Raster und ganze Bannerlogos (seit 2.50)
+
+Die Übersicht ist klar gegliedert wie eine Nachrichtenseite:
+
+1. **Aufmacher** – die neueste Meldung (oder eine angeheftete: dann *Top-Thema*) über die ganze Breite: großes Kopfbild, Kategorie und
+   *Neu*-Marke auf dem Bild, großer Titel, Anreißer, darunter 📅 Datum · ✍️ Autor · ⏱️ Lesezeit und der Knopf **Weiterlesen**.
+2. **Weitere Meldungen** mit Anzahl – ein gleichmäßiges Raster (zwei Spalten, auf breiten Bildschirmen drei, auf dem Handy eine).
+   Jede Karte hat denselben Bildrahmen (2:1), Kategorie oben links auf dem Bild, Titel (höchstens drei Zeilen), Anreißer (höchstens drei
+   Zeilen) und eine Fußzeile mit Datum, Autor und Lesezeit. News **ohne Bild** bekommen statt einer Lücke ihr Symbol auf der Farbe ihrer
+   Kategorie – das Raster bleibt gleichmäßig.
+3. Meldungen der letzten drei Tage tragen die Marke **Neu**.
+
+**Bannerlogos werden nie mehr abgeschnitten.** Der Server kennt die echte Größe jedes Kopfbilds (er liest sie aus dem Bild selbst, ohne
+Zusatzprogramm) und gibt sie mit (`image_w`, `image_h` in `/api/portal` und `/api/portal/news/<Nummer>`). Damit entscheidet die Seite:
+
+| Bild | Aufmacher | Karte (2:1) | Artikel (Layout breit, Banner, 16:9) |
+|---|---|---|---|
+| **Breites Logo/Banner** (doppelt so breit wie hoch oder mehr, z. B. die N8schicht-Logos 1200 × 360) | ganz, in seiner eigenen Form | ganz, über die volle Breite, auf einer weichgezeichneten Kopie seiner selbst | ganz, in seiner eigenen Form |
+| **Foto** | Rahmen 21:9, Ausschnitt wie eingestellt | füllt den Rahmen, Ausschnitt wie eingestellt | wie bisher |
+
+Vorher (2.48) – die Logos waren links und rechts abgeschnitten:
+
+<p align="center"><img src="../images/portal-uebersicht-vorher.png" alt="News-Übersicht vorher: Bannerlogos abgeschnitten" width="95%"></p>
+
+Nachher (2.50) – Aufmacher, Raster, ganze Logos:
+
+<p align="center"><img src="../images/portal-uebersicht-nachher.png" alt="News-Übersicht nachher" width="95%"></p>
+
+<p align="center"><img src="../images/portal-artikel-banner-ganz.png" alt="Artikel mit ganzem Bannerlogo als Kopfbild" width="66%"> <img src="../images/portal-uebersicht-mobil.png" alt="News-Übersicht auf dem Handy" width="24%"></p>
+
+Auf dem Handy rutscht die Kategorie-Leiste seitlich, statt die Seite breiter zu machen. Die Lesezeit (`read_min`) rechnet mit etwa
+200 Wörtern pro Minute.
 
 ## Nur Admins sind Autoren
 

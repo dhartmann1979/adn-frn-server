@@ -213,3 +213,34 @@ def test_header_image_layout_and_login_on_portal(client):
     p = client.get("/api/portal", headers={"host": "www.example.org"}).json()
     assert p["user"]["role"] == "superadmin" and p["news_url"] == "/" and "chat" in p and "mail" in p
     assert client.get(f"/api/portal/news/{n['id']}").json()["item"]["image_focus"] == "center"
+
+
+# 2.50: the overview frames header images by their real size – a banner logo stays whole
+def test_dims_of_png_jpeg_webp():
+    import base64, struct
+    from frnadn import portal as fp
+    png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 1200, 360) + b"\x08\x06\x00\x00\x00"
+    assert fp.dims_of(png) == (1200, 360)
+    jpg = b"\xff\xd8" + b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00" + b"\x00" * 9 + b"\xff\xc0" + struct.pack(">HBHH", 17, 8, 1000, 1600) + b"\x03"
+    assert fp.dims_of(jpg) == (1600, 1000)
+    webp = b"RIFF" + b"\x00" * 4 + b"WEBPVP8X" + b"\x00" * 8 + (799).to_bytes(3, "little") + (239).to_bytes(3, "little")
+    assert fp.dims_of(webp) == (800, 240)
+    assert fp.dims_of(b"nonsense") == (0, 0) and fp.dims_of(b"\xff\xd8\xff") == (0, 0)
+
+
+def test_public_news_carries_image_size_and_reading_time(client, tmp_path):
+    import base64
+    from pathlib import Path
+    logo = Path(__file__).resolve().parent.parent / "static" / "n8logos" / "frn-logo.png"
+    login(client)
+    body = "<p>" + "Wort " * 450 + "</p>"
+    r = client.post("/api/admin/news", json={"title": "Release", "body": body, "body_format": "html", "published": True,
+                                             "image": "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode()}, headers=H)
+    assert r.status_code == 200, r.text
+    n = client.get("/api/portal").json()["news"][0]
+    assert (n["image_w"], n["image_h"]) == (1200, 360) and n["read_min"] == 2
+    item = client.get(f"/api/portal/news/{n['id']}").json()["item"]
+    assert item["image_w"] == 1200
+    plain = client.post("/api/admin/news", json={"title": "Ohne Bild", "published": True}, headers=H).json()["item"]
+    p = client.get(f"/api/portal/news/{plain['id']}").json()["item"]
+    assert (p["image_w"], p["image_h"], p["read_min"]) == (0, 0, 0)
