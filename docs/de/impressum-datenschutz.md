@@ -1,3 +1,7 @@
+<!-- n8logo -->
+<p align="center"><img src="../images/n8logos/frn-logo.png" alt="ADN-FRN-Server" width="340"></p>
+<!-- /n8logo -->
+
 # ⚖️ Impressum & Datenschutz
 
 Jede Installation von ADN FRN Server (N8-Portal) zeigt ein **Impressum** und eine **Datenschutzerklärung** mit den Angaben ihres **Betreibers**:
@@ -60,3 +64,11 @@ N8-HotSpot, N8-Gateway):
 | GET | `/api/admin/legal` | Admins – Angaben, Hinweise, Vorlage |
 | POST | `/api/admin/legal` `{"data": {…}}` | Admins – speichern und bestätigen |
 | POST | `/api/admin/legal/reset` | Admins – Vorgaben wiederherstellen |
+
+
+<!-- n8family -->
+---
+<p align="center"><sub>Teil der <b>N8schicht</b>-Familie</sub><br>
+<a href="https://github.com/dhartmann1979/adn-frn-server"><img src="../images/n8logos/frn-mini.svg" width="34" alt="ADN-FRN-Server" title="ADN-FRN-Server"></a> <a href="https://github.com/dhartmann1979/HBlink4-FreeRadioID"><img src="../images/n8logos/hblink4-mini.svg" width="34" alt="HBlink4 DMR" title="HBlink4 DMR"></a> <a href="https://github.com/dhartmann1979/N8Crosslink"><img src="../images/n8logos/crosslink-mini.svg" width="34" alt="N8 Crosslink" title="N8 Crosslink"></a> <a href="https://github.com/dhartmann1979/N8-HotSpot"><img src="../images/n8logos/hotspot-mini.svg" width="34" alt="N8 Hotspot" title="N8 Hotspot"></a> <a href="https://github.com/dhartmann1979/N8-Client"><img src="../images/n8logos/client-mini.svg" width="34" alt="N8 Client" title="N8 Client"></a>
+</p>
+<!-- /n8family -->

@@ -2,6 +2,16 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.53.1 – 2026-11-30
+
+### ⚖️ N8 Legal: Feinschliff (gleicher Stand in allen N8-Systemen)
+- `/impressum` und `/datenschutz` zeigen auch ohne Projekt-Stylesheet den N8-Hintergrund (Leuchtfarben des Themes); mit dem Stylesheet
+  des Dashboards gewinnt wie bisher dessen Hintergrund.
+- Der Hinweisbalken „Impressum & Datenschutz prüfen“ hat einen deutlich sichtbaren Knopf **Jetzt prüfen**.
+- Die Anleitung [Impressum & Datenschutz](docs/de/impressum-datenschutz.md) trägt Logo und Familienleiste wie alle Doku-Seiten.
+- `n8_legal.py` und `n8-legal.js` sind jetzt in adn-frn-server, HBlink4-FreeRadioID (1.22.0), N8 Crosslink (1.32.0), N8-HotSpot (2.8.0)
+  und N8-Gateway (0.6.0) byte-gleich.
+
 ## 2.53.0 – 2026-11-30
 
 ### ⚖️ Impressum und Datenschutzerklärung – auf jeder Seite, im Adminpanel pflegbar (N8 Legal, gleich in allen N8-Systemen)

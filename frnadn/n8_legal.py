@@ -362,7 +362,10 @@ class N8Legal:
 <style>
 /* Rückfall ohne Projekt-CSS; mit dessen body-Regel (Hintergrund, Schrift) gewinnt die des Projekts */
 :where(body.n8legal-page){{margin:0;min-height:100vh;font-family:var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);color:var(--text,#e8eaf0);
-  background:var(--bg-grad, var(--bg, #0b0d14));}}
+  background:radial-gradient(1100px 700px at 8% -10%, var(--theme-glow-a, rgba(10,132,255,.35)), transparent 60%),
+  radial-gradient(900px 650px at 100% 0%, var(--theme-glow-b, rgba(191,90,242,.28)), transparent 60%),
+  radial-gradient(900px 700px at 50% 110%, var(--theme-glow-c, rgba(48,209,88,.18)), transparent 60%),
+  linear-gradient(180deg, var(--theme-page-top, #070b17) 0%, var(--theme-page-bottom, #0b1224) 100%);background-attachment:fixed;}}
 .n8legal-wrap{{max-width:900px;margin:0 auto;padding:22px 18px 30px;box-sizing:border-box}}
 .n8legal-top{{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}}
 .n8legal-top a{{color:var(--accent,#5ac8fa);text-decoration:none;font-weight:650}}
