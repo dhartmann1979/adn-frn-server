@@ -5,6 +5,10 @@
     const T = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
     const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const dt = t => t ? new Date(t * 1000).toLocaleString(N8Kit.locale(), { dateStyle: 'short', timeStyle: 'short' }) : '–';
+    const WARN = ['news.publish', 'news.delete'];
+    const scopeBoxes = (d, on) => `<div class="mcp-scopes">${Object.entries(d.scopes).map(([k, v]) => `<label class="chk"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}> <code translate="no">${h(k)}</code> <span class="dim">${h(T(v))}</span></label>`).join('')}</div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn small" data-full="1" style="width:auto">🔓 ${h(T('Full author access'))}</button><span class="dim">${h(T('everything an author can do: write, publish, delete, gallery, downloads'))}</span></div>`;
+    const wireFull = () => document.querySelectorAll('[data-full]').forEach(b => b.onclick = () => document.querySelectorAll('.mcp-scopes input').forEach(x => { x.checked = true; }));
     const copy = (text, what) => { navigator.clipboard && navigator.clipboard.writeText(text); toast('📋 ' + T(what || 'Copied')); };
 
     window.loadMcpAdmin = async function () {
@@ -43,13 +47,13 @@
         <div class="tile"><div class="tile-head"><h3>🔑 ${h(T('Tokens'))}</h3><span class="grow"></span>${d.can_manage ? `<button class="btn primary" id="mcpNew">＋ ${h(T('New token'))}</button>` : ''}</div>
             ${d.tokens.length ? `<div class="table-wrap"><table class="tbl mcp-tbl"><thead><tr><th>${h(T('Name'))}</th><th>${h(T('Rights'))}</th><th>${h(T('Created'))} · ${h(T('Valid until'))}</th><th>${h(T('Last use'))}</th><th>${h(T('Calls'))}</th><th></th></tr></thead><tbody>
             ${d.tokens.map(t => `<tr class="${t.revoked || t.expired ? 'dim' : ''}"><td><b translate="no">${h(t.name)}</b><br>${t.prefix === 'oauth' ? `<span class="badge">🔐 OAuth · ${h(t.created_by)}</span>` : `<code class="dim" translate="no">${h(t.prefix)}…</code>`}${t.allow_ips.length ? `<br><span class="dim" translate="no">🌐 ${h(t.allow_ips.join(', '))}</span>` : ''}</td>
-                <td>${t.scopes.map(s => `<span class="badge ${s === 'news.publish' ? 'warn' : ''}" translate="no">${h(s)}</span>`).join(' ')}</td>
+                <td>${t.scopes.map(s => `<span class="badge ${WARN.includes(s) ? 'warn' : ''}" translate="no">${h(s)}</span>`).join(' ')}</td>
                 <td>${dt(t.created_at)} · <span class="dim" translate="no">${h(t.created_by)}</span><br>→ ${t.expires_at ? dt(t.expires_at) : h(T('no end'))}</td>
                 <td>${dt(t.last_used)}${t.last_ip ? `<br><span class="dim" translate="no">${h(t.last_ip)}</span>` : ''}</td><td>${t.uses}</td>
-                <td class="nowrap">${t.revoked ? `<span class="badge err">${h(T('revoked'))}</span>${d.can_manage ? ` <button class="btn small" data-del="${t.id}">🗑</button>` : ''}` : t.expired ? `<span class="badge">${h(T('expired'))}</span>` : d.can_manage ? `<button class="btn small danger" data-rev="${t.id}">${h(T('Revoke'))}</button>` : ''}</td></tr>`).join('')}
+                <td class="nowrap">${t.revoked ? `<span class="badge err">${h(T('revoked'))}</span>${d.can_manage ? ` <button class="btn small" data-del="${t.id}">🗑</button>` : ''}` : t.expired ? `<span class="badge">${h(T('expired'))}</span>` : d.can_manage ? `<button class="btn small" data-sc="${t.id}" title="${h(T('Change rights'))}">✏️ ${h(T('Rights'))}</button> <button class="btn small danger" data-rev="${t.id}">${h(T('Revoke'))}</button>` : ''}</td></tr>`).join('')}
             </tbody></table></div>` : `<div class="dim">${h(T('No tokens yet.'))}</div>`}</div>
         <div class="tiles tiles-even">
-            <div class="tile"><h3>🧰 ${h(T('What Claude can do'))}</h3><div class="mcp-tools">${d.tools.map(t => `<div><code translate="no">${h(t.name)}</code> <span class="badge ${t.scope === 'news.publish' ? 'warn' : ''}" translate="no">${h(t.scope)}</span><div class="dim">${h(t.title)}</div></div>`).join('')}</div></div>
+            <div class="tile"><h3>🧰 ${h(T('What Claude can do'))}</h3><div class="mcp-tools">${d.tools.map(t => `<div><code translate="no">${h(t.name)}</code> <span class="badge ${WARN.includes(t.scope) ? 'warn' : ''}" translate="no">${h(t.scope)}</span><div class="dim">${h(t.title)}</div></div>`).join('')}</div></div>
             <div class="tile"><h3>📜 ${h(T('What Claude did'))}</h3>${d.log.length ? `<div class="mcp-log">${d.log.map(x => `<div><span class="dim">${dt(x.ts)}</span> <code translate="no">${h(x.action)}</code> <span translate="no">${h(x.detail)}</span><div class="dim" translate="no">${h(x.username)} · ${h(x.ip)}</div></div>`).join('')}</div>` : `<div class="dim">${h(T('Nothing yet.'))}</div>`}</div></div>`;
         $('mcpCopyUrl').onclick = $('mcpCopyUrl2').onclick = () => copy(d.url, 'Address copied');
         $('mcpOn').onchange = async e => { try { await api('POST', '/api/admin/mcp/settings', { enabled: e.target.checked }); toast(e.target.checked ? '🤖 ' + T('MCP access on') : T('MCP access off')); } catch (x) { toast(x.message, true); e.target.checked = !e.target.checked; } };
@@ -58,18 +62,35 @@
             if (!confirm(T('Revoke this token? Claude can no longer use it.'))) return;
             await api('POST', `/api/admin/mcp/tokens/${b.dataset.rev}/revoke`, {}); loadMcpAdmin();
         });
+        el.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => editScopes(d, d.tokens.find(t => t.id === +b.dataset.sc)));
         el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api('DELETE', `/api/admin/mcp/tokens/${b.dataset.del}`); loadMcpAdmin(); });
     };
+
+    // 2.49: change the rights of a token or a Claude connection – works at once, Claude does not need to connect again
+    function editScopes(d, t) {
+        if (!t) return;
+        modal(`<h3>✏️ ${h(T('Rights'))} – <span translate="no">${h(t.name)}</span></h3><form class="news-form" onsubmit="event.preventDefault()">
+            <div class="row">${scopeBoxes(d, t.scopes)}</div>
+            <div class="help">${h(T('Applies at once – Claude does not have to connect again.'))}</div>
+            <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button class="btn primary" id="msS">💾 ${h(T('Save'))}</button></div></form>`);
+        wireFull();
+        $('msS').onclick = async () => {
+            try {
+                await api('POST', `/api/admin/mcp/tokens/${t.id}/scopes`, { scopes: [...document.querySelectorAll('.mcp-scopes input:checked')].map(x => x.value) });
+                closeModal(); toast('✅ ' + T('Rights saved')); loadMcpAdmin();
+            } catch (e) { toast(e.message, true); }
+        };
+    }
 
     function newToken(d) {
         modal(`<h3>🔑 ${h(T('New token'))}</h3><form class="news-form" onsubmit="event.preventDefault()">
             <div class="row"><label for="mtN">${h(T('Name'))}</label><input type="text" id="mtN" maxlength="60" placeholder="Claude Code – Releases"></div>
-            <div class="row"><label>${h(T('Rights'))}</label><div class="mcp-scopes">${Object.entries(d.scopes).map(([k, v]) => `<label class="chk"><input type="checkbox" value="${k}" ${d.default_scopes.includes(k) ? 'checked' : ''}> <code translate="no">${h(k)}</code> <span class="dim">${h(T(v))}</span></label>`).join('')}</div></div>
+            <div class="row"><label>${h(T('Rights'))}</label>${scopeBoxes(d, d.default_scopes)}</div>
             <div class="row"><label for="mtD">${h(T('Valid'))}</label><select id="mtD"><option value="30">30 ${h(T('days'))}</option><option value="90" selected>90 ${h(T('days'))}</option><option value="365">1 ${h(T('year'))}</option><option value="0">${h(T('no end'))}</option></select></div>
             <div class="row"><label for="mtI">${h(T('Only from (optional)'))}</label><input type="text" id="mtI" placeholder="203.0.113.7, 192.168.0.0/16" translate="no">
                 <div class="help">${h(T('IP addresses or networks. claude.ai and Claude Desktop connectors come from the Anthropic cloud – leave it empty for them.'))}</div></div>
             <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button class="btn primary" id="mtS">🔑 ${h(T('Create'))}</button></div></form>`);
-        $('mtN').focus();
+        $('mtN').focus(); wireFull();
         $('mtS').onclick = async () => {
             try {
                 const r = await api('POST', '/api/admin/mcp/tokens', { name: $('mtN').value, scopes: [...document.querySelectorAll('.mcp-scopes input:checked')].map(x => x.value),

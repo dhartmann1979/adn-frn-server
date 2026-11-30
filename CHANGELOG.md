@@ -2,6 +2,52 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.51.0 – 2026-11-30
+
+### ✍️ Vollzugriff aufs Autorensystem für Claude – und Bilder, die sich kreativ setzen lassen
+
+**🤖 Claude kann alles, was ein Autor kann** (`frnadn/mcp.py`)
+- Neue Werkzeuge: **`news_delete`** (News löschen), **`gallery_update`** (Galeriebild umbenennen, Art ändern), **`gallery_delete`**
+  (entfernen – abgelehnt, solange eine veröffentlichte News das Bild zeigt) und **`authoring_guide`** (Leitfaden mit Kategorien,
+  Titelbild-Layouts, Bildlagen, Größen, Stilen, Galerien, Platzhaltern und Rezepten für kreative Layouts).
+- **Titelbild** über MCP vollständig: als Data-URL (`topic_image`) oder aus der Galerie, dazu **Layout** (breit, Banner, 16:9, ganz,
+  links/rechts, nur Karte), **Größe**, **Ausschnitt**, **Beschreibung** – und `topic_image_remove`.
+- `news_list` filtert nach **Status** (Entwurf/veröffentlicht) und **Kategorie**, sucht auch im Anreißer; `news_get` liefert die
+  Titelbild-Einstellungen und die benutzten Galeriebilder mit.
+- Neues Recht **`news.delete`** (News und Galeriebilder löschen) – nicht im Standard; veröffentlichte News löschen braucht zusätzlich `news.publish`.
+- Die MCP-Anleitung an Claude (`instructions`) verlangt jetzt ausdrücklich **kreativ gesetzte Bilder** in jedem Artikel.
+
+**🎨 Bilder frei im Artikel – über MCP**
+- Jedes Bild hat **Lage** (`left`/`right` umflossen, `center`, **`wide`** volle Breite, `blockleft`/`blockright`, `inline`), **Größe**
+  (`xs`–`full` oder 5–100 %), **Abstand** (0–48 px), **Stil** (`shadow`, `round`, `frame`) und **Bildunterschrift**.
+- **Galerien:** `{"gallery": [...], "columns": 3}` setzt 2–12 Bilder in ein Raster – auch rechts oder links neben dem Text.
+- **Platzhalter `[[bild:N]]`** im Text (Markdown oder HTML) setzen Bild N genau an diese Stelle; ein Platzhalter ohne Bild wird abgelehnt.
+- **`release_announce`** nutzt das alles (Platzhalter im Changelog, eigenes Titelbild) – ohne Angaben mit kreativem Standard:
+  Screenshot 1 **rechts neben „✨ Das Wichtigste“** mit Schatten und runden Ecken, die übrigen als **Galerie „🖼️ Bilder“**.
+
+**🖼️ N8 Editor: Bildunterschrift, Galerie, volle Breite, Bildstil** (`static/n8-editor.js`, `static/extras.css`)
+- Dritte Reihe in der Bildleiste und im Rechtsklick: **📝 Bildunterschrift** (Bild im Rahmen `<figure class="n8-fig">`, Text direkt
+  tippen), **▦ Galerie** aus den Bildern direkt daneben mit **2/3/4 Spalten** (⊟ löst sie auf), **🌑 Schatten · ◯ runde Ecken · ▢ Rahmen**.
+- Neue Lage **⬛ Volle Breite**. Größe, Lage und Abstand gelten bei Unterschrift oder Galerie für den ganzen Block (auch umflossen).
+- Auf dem Handy stehen umflossene Bilder, Bildrahmen und Galerien voll breit, Galerien mit 3–4 Spalten zweispaltig.
+- Überschriften und Linien im Editor beginnen unter umflossenen Bildern (wie auf der Portal-Seite).
+- `htmlsafe` lässt die neuen Klassen (`n8-fig`, `n8-gallery`, `n8-gcap`, `n8-shadow`, `n8-round`, `n8-frame`) und `data-wrap`/`data-gap`
+  an `figure`/`div` durch – sonst nichts Neues.
+
+**🔓 Vollzugriff erlauben und Rechte nachträglich ändern** (`frnadn/mcpauth.py`, `static/mcp-admin.js`)
+- Freigabeseite beim Verbinden: neuer Knopf **🔓 Vollzugriff erlauben** (alle Rechte des Autorensystems).
+- Token-Liste: **✏️ Rechte** je aktiver Verbindung/Token mit **🔓 Vollzugriff Autorensystem** – gilt **sofort**, ohne neu zu verbinden
+  (`POST /api/admin/mcp/tokens/{id}/scopes`, Protokoll `mcp_token_scopes`). Auch beim neuen Token gibt es den Vollzugriff-Knopf.
+- Weiterhin nie Zugriff auf Benutzer, Einstellungen, Mail, FRN-Server oder System.
+
+**🔗 Korrektur:** Der Link am Ende eines Release-Artikels war doppelt verschachtelt (`<a><a>…</a></a>`) – jetzt ein einfacher Link.
+
+**Tests:** `tests/test_mcp_author.py` (Bildlagen, Galerien, Platzhalter, Titelbild, Filter, Löschen und Rechte, Galerie-Schutz,
+Rechte ändern, Leitfaden, kreativer Release-Standard, htmlsafe) und Vollzugriff im OAuth-Ablauf (`tests/test_mcp_oauth.py`).
+
+**Doku:** `docs/de/portal.md` – *Bilder kreativ einsetzen* im Editor, *Bilder im Artikel* über MCP, Vollzugriff und Rechte ändern,
+neue Screenshots (erfundene Demo-Daten).
+
 ## 2.50.0 – 2026-11-30
 
 ### 📰 News-Übersicht neu gestaltet – Aufmacher, klares Raster und Bannerlogos immer ganz

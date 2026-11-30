@@ -2066,7 +2066,7 @@ async def oauth_authorize_post(request: Request):
     if not p or not secrets.compare_digest(p["csrf"], one("csrf")) or time.time() - p["ts"] > 600:
         return _oauth_html(foauth.message("Abgelaufen", "Die Anfrage ist abgelaufen – bitte in Claude noch einmal auf „Verbinden“ klicken."), 400)
     req = p["req"]
-    if one("action") != "allow":
+    if one("action") not in ("allow", "allow_full"):
         _oauth_pending.pop(one("rid"), None)
         ctx.auth.audit("mcp_oauth_denied", req["client_name"], foauth.urlsplit(req["redirect_uri"]).hostname or "", ip)
         return RedirectResponse(foauth.error_redirect(req, "access_denied", "The admin did not allow it.", base), 302)
@@ -2084,6 +2084,8 @@ async def oauth_authorize_post(request: Request):
         days = int(one("days") or 90)
     except ValueError:
         days = 90
+    if one("action") == "allow_full":                  # 2.49: full author access – all rights of the authoring system
+        f["scope"] = list(fmcp.FULL_SCOPES)
     try:
         url = await asyncio.to_thread(foauth.issue_code, ctx.db, req, u["username"], f.get("scope") or [], days, base)
     except foauth.OAuthError as e:
@@ -2146,7 +2148,7 @@ async def admin_mcp(request: Request):
     base = _portal_base()                                  # 2.43: Claude connects to the portal
     return {"enabled": bool(s.get("mcp.enabled")), "url": f"{base}/mcp",
             "https": base.startswith("https://"), "tokens": await asyncio.to_thread(fmcp.tokens, ctx.db), "scopes": fmcp.SCOPES,
-            "default_scopes": list(fmcp.DEFAULT_SCOPES), "tools": [{"name": t["name"], "title": t["title"], "scope": t["scope"],
+            "default_scopes": list(fmcp.DEFAULT_SCOPES), "full_scopes": list(fmcp.FULL_SCOPES), "tools": [{"name": t["name"], "title": t["title"], "scope": t["scope"],
             "description": t["description"]} for t in fmcp.TOOLS], "log": log, "can_manage": u["role"] == "superadmin"}
 
 
@@ -2171,6 +2173,19 @@ async def admin_mcp_token_new(request: Request):
         raise HTTPError(400, str(e))
     ctx.auth.audit("mcp_token_created", u["username"], f"{row['name']} ({' '.join(row['scopes'])})", ip_of(request))
     return {"ok": True, "token": tok, "item": row}
+
+
+@app.post("/api/admin/mcp/tokens/{tid}/scopes")
+async def admin_mcp_token_scopes(tid: int, request: Request):
+    """2.49: change the rights of a token or a Claude connection (OAuth) – at once, without connecting again."""
+    u = need_superadmin_mcp(request)
+    b = await body(request)
+    try:
+        row = await asyncio.to_thread(fmcp.set_scopes, ctx.db, tid, fmcp.FULL_SCOPES if b.get("full") else (b.get("scopes") or []))
+    except fmcp.McpError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mcp_token_scopes", u["username"], f"{row['name']} ({' '.join(row['scopes'])})", ip_of(request))
+    return {"ok": True, "item": row}
 
 
 @app.post("/api/admin/mcp/tokens/{tid}/revoke")

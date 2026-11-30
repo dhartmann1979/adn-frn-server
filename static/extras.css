@@ -420,3 +420,27 @@ body.author-mode #tabAdminBtn.active { box-shadow: none; }
 .dl-file { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .mcp-url { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 14px; padding: 10px 14px; border-radius: 12px;
   background: rgba(90, 200, 250, .08); border: 1px solid rgba(90, 200, 250, .25); } .mcp-url code { font-size: 14px; font-weight: 700; }
+
+/* 🖼️ 2.49: pictures in the N8 Editor and over MCP – caption frame, gallery, full width, looks (shadow, round, frame) */
+.n8-fig { margin: 12px auto; max-width: 100%; box-sizing: border-box; }
+.n8-fig img { display: block; width: 100%; height: auto; margin: 0; }
+.n8-fig figcaption { font-size: 13px; line-height: 1.4; color: var(--text-dim); margin-top: 6px; text-align: center; font-style: italic; }
+.n8-gallery { display: grid !important; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 100%; box-sizing: border-box; }
+.n8-gallery.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.n8-gallery.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.n8-gallery > img, .n8-gallery > .n8-fig { float: none !important; width: auto !important; margin: 0 !important; display: block !important; }
+.n8-gallery > img, .n8-gallery > .n8-fig > img { width: 100% !important; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.n8-gallery .n8-gcap { grid-column: 1 / -1; display: block; text-align: center; font-style: italic; color: var(--text-dim); font-size: 13px; }
+.md-html .n8-gallery, .n8ed-area .n8-gallery { clear: both; }
+.md-html .n8-gallery[data-wrap="left"], .md-html .n8-gallery[data-wrap="right"], .n8ed-area .n8-gallery[data-wrap="left"], .n8ed-area .n8-gallery[data-wrap="right"] { clear: none; }
+img.n8-shadow, .n8-shadow > img, .n8-gallery.n8-shadow img { box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+img.n8-round, .n8-round > img, .n8-gallery.n8-round img { border-radius: 18px !important; }
+img.n8-frame, .n8-fig.n8-frame, .n8-gallery.n8-frame { padding: 6px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, .05); border-radius: 12px; }
+html[data-theme-mode="light"] img.n8-shadow, html[data-theme-mode="light"] .n8-shadow > img, html[data-theme-mode="light"] .n8-gallery.n8-shadow img { box-shadow: 0 10px 26px rgba(20, 40, 80, .22); }
+.n8ed-area .n8-fig figcaption { outline: 1px dashed var(--glass-border); outline-offset: 2px; cursor: text; }
+.n8ed-area .n8-gallery { outline: 1px dashed var(--glass-border); outline-offset: 4px; }
+@media (max-width: 640px) {
+    .md-html img[style*="float"], .md-html .n8-fig[style*="float"], .md-html .n8-gallery[style*="float"] { float: none !important; width: 100% !important; margin: 12px 0 !important; }
+    .n8-gallery.n3, .n8-gallery.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.n8ed-area h1, .n8ed-area h2, .n8ed-area h3, .n8ed-area h4, .n8ed-area hr { clear: both; }

@@ -21,7 +21,9 @@ STYLE_PROPS = {"font-family", "font-size", "font-weight", "font-style", "text-de
                "background-color", "text-align", "margin-left", "padding-left", "width", "max-width", "float", "line-height",
                "vertical-align", "border", "border-collapse", "text-indent", "display", "margin", "height"}
 CLASSES = {"md-fig", "md-left", "md-right", "md-center", "md-gallery", "n2", "n3", "n4", "md-size", "md-s", "md-l", "md-xl",
-           "md-inline", "n8-img", "n8-left", "n8-right", "n8-center"}
+           "md-inline", "n8-img", "n8-left", "n8-right", "n8-center",
+           # 2.49: pictures with caption, galleries and looks (N8 Editor and MCP)
+           "n8-fig", "n8-gallery", "n8-gcap", "n8-shadow", "n8-round", "n8-frame"}
 BAD_VALUE = re.compile(r"url\s*\(|expression|javascript:|@import|behavio(u)?r|[<>\\]", re.I)
 
 
@@ -82,9 +84,9 @@ class _Clean(HTMLParser):
                     a["src"] = str(v)
             elif k in ("alt", "title") and tag in ("img", "a"):
                 a[k] = str(v or "")[:200]
-            elif k == "data-wrap" and tag == "img" and str(v or "") in ("left", "right", "center", "blockleft", "blockright", "inline"):
+            elif k == "data-wrap" and tag in ("img", "figure", "div") and str(v or "") in ("left", "right", "center", "wide", "blockleft", "blockright", "inline"):
                 a[k] = str(v)
-            elif k == "data-gap" and tag == "img" and str(v or "").isdigit() and int(v) <= 100:
+            elif k == "data-gap" and tag in ("img", "figure", "div") and str(v or "").isdigit() and int(v) <= 100:
                 a[k] = str(v)
             elif k in ("width", "height") and tag == "img" and str(v or "").isdigit():
                 a[k] = str(v)

@@ -292,7 +292,8 @@ def grant_of_access(db, tok: str) -> Optional[Dict[str, Any]]:
 LABELS = {"news.read": "📰 News lesen (auch Entwürfe)", "news.write": "✏️ Entwürfe schreiben und ändern",
           "news.publish": "🚀 Veröffentlichen, zurückziehen, veröffentlichte News ändern",
           "gallery.read": "🗂️ Galerie und Logo-Set ansehen", "gallery.write": "🖼️ Bilder in die Galerie legen",
-          "downloads.read": "⬇️ Downloads ansehen", "downloads.write": "⬇️ Downloads anlegen und ändern"}
+          "downloads.read": "⬇️ Downloads ansehen", "downloads.write": "⬇️ Downloads anlegen und ändern",
+          "news.delete": "🗑️ News und Galeriebilder löschen"}
 
 
 def page(title: str, body: str) -> str:
@@ -343,10 +344,12 @@ Nach der Freigabe geht es zurück zu <span class="host">{e(host)}</span>.</div>
 <h2>Was Claude darf</h2>{scopes}
 <h2>Gültig</h2><select name="days">{''.join(f'<option value="{d}"{" selected" if d == 90 else ""}>{d} Tage</option>' for d in DAYS)}</select>
 {login}
-<div class="btns"><button type="submit" name="action" value="deny">Ablehnen</button><button class="go" type="submit" name="action" value="allow">✅ Erlauben</button></div>
+<div class="btns"><button type="submit" name="action" value="deny">Ablehnen</button><button type="submit" name="action" value="allow">✅ Erlauben</button>
+<button class="go" type="submit" name="action" value="allow_full" title="Alle Rechte oben – alles, was ein Autor im Dashboard kann">🔓 Vollzugriff erlauben</button></div>
 </form>
 <div class="foot">Claude handelt als dieser Admin, nur mit den gewählten Rechten. Jede Aktion steht im Protokoll; die Verbindung lässt sich unter
-✍️ Autorensystem → 🤖 Claude &amp; MCP jederzeit widerrufen. Ohne <i>Veröffentlichen</i> schreibt Claude nur Entwürfe.</div>"""
+✍️ Autorensystem → 🤖 Claude &amp; MCP jederzeit widerrufen oder ihre Rechte ändern. Ohne <i>Veröffentlichen</i> schreibt Claude nur Entwürfe.
+<b>Vollzugriff</b> gibt Claude alles, was ein Autor kann: schreiben, veröffentlichen, löschen, Galerie und Downloads – nie Benutzer, Einstellungen, Mail oder System.</div>"""
     return page("Claude verbinden – N8 Portal", body)
 
 

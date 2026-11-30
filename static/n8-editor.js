@@ -3,7 +3,8 @@
  *     → { el, html(), text(), setHtml(h), insertHtml(h), focus() }
  * Toolbar: font, size, bold, italic, underline, strike-through, colour, highlight, align left/centre/right/justify, lists,
  * indent, quote, link, picture, line, remove formatting, undo/redo. Pictures: paste (Ctrl+V), drag & drop or the button –
- * upload() stores them (news: on the server, webmail: inline). A click on a picture shows size and position.
+ * upload() stores them (news: on the server, webmail: inline). A click on a picture shows size and position;
+ * 2.49: also caption (<figure class="n8-fig">), gallery of the pictures next to it (<div class="n8-gallery">), full width, shadow/round/frame.
  * Right click: N8Ctx menu with cut/copy/paste and the formats. Paste of HTML is cleaned (the server cleans again).
  * N8Ctx.show(x, y, items) – the context menu, also used by the webmail list: items [{icon, label, action, sub:[…], sep, disabled}]. */
 (function () {
@@ -16,9 +17,9 @@
         ['Impact, sans-serif', 'Impact']];
     const SIZES = ['', '10px', '11px', '12px', '13px', '14px', '16px', '18px', '20px', '24px', '28px', '32px', '40px', '48px'];
     const ALLOWED = new Set(['P', 'DIV', 'SPAN', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'SUB', 'SUP', 'FONT', 'UL', 'OL', 'LI',
-        'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'HR', 'A', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'PRE', 'CODE', 'FIGURE', 'FIGCAPTION', 'MARK']);
+        'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'HR', 'A', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'PRE', 'CODE', 'FIGURE', 'FIGCAPTION', 'MARK', 'SMALL']);
     const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'color', 'background-color',
-        'text-align', 'margin-left', 'padding-left', 'width', 'max-width', 'float', 'line-height', 'display', 'margin'];
+        'text-align', 'margin-left', 'padding-left', 'width', 'max-width', 'float', 'line-height', 'display', 'margin', 'vertical-align', 'height'];
 
     // ------------------------------------------------------------ context menu
     let ctxEl = null;
@@ -181,12 +182,17 @@
         // pictures: free size (slider or the handle at the corner), position and how the text runs around, with a free gap
         let curImg = null;
         const handle = document.createElement('div'); handle.className = 'n8ed-handle'; handle.hidden = true; host.appendChild(handle);
-        const modeOf = img => img.dataset.wrap || (img.style.float === 'left' ? 'left' : img.style.float === 'right' ? 'right' : img.style.display === 'block' ? 'center' : 'inline');
-        const gapOf = img => parseInt(img.dataset.gap || '12', 10);
-        const apply = (img, mode, gap) => {
+        // 2.49: a picture can stand in a frame with caption (<figure class="n8-fig">) or in a gallery (<div class="n8-gallery">) –
+        // size and position then belong to the frame or the whole gallery
+        const box = img => (img.closest && (img.closest('.n8-gallery') || img.closest('figure.n8-fig'))) || img;
+        const modeOf = img0 => { const img = box(img0); return img.dataset.wrap || (img.style.float === 'left' ? 'left' : img.style.float === 'right' ? 'right' : img.style.display === 'block' ? 'center' : 'inline'); };
+        const gapOf = img => parseInt(box(img).dataset.gap || '12', 10);
+        const apply = (img0, mode, gap) => {
+            const img = box(img0);
             img.dataset.wrap = mode; img.dataset.gap = gap;
             const g = gap + 'px', st = img.style;
             st.float = ''; st.display = ''; st.margin = ''; st.verticalAlign = '';
+            if (mode === 'wide') { st.display = 'block'; st.margin = `${g} 0`; st.width = '100%'; return; }
             if (mode === 'left') { st.float = 'left'; st.margin = `4px ${g} ${g} 0`; }                       // picture left, text right of it
             else if (mode === 'right') { st.float = 'right'; st.margin = `4px 0 ${g} ${g}`; }                // picture right, text left of it
             else if (mode === 'center') { st.display = 'block'; st.margin = `${g} auto`; }                   // own line, text above and below
@@ -196,38 +202,103 @@
         };
         const imgSet = (w, mode, gap) => {
             if (!curImg) return;
-            if (w) { curImg.style.width = w; curImg.style.maxWidth = '100%'; curImg.style.height = 'auto'; curImg.removeAttribute('width'); curImg.removeAttribute('height'); }
+            const b = box(curImg);
+            if (w) { b.style.width = w; b.style.maxWidth = '100%'; if (b === curImg) b.style.height = 'auto'; b.removeAttribute('width'); b.removeAttribute('height'); }
             if (mode || gap != null) apply(curImg, mode || modeOf(curImg), gap != null ? gap : gapOf(curImg));
             changed(); showBar(curImg, true);
         };
         const MODES = [['left', '◧', 'Left, text right of it'], ['right', '◨', 'Right, text left of it'], ['blockleft', '⬒', 'Own line, left – text above and below'],
-            ['center', '▣', 'Own line, centred – text above and below'], ['blockright', '⬓', 'Own line, right – text above and below'], ['inline', '¶', 'In the line of text']];
+            ['center', '▣', 'Own line, centred – text above and below'], ['blockright', '⬓', 'Own line, right – text above and below'], ['wide', '⬛', 'Full width'],
+            ['inline', '¶', 'In the line of text']];
+        const LOOKS = [['shadow', '🌑', 'Shadow'], ['round', '◯', 'Round corners'], ['frame', '▢', 'Frame']];
+        // caption: <img> ⇄ <figure class="n8-fig"><img><figcaption>
+        const moveLayout = (from, to) => {
+            ['float', 'display', 'margin', 'width', 'maxWidth', 'verticalAlign'].forEach(k => { to.style[k] = from.style[k]; from.style[k] = ''; });
+            if (from.dataset.wrap) { to.dataset.wrap = from.dataset.wrap; delete from.dataset.wrap; }
+            if (from.dataset.gap) { to.dataset.gap = from.dataset.gap; delete from.dataset.gap; }
+            LOOKS.forEach(([k]) => { if (from.classList.contains('n8-' + k)) { from.classList.remove('n8-' + k); to.classList.add('n8-' + k); } });
+            if (!from.getAttribute('class')) from.removeAttribute('class');
+        };
+        const toggleCaption = img => {
+            const fig = img.closest('figure.n8-fig');
+            if (fig && !img.closest('.n8-gallery')) {                                       // remove the caption
+                moveLayout(fig, img); img.style.height = 'auto'; fig.replaceWith(img); return img;
+            }
+            if (fig) { if (!fig.querySelector('figcaption')) { const c = document.createElement('figcaption'); c.textContent = T('Caption'); fig.appendChild(c); } else fig.querySelector('figcaption').remove(); return img; }
+            const f = document.createElement('figure'); f.className = 'n8-fig';
+            if (!img.closest('.n8-gallery')) { moveLayout(img, f); if (!f.style.width) f.style.width = img.style.width || '60%'; if (!f.dataset.wrap) { f.dataset.wrap = 'center'; f.style.display = 'block'; f.style.margin = '12px auto'; } }
+            const p = img.parentElement;
+            img.replaceWith(f); f.appendChild(img); img.style.width = '100%'; img.style.height = 'auto';
+            const c = document.createElement('figcaption'); c.textContent = T('Caption'); f.appendChild(c);
+            if (p && p !== area && p.tagName === 'P' && !p.textContent.trim() && p.querySelectorAll('img').length === 1) p.replaceWith(f);
+            return img;
+        };
+        // gallery: this picture and the pictures right next to it (same paragraph or the picture-only paragraphs around) in a grid
+        const unit = img => img.closest('figure.n8-fig') || img;
+        const onlyPics = el => el && el.nodeType === 1 && ['P', 'DIV', 'FIGURE'].includes(el.tagName) && !el.classList.contains('n8-gallery') && !el.textContent.replace(/\s/g, '').length && el.querySelector('img')
+            || (el && el.tagName === 'FIGURE' && el.classList.contains('n8-fig'));
+        const makeGallery = img => {
+            const u = unit(img), blk = u.parentElement === area ? u : u.parentElement;
+            let blocks = [blk];
+            if (onlyPics(blk)) {
+                for (let p = blk.previousElementSibling; onlyPics(p); p = p.previousElementSibling) blocks.unshift(p);
+                for (let n = blk.nextElementSibling; onlyPics(n); n = n.nextElementSibling) blocks.push(n);
+            }
+            let units = onlyPics(blk) ? blocks.flatMap(b => b.matches('figure.n8-fig') ? [b] : [...b.querySelectorAll('img')].map(unit).filter((x, i, a) => a.indexOf(x) === i))
+                : [...blk.children].filter(x => x === u || x.tagName === 'IMG' || x.matches('figure.n8-fig'));
+            if (units.length < 2) { (window.toast || alert)(T('Put a second picture right next to it first (same line or the line below).'), true); return; }
+            units = units.slice(0, 12);
+            const g = document.createElement('div');
+            g.className = `n8-gallery n${Math.min(units.length, 4)}`; g.dataset.wrap = 'wide'; g.dataset.gap = '12'; g.style.display = 'block'; g.style.width = '100%'; g.style.margin = '12px 0';
+            (onlyPics(blk) ? blocks[0] : blk)[onlyPics(blk) ? 'before' : 'after'](g);
+            units.forEach(x => {
+                const im = x.tagName === 'IMG' ? x : x.querySelector('img');
+                ['float', 'display', 'margin', 'width', 'maxWidth', 'verticalAlign'].forEach(k => { x.style[k] = ''; if (im) im.style[k] = ''; });
+                delete x.dataset.wrap; delete x.dataset.gap; g.appendChild(x);
+            });
+            if (onlyPics(blk)) blocks.forEach(b => { if (b !== g && !b.querySelector('img')) b.remove(); });
+            return units[0].tagName === 'IMG' ? units[0] : units[0].querySelector('img');
+        };
+        const dissolveGallery = img => {
+            const g = img.closest('.n8-gallery'); if (!g) return img;
+            const items = [...g.children].filter(x => x.tagName === 'IMG' || x.matches('figure.n8-fig'));
+            items.forEach(x => { x.style.display = 'block'; x.style.width = '70%'; x.style.margin = '12px auto'; x.dataset.wrap = 'center'; x.dataset.gap = '12'; if (x.tagName === 'IMG') x.style.height = 'auto'; });
+            g.replaceWith(...items);
+            return img;
+        };
         const place = img => {
-            const r = img.getBoundingClientRect(), hr = host.getBoundingClientRect();
+            const r = box(img).getBoundingClientRect(), hr = host.getBoundingClientRect();
             ibar.style.left = Math.max(0, Math.min(r.left - hr.left, hr.width - (ibar.offsetWidth || 460) - 4)) + 'px';
             ibar.style.top = Math.max(0, r.top - hr.top - 76) + 'px';
             handle.hidden = false; handle.style.left = (r.right - hr.left - 7) + 'px'; handle.style.top = (r.bottom - hr.top - 7) + 'px';
         };
         const showBar = (img, keep) => {
             curImg = img;
-            const w = Math.round(parseFloat(img.style.width) || img.getBoundingClientRect().width / area.clientWidth * 100), m = modeOf(img);
+            const bx = box(img), gal = img.closest('.n8-gallery');
+            const w = Math.round(parseFloat(bx.style.width) || bx.getBoundingClientRect().width / area.clientWidth * 100), m = modeOf(img);
             if (!keep || ibar.hidden) {
                 ibar.innerHTML = `<div class="r"><span title="${esc(T('Size'))}">↔</span><input type="range" min="5" max="100" value="${w}" data-k="w"><b data-v="w">${w}%</b>
                     <span class="sep"></span><span title="${esc(T('Gap to the text'))}">⟷</span><input type="range" min="0" max="48" value="${gapOf(img)}" data-k="g"><b data-v="g">${gapOf(img)} px</b></div>
                     <div class="r">${MODES.map(([k, ic, t]) => `<button type="button" data-m="${k}" title="${esc(T(t))}">${ic}</button>`).join('')}
                     <span class="sep"></span>${['25', '50', '75', '100'].map(x => `<button type="button" data-w="${x}%">${x}%</button>`).join('')}
-                    <span class="sep"></span><button type="button" data-x="1" title="${esc(T('Remove'))}">🗑</button></div>`;
+                    <span class="sep"></span><button type="button" data-x="1" title="${esc(T('Remove'))}">🗑</button></div>
+                    <div class="r"><button type="button" data-cap="1" title="${esc(T('Caption'))}">📝</button><button type="button" data-gal="1" title="${esc(T(gal ? 'Dissolve the gallery' : 'Gallery with the pictures next to it'))}">${gal ? '⊟' : '▦'}</button>
+                    ${gal ? [2, 3, 4].map(n => `<button type="button" data-cols="${n}" title="${esc(T('Columns'))}">${n}▥</button>`).join('') : ''}
+                    <span class="sep"></span>${LOOKS.map(([k, ic, t]) => `<button type="button" data-look="${k}" title="${esc(T(t))}">${ic}</button>`).join('')}</div>`;
             }
             ibar.hidden = false;
             ibar.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-            const vw = ibar.querySelector('[data-v="w"]'); if (vw) vw.textContent = Math.round(parseFloat(img.style.width) || w) + '%';
+            ibar.querySelectorAll('[data-look]').forEach(b => b.classList.toggle('on', bx.classList.contains('n8-' + b.dataset.look)));
+            ibar.querySelectorAll('[data-cols]').forEach(b => b.classList.toggle('on', !!gal && gal.classList.contains('n' + b.dataset.cols)));
+            const cb = ibar.querySelector('[data-cap]'); if (cb) cb.classList.toggle('on', !!(img.closest('figure.n8-fig') && img.closest('figure.n8-fig').querySelector('figcaption')));
+            const vw = ibar.querySelector('[data-v="w"]'); if (vw) vw.textContent = Math.round(parseFloat(bx.style.width) || w) + '%';
             place(img);
         };
         const hideBar = () => { ibar.hidden = true; handle.hidden = true; curImg = null; };
         ibar.addEventListener('mousedown', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
         ibar.addEventListener('input', e => {
             if (!curImg) return;
-            if (e.target.dataset.k === 'w') { curImg.style.width = e.target.value + '%'; curImg.style.maxWidth = '100%'; curImg.style.height = 'auto'; ibar.querySelector('[data-v="w"]').textContent = e.target.value + '%'; }
+            if (e.target.dataset.k === 'w') { const b = box(curImg); b.style.width = e.target.value + '%'; b.style.maxWidth = '100%'; if (b === curImg) b.style.height = 'auto'; ibar.querySelector('[data-v="w"]').textContent = e.target.value + '%'; }
             if (e.target.dataset.k === 'g') { apply(curImg, modeOf(curImg), +e.target.value); ibar.querySelector('[data-v="g"]').textContent = e.target.value + ' px'; }
             place(curImg); changed();
         });
@@ -236,13 +307,19 @@
             if (b.dataset.w) { imgSet(b.dataset.w); ibar.querySelector('[data-k="w"]').value = parseInt(b.dataset.w, 10); }
             else if (b.dataset.m) imgSet(null, b.dataset.m);
             else if (b.dataset.x) { curImg.remove(); hideBar(); changed(); }
+            else if (b.dataset.look) { box(curImg).classList.toggle('n8-' + b.dataset.look); changed(); showBar(curImg, true); }
+            else if (b.dataset.cols) { const g = curImg.closest('.n8-gallery'); if (g) { g.classList.remove('n2', 'n3', 'n4'); g.classList.add('n' + b.dataset.cols); changed(); showBar(curImg, true); } }
+            else if (b.dataset.cap || b.dataset.gal) {
+                const img = b.dataset.cap ? toggleCaption(curImg) : curImg.closest('.n8-gallery') ? dissolveGallery(curImg) : makeGallery(curImg);
+                changed(); if (img && img.isConnected) { ibar.hidden = true; showBar(img); } else hideBar();
+            }
         });
         // drag the corner: free size
         handle.addEventListener('mousedown', e => {
             if (!curImg) return;
             e.preventDefault();
-            const img = curImg, x0 = e.clientX, w0 = img.getBoundingClientRect().width, aw = area.clientWidth;
-            const mv = ev => { const pct = Math.max(5, Math.min(100, (w0 + ev.clientX - x0) / aw * 100)); img.style.width = pct.toFixed(1) + '%'; img.style.height = 'auto'; img.style.maxWidth = '100%'; showBar(img, true); const r = ibar.querySelector('[data-k="w"]'); if (r) r.value = Math.round(pct); };
+            const img = curImg, bx = box(img), x0 = e.clientX, w0 = bx.getBoundingClientRect().width, aw = area.clientWidth;
+            const mv = ev => { const pct = Math.max(5, Math.min(100, (w0 + ev.clientX - x0) / aw * 100)); bx.style.width = pct.toFixed(1) + '%'; if (bx === img) img.style.height = 'auto'; bx.style.maxWidth = '100%'; showBar(img, true); const r = ibar.querySelector('[data-k="w"]'); if (r) r.value = Math.round(pct); };
             const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); changed(); };
             addEventListener('mousemove', mv); addEventListener('mouseup', up);
         });
@@ -280,6 +357,10 @@
                     { label: 'Align right', action: () => cmd('justifyRight') }, { label: 'Justify', action: () => cmd('justifyFull') }] },
                 img ? { icon: '🖼️', label: 'Picture', sub: [...['25%', '50%', '75%', '100%'].map(w => ({ label: w, action: () => imgSet(w) })), { sep: true },
                     ...MODES.map(([k, ic, t]) => ({ icon: ic, label: t, action: () => imgSet(null, k) })), { sep: true },
+                    { icon: '📝', label: 'Caption', action: () => { toggleCaption(img); changed(); hideBar(); } },
+                    { icon: img.closest('.n8-gallery') ? '⊟' : '▦', label: img.closest('.n8-gallery') ? 'Dissolve the gallery' : 'Gallery with the pictures next to it',
+                      action: () => { img.closest('.n8-gallery') ? dissolveGallery(img) : makeGallery(img); changed(); hideBar(); } },
+                    ...LOOKS.map(([k, ic, t]) => ({ icon: ic, label: t, action: () => { box(img).classList.toggle('n8-' + k); changed(); } })), { sep: true },
                     { label: 'Remove', action: () => { img.remove(); hideBar(); changed(); } }] } : null,
                 { sep: true },
                 { icon: '🔗', label: 'Link', action: link }, opts.gallery ? { icon: '🗂️', label: 'Choose from the gallery', action: fromGallery } : null,

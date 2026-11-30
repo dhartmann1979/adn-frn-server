@@ -107,6 +107,33 @@ Seit **2.38.0** schreibst du den Text direkt formatiert – dieselbe Werkzeuglei
 - **Rechtsklick** im Text: Ausschneiden, Kopieren, Einfügen, Fett/Kursiv/…, Schriftart, Größe, Ausrichtung, **Bild** (Größe, Lage),
   Link, Formatierung entfernen, Alles auswählen.
 
+#### 🎨 Bilder kreativ einsetzen (seit 2.51)
+
+Die Bildleiste hat eine **dritte Reihe** und eine neue Lage – damit lassen sich Artikel wie in einem Magazin gestalten:
+
+<p align="center"><img src="../images/editor-bildleiste-kreativ.png" alt="Bildleiste mit Bildunterschrift, Galerie und Bildstil" width="90%"></p>
+
+- **⬛ Volle Breite** – das Bild geht über die ganze Textbreite (neben ◧ ◨ ⬒ ▣ ⬓ ¶).
+- **📝 Bildunterschrift** – das Bild kommt in einen Rahmen mit Text darunter (`<figure class="n8-fig">`); die Unterschrift tippst du
+  direkt im Text. Größe und Lage gelten dann für Bild *und* Unterschrift, auch umflossen links oder rechts. Noch einmal klicken entfernt sie.
+- **▦ Galerie** – das Bild und die Bilder **direkt daneben** (gleiche Zeile oder die Bild-Zeilen darüber/darunter) werden zu einem
+  **Raster** zusammengefasst (`<div class="n8-gallery">`). In der Galerie wählst du **2▥ 3▥ 4▥ Spalten**, jedes Bild kann eine eigene
+  Unterschrift haben; Breite und Lage gelten für die ganze Galerie – sie kann also auch rechts neben dem Text stehen. **⊟** löst sie wieder auf.
+- **Bildstil:** 🌑 **Schatten**, ◯ **runde Ecken**, ▢ **Rahmen** – einzeln oder kombiniert, für ein Bild, einen Bildrahmen oder die ganze Galerie.
+- Alles auch im **Rechtsklick → Bild**.
+
+<p align="center"><img src="../images/editor-galerie-im-text.png" alt="Galerie mit drei Bildern im Editor" width="90%"></p>
+
+Auf der Portal-Seite sieht das so aus – Titelbild als Banner, ein Bild rechts umflossen mit Unterschrift, ein kleines links mit Rahmen,
+darunter eine Galerie mit drei Bildern. **Auf dem Handy** stehen umflossene Bilder automatisch in voller Breite, Galerien mit 3–4 Spalten
+werden zweispaltig:
+
+<p align="center"><img src="../images/portal-bilder-kreativ.png" alt="Artikel mit kreativ gesetzten Bildern" width="66%"> <img src="../images/portal-bilder-handy.png" alt="Derselbe Artikel auf dem Handy" width="22%"></p>
+
+> **Regel für alle N8-Projekte:** News nutzen Bilder kreativ – Größe und Position abwechseln (Titelbild breit, Screenshot rechts
+> umflossen, Detail klein links, mehrere Bilder als Galerie, Panorama über die volle Breite, Logos in der Zeile). Nicht einfach alle Bilder
+> untereinander.
+
 <p align="center"><img src="../images/editor-rechtsklick.png" alt="Rechtsklickmenü im Editor" width="80%"></p>
 
 **Sicherheit:** Der Server lässt nur eine feste Liste von Auszeichnungen und Stil-Angaben durch (`frnadn/htmlsafe.py`) – Skripte,
@@ -381,6 +408,11 @@ erst, wenn sie dort neu hochgeladen werden (Links gehen überall). Technik: `frn
 Claude kann über das **Model Context Protocol (MCP)** News im Autorensystem schreiben – vor allem **Release-Artikel mit Changelog,
 Logo und Screenshots** zu jedem N8schicht-Projekt. Standardmäßig landen sie als **Entwurf**; ein Admin sieht sie an und veröffentlicht.
 
+Seit **2.51** kann Claude auf Wunsch **alles, was ein Autor im Dashboard kann** (*Vollzugriff Autorensystem*): News schreiben, ändern,
+veröffentlichen und **löschen**, Kategorie, Symbol, Anheften, **Titelbild** mit Layout/Größe/Ausschnitt, Galerie pflegen (hochladen,
+umbenennen, entfernen) und Downloads – und **Bilder frei im Artikel setzen**: Größe, Lage, Bildunterschrift, Stil und Galerien, genau wie
+im Editor.
+
 <p align="center"><img src="../images/admin-mcp.png" alt="Admin → Portal → Claude & MCP" width="95%"></p>
 
 ### Einrichten (✍️ Autorensystem → 🤖 Claude & MCP)
@@ -396,7 +428,8 @@ wenige Organisationen sehen – darum ging die Verbindung vorher meist nicht.)
 3. **claude.ai · Claude Desktop · Claude-App:** *Einstellungen → Konnektoren → Benutzerdefinierten Konnektor hinzufügen*, Name
    „N8 Portal“, die Adresse – die **erweiterten Einstellungen leer lassen** – *Hinzufügen*, dann **Verbinden**.
 4. Es öffnet sich die **Freigabeseite des Portals**: als **Superadmin** anmelden (falls nicht schon angemeldet), **Rechte** ankreuzen
-   (*Veröffentlichen* ist aus), **Gültigkeit** wählen (30/90/365 Tage) und **✅ Erlauben**. Claude ist verbunden.
+   (*Veröffentlichen* und *Löschen* sind aus), **Gültigkeit** wählen (30/90/365 Tage) und **✅ Erlauben** – oder gleich
+   **🔓 Vollzugriff erlauben** (alle Rechte des Autorensystems, seit 2.51). Claude ist verbunden.
 5. **Claude Code:** `claude mcp add --transport http n8-portal https://<portal>/mcp`, dann in Claude Code `/mcp` → *n8-portal* →
    *Authenticate* – der Browser öffnet dieselbe Freigabeseite.
 6. Für **Skripte und Tests** gibt es weiter eigene Tokens (**＋ Neues Token**, `n8mcp_…`, im Header `Authorization: Bearer …`):
@@ -408,21 +441,63 @@ wenige Organisationen sehen – darum ging die Verbindung vorher meist nicht.)
 
 Jede Verbindung steht danach in der Token-Liste als **🔐 OAuth · <Admin>** – dort lässt sie sich jederzeit **widerrufen**.
 
+<p align="center"><img src="../images/mcp-oauth-vollzugriff.png" alt="Freigabeseite mit Vollzugriff erlauben" width="44%"> <img src="../images/admin-mcp-rechte.png" alt="Rechte einer Verbindung ändern" width="44%"></p>
+
+**✏️ Rechte ändern (seit 2.51):** In der Token-Liste hat jede aktive Verbindung und jedes Token den Knopf **✏️ Rechte** – Häkchen
+setzen oder **🔓 Vollzugriff Autorensystem**, *Speichern*. Das gilt **sofort**, Claude muss sich nicht neu verbinden (die stündlichen
+Zugangstokens hängen an der Verbindung). Protokoll: `mcp_token_scopes`.
+
 ### Was Claude kann (Werkzeuge)
 
 | Werkzeug | Recht | macht |
 |---|---|---|
-| `news_list`, `news_get` | `news.read` | News auflisten und lesen (auch Entwürfe) |
-| `news_create_draft` | `news.write` | News als **Entwurf** schreiben – Text in Markdown oder HTML, Bilder werden in die Galerie gelegt und platziert (links/rechts mit Textumfluss oder zentriert, Breite) |
-| `news_update` | `news.write` | Entwurf ändern; **veröffentlichte** News nur mit `news.publish` |
+| `authoring_guide` | `news.read` | **Leitfaden** (seit 2.51): Kategorien, Titelbild-Layouts, Bildlagen, Größen, Stile, Galerien, Platzhalter und Rezepte für kreative Layouts |
+| `news_list`, `news_get` | `news.read` | News auflisten (Filter seit 2.51: `status` Entwurf/veröffentlicht, `category`) und lesen – mit Titelbild-Einstellungen und den benutzten Galeriebildern |
+| `news_create_draft` | `news.write` | News als **Entwurf** schreiben – Text in Markdown oder HTML, Kategorie, Symbol, Anheften, **Titelbild** (`topic_image` als Data-URL oder `topic_image_gallery_id`, `topic_image_layout/size/focus/alt`) und **Bilder frei gesetzt** (siehe unten) |
+| `news_update` | `news.write` | Entwurf ändern (auch Titelbild entfernen: `topic_image_remove`); **veröffentlichte** News nur mit `news.publish` |
 | `news_publish` | `news.publish` | veröffentlichen oder zurückziehen |
+| `news_delete` | `news.delete` | News **löschen** (seit 2.51); veröffentlichte zusätzlich nur mit `news.publish` |
 | `release_announce` | `news.write` | **Release-Artikel**: System (Logo aus dem N8schicht-Logo-Set als Kopf und Kartenbild), Version, Einleitung, „✨ Das Wichtigste“, Screenshots, „📋 Alle Änderungen“ aus dem Changelog (Markdown; relative Links wie `docs/x.md` zeigen auf das GitHub-Repository), Link; mit `downloads` auch ein Abschnitt **⬇️ Downloads** mit Links auf `/dl/<Nummer>`. Dieselbe Version noch einmal = derselbe Artikel wird aktualisiert. Sofort veröffentlichen nur mit `news.publish`. |
 | `gallery_list`, `logo_set` | `gallery.read` | Galerie und Logo-Set ansehen (Ids zum Einbauen) |
 | `gallery_upload` | `gallery.write` | Bild in die Galerie legen |
+| `gallery_update` | `gallery.write` | Galerie-Eintrag umbenennen oder Art ändern (Bild/Icon/Logo) – seit 2.51 |
+| `gallery_delete` | `news.delete` | Galerie-Eintrag entfernen (Logo-Set nur ausblenden); **abgelehnt**, solange eine veröffentlichte News das Bild zeigt – seit 2.51 |
 | `downloads_list` | `downloads.read` | Download-Datenbank ansehen (auch Entwürfe) – seit 2.41 |
 | `download_save` | `downloads.write` | Download anlegen oder ändern: **als Link (Standard)** oder **als Datei** (Base64, höchstens 50 MB); veröffentlichen nur mit `news.publish` – seit 2.41 |
 
 <p align="center"><img src="../images/portal-release-artikel.png" alt="Release-Artikel von Claude" width="48%"> <img src="../images/portal-release-changelog.png" alt="Changelog im Artikel" width="48%"></p>
+
+### 🎨 Bilder im Artikel: Größe, Lage, Unterschrift, Galerie (seit 2.51)
+
+Jedes Bild in `images` (bei `news_create_draft`, `news_update`, `release_announce`) ist ein Objekt:
+
+| Feld | Werte |
+|---|---|
+| `gallery_id` oder `data` | Galerie-Eintrag oder neues Bild als Data-URL (landet in der Galerie) |
+| `position` | `left` / `right` (Text fließt herum) · `center` (eigene Zeile, mittig) · `wide` (volle Breite) · `blockleft` / `blockright` (eigene Zeile am Rand) · `inline` (klein in der Textzeile) |
+| `size` oder `width` | `xs` 20 % · `s` 30 % · `m` 45 % · `l` 65 % · `xl` 80 % · `full` 100 % – oder genau 5–100 % |
+| `gap` | Abstand zum Text 0–48 px (Standard 16) |
+| `look` | `shadow`, `round`, `frame` – kombinierbar |
+| `caption`, `alt` | Bildunterschrift (Bild im Rahmen mit Text darunter) und Beschreibung |
+| `gallery` + `columns` | statt eines Bildes eine **Galerie** aus 2–12 Bildern mit 2–4 Spalten (jedes mit eigener `caption`); Lage, Größe und Stil gelten für die ganze Galerie |
+
+**Platzieren:** `[[bild:N]]` auf einer eigenen Zeile im Text setzt Bild N genau dorthin (N ab 1) – ein Bild mit `left`/`right` vor einem
+Absatz steht neben diesem Absatz. Bilder ohne Platzhalter: das erste über dem Text, die übrigen am Ende. Ein Platzhalter ohne Bild wird
+abgelehnt. Beispiel:
+
+```json
+{"title": "Freitagsrunde mit Rekordbeteiligung", "category": "net", "topic_image_gallery_id": 52, "topic_image_layout": "banner",
+ "body": "Einstieg …\n\n[[bild:1]]\n\nText neben dem Bild …\n\n[[bild:2]]",
+ "images": [{"gallery_id": 53, "position": "right", "size": "m", "look": ["shadow", "round"], "caption": "Live: wer gerade spricht"},
+            {"gallery": [{"gallery_id": 55, "caption": "Stationen"}, {"gallery_id": 53}, {"gallery_id": 54}], "columns": 3, "position": "wide"}]}
+```
+
+**`release_announce`** nutzt das ebenso – mit `[[bild:N]]` im Changelog, eigenem Titelbild (`topic_image…`, dann Layout *breit*) oder
+ohne Angaben mit einem kreativen Standard: **Bild 1 rechts neben „✨ Das Wichtigste“** (mit Schatten und runden Ecken), die übrigen
+Screenshots als **Galerie „🖼️ Bilder“** vor dem Changelog.
+
+Das HTML ist dasselbe, das der Editor erzeugt (`<img>` mit `data-wrap`, `<figure class="n8-fig">`, `<div class="n8-gallery">`) – ein
+Artikel von Claude lässt sich also im Editor mit der Maus weiter bearbeiten, und umgekehrt.
 
 ### Sicherheit
 
@@ -431,7 +506,8 @@ Jede Verbindung steht danach in der Token-Liste als **🔐 OAuth · <Admin>** �
   Nur der Superadmin verbindet Claude, legt Tokens an und widerruft sie.
 - **Jede Verbindung handelt als der Admin, der sie erlaubt hat** – verliert er die Admin-Rechte (oder wird gesperrt/gelöscht), geht sie
   nicht mehr; auch das Erneuern wird abgelehnt.
-- **Standard: nur Entwürfe.** Veröffentlichen, Zurückziehen und Ändern veröffentlichter News braucht das eigene Recht `news.publish`.
+- **Standard: nur Entwürfe.** Veröffentlichen, Zurückziehen und Ändern veröffentlichter News braucht das eigene Recht `news.publish`,
+  **Löschen** das Recht `news.delete` (seit 2.51, nicht im Standard; *Vollzugriff* gibt beide).
 - **Nur News, Galerie und Downloads** – keine Benutzer, Einstellungen, Mails, Räume, kein FRN-Server, kein System.
 - **Gleiche Prüfungen wie im Editor:** HTML nur mit erlaubten Formaten (`htmlsafe`), Markdown wird erst maskiert, Bilder nur über die
   Galerie (Typ am Inhalt erkannt, SVG ohne Skripte/Verweise, höchstens 2 MB), Links nur `https://`.
@@ -456,7 +532,8 @@ Jede Verbindung steht danach in der Token-Liste als **🔐 OAuth · <Admin>** �
 - **Origin-Prüfung** gegen fremde Webseiten (DNS-Rebinding): erlaubt sind nur Claude/Anthropic und das Portal selbst.
 - **64 Aufrufe je Minute** und Verbindung, höchstens 12 MB je Anfrage, **10 falsche Tokens je IP sperren 15 Minuten**.
 
-**Protokoll:** jede Änderung (`mcp_news_saved`, `mcp_release`, `mcp_news_published`, `mcp_gallery_added`, `mcp_download`), jede
+**Protokoll:** jede Änderung (`mcp_news_saved`, `mcp_release`, `mcp_news_published`, `mcp_news_deleted`, `mcp_gallery_added`,
+`mcp_gallery_changed`, `mcp_gallery_removed`, `mcp_download`, `mcp_token_scopes`), jede
 Freigabe und Ablehnung (`mcp_oauth_client`, `mcp_oauth_allowed`, `mcp_oauth_denied`, `mcp_oauth_connected`) und jede Abweisung
 (`mcp_refused`) mit Admin, Verbindung und IP; je Verbindung „zuletzt benutzt“, IP und Anzahl der Aufrufe. Die Kachel
 **📜 Was Claude getan hat** zeigt die letzten 40.

@@ -27,7 +27,7 @@ def pkce():
     return v, base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).rstrip(b"=").decode()
 
 
-def connect(c, scopes=("news.read", "news.write"), password="chef-passwort-1", redirect=CB):
+def connect(c, scopes=("news.read", "news.write"), password="chef-passwort-1", redirect=CB, action="allow"):
     r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     assert r.status_code == 401
     meta_url = re.search(r'resource_metadata="([^"]+)"', r.headers["www-authenticate"]).group(1)
@@ -46,7 +46,7 @@ def connect(c, scopes=("news.read", "news.write"), password="chef-passwort-1", r
     assert urlsplit(redirect).hostname in page.text
     rid = re.search(r'name="rid" value="([^"]+)"', page.text).group(1)
     csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
-    form = [("rid", rid), ("csrf", csrf), ("action", "allow"), ("days", "30"), ("username", "chef"), ("password", password)] + [("scope", s) for s in scopes]
+    form = [("rid", rid), ("csrf", csrf), ("action", action), ("days", "30"), ("username", "chef"), ("password", password)] + [("scope", s) for s in scopes]
     r = c.post("/oauth/authorize", data=dict(form) | {}, follow_redirects=False) if len(scopes) < 2 else \
         c.post("/oauth/authorize", content="&".join(f"{k}={v}" for k, v in form), headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
     return cid, v, r
@@ -121,3 +121,18 @@ def test_loopback_port_free_but_nothing_else():
     assert _same_redirect("http://localhost:3118/callback", reg) and _same_redirect("http://127.0.0.1:50000/callback", reg)
     assert not _same_redirect("http://localhost:3118/other", reg) and not _same_redirect("http://evil.com/callback", reg)
     assert redirect_ok(CB) and not redirect_ok("https://claude.ai.evil.com/api/mcp/auth_callback") and not redirect_ok("http://localhost.evil.com/cb")
+
+
+def test_full_author_access_button(client):
+    """2.49: „Vollzugriff erlauben“ gives Claude every right of the authoring system – also delete."""
+    c = client
+    page_scopes = ("news.read",)
+    cid, v, r = connect(c, scopes=page_scopes, action="allow_full")
+    assert r.status_code == 302, r.text
+    code = parse_qs(urlsplit(r.headers["location"]).query)["code"][0]
+    tok = c.post("/oauth/token", data={"grant_type": "authorization_code", "code": code, "client_id": cid, "redirect_uri": CB, "code_verifier": v}).json()
+    from frnadn import mcp
+    assert set(tok["scope"].split()) == set(mcp.FULL_SCOPES)
+    names = {x["name"] for x in c.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                                        headers={"Authorization": "Bearer " + tok["access_token"]}).json()["result"]["tools"]}
+    assert {"news_delete", "news_publish", "gallery_delete", "authoring_guide"} <= names

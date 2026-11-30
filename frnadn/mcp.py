@@ -21,6 +21,7 @@ Safety – one decision after the other, everything off until an admin switches 
 from __future__ import annotations
 
 import base64
+import html
 import hashlib
 import ipaddress
 import json
@@ -40,8 +41,10 @@ PREFIX = "n8mcp_"
 SCOPES = {"news.read": "read news (also drafts)", "news.write": "write and change drafts",
           "news.publish": "publish, withdraw and change published news", "gallery.read": "see the gallery and the N8schicht logo set",
           "gallery.write": "upload pictures into the gallery", "downloads.read": "see the download database",
-          "downloads.write": "add and change downloads (links or files)"}
+          "downloads.write": "add and change downloads (links or files)",
+          "news.delete": "delete news and gallery pictures"}
 DEFAULT_SCOPES = ("news.read", "news.write", "gallery.read", "gallery.write", "downloads.read", "downloads.write")
+FULL_SCOPES = tuple(SCOPES)   # 2.49: „Vollzugriff Autorensystem“ – everything an author can do in the dashboard
 RATE = 64                     # calls per minute and token
 MAX_BODY = 12 * 1024 * 1024
 SYSTEMS = ("n8schicht", "frn", "hblink4", "crosslink", "hotspot", "gateway", "mail", "portal", "client", "walkitalki", "aprs", "stats")
@@ -102,6 +105,16 @@ def create_token(db, name: str, scopes, days: int, allow_ips: str, user: str) ->
     return tok, _tok_row(db.q("SELECT * FROM mcp_tokens WHERE id = ?", (cur.lastrowid,))[0])
 
 
+def set_scopes(db, tid: int, scopes) -> Dict[str, Any]:
+    """2.49: new rights for an active token or OAuth connection – the access tokens of a connection follow at once."""
+    sc = [s for s in SCOPES if s in (scopes or [])]
+    if not sc:
+        raise McpError("Choose at least one right.")
+    if not db.x("UPDATE mcp_tokens SET scopes = ? WHERE id = ? AND revoked = 0", (" ".join(sc), int(tid))).rowcount:
+        raise McpError("No such active token.")
+    return _tok_row(db.q("SELECT * FROM mcp_tokens WHERE id = ?", (int(tid),))[0])
+
+
 def revoke(db, tid: int) -> bool:
     return db.x("UPDATE mcp_tokens SET revoked = 1 WHERE id = ? AND revoked = 0", (int(tid),)).rowcount > 0
 
@@ -158,11 +171,42 @@ def _s(props: Dict[str, Any], req: List[str]) -> Dict[str, Any]:
 
 
 STR = {"type": "string"}
-IMAGES = {"type": "array", "maxItems": 12, "description": "Pictures for the article. Each: either data (a data URL: data:image/png;base64,…) "
-          "or gallery_id (an entry of the gallery); caption optional; position: right | left | center (default center).",
-          "items": {"type": "object", "additionalProperties": False, "properties": {
-              "data": STR, "gallery_id": {"type": "integer"}, "caption": STR, "name": STR,
-              "position": {"type": "string", "enum": ["center", "left", "right"]}, "width": {"type": "integer", "minimum": 10, "maximum": 100}}}}
+# 2.49: pictures with free size and position – like in the N8 Editor (click on a picture): around the text left/right,
+# own line left/centre/right, full width, in the line of text; caption, shadow/round/frame; several pictures as a gallery.
+POSITIONS = ("center", "wide", "left", "right", "blockleft", "blockright", "inline")
+SIZES = {"xs": 20, "s": 30, "m": 45, "l": 65, "xl": 80, "full": 100}
+DEFAULT_W = {"center": 80, "wide": 100, "left": 40, "right": 40, "blockleft": 50, "blockright": 50, "inline": 12}
+LOOKS = ("shadow", "round", "frame")
+_PIC = {"data": {"type": "string", "description": "A data URL (data:image/webp;base64,…) – goes into the gallery."},
+        "gallery_id": {"type": "integer", "description": "An entry of the gallery (gallery_list, logo_set)."},
+        "caption": {"type": "string", "maxLength": 300, "description": "Caption under the picture."},
+        "alt": {"type": "string", "maxLength": 200}, "name": {"type": "string", "maxLength": 120}}
+PICTURE = {"type": "object", "additionalProperties": False, "properties": {
+    **_PIC,
+    "position": {"type": "string", "enum": list(POSITIONS), "description":
+                 "left / right: text flows around (picture left or right of the text) · center: own line, centred · "
+                 "wide: full width · blockleft / blockright: own line at the left / right edge · inline: small, in the line of text."},
+    "size": {"type": "string", "enum": list(SIZES), "description": "xs 20 % · s 30 % · m 45 % · l 65 % · xl 80 % · full 100 % of the text width."},
+    "width": {"type": "integer", "minimum": 5, "maximum": 100, "description": "Exact width in % (instead of size)."},
+    "gap": {"type": "integer", "minimum": 0, "maximum": 48, "description": "Gap to the text in px (default 16)."},
+    "look": {"type": "array", "items": {"type": "string", "enum": list(LOOKS)}, "description": "shadow, round (corners), frame."},
+    "gallery": {"type": "array", "minItems": 2, "maxItems": 12, "description": "Instead of one picture: a GALLERY – several pictures "
+                "in a grid (the position/size/look above then apply to the whole gallery).",
+                "items": {"type": "object", "additionalProperties": False, "properties": _PIC}},
+    "columns": {"type": "integer", "minimum": 2, "maximum": 4, "description": "Columns of the gallery (default: number of pictures, at most 4)."}}}
+IMAGES = {"type": "array", "maxItems": 12, "items": PICTURE, "description":
+          "Pictures for the article (see PICTURE). Place picture N exactly with the placeholder [[bild:N]] on its own line in the text "
+          "(N counts from 1) – a picture with position left/right placed before a paragraph floats beside it. Pictures without "
+          "placeholder: the first above the text, the others at the end. Use them creatively: vary size and position (authoring_guide)."}
+TOPIC_FIELDS = {
+    "topic_image": {"type": "string", "description": "Topic (header) image as data URL (PNG/JPEG/WebP, at most 1.5 MB)."},
+    "topic_image_gallery_id": {"type": "integer", "description": "Gallery entry as topic image (PNG/JPEG/WebP)."},
+    "topic_image_remove": {"type": "boolean", "description": "Remove the topic image."},
+    "topic_image_layout": {"type": "string", "enum": [k for k, _ in fportal.IMAGE_LAYOUTS], "description":
+                           "wide 21:9 on top · banner 4:1 · classic 16:9 · original (not cut) · left / right of the text · card (only on the card)."},
+    "topic_image_size": {"type": "string", "enum": [k for k, _ in fportal.IMAGE_SIZES]},
+    "topic_image_focus": {"type": "string", "enum": [k for k, _ in fportal.IMAGE_FOCUS], "description": "Part that stays when cut."},
+    "topic_image_alt": {"type": "string", "maxLength": 200}}
 DOWNLOAD = {"type": "object", "additionalProperties": False, "properties": {
     "id": {"type": "integer", "description": "Change this entry (omit for a new one)."},
     "title": {"type": "string", "maxLength": 140}, "description": {"type": "string", "maxLength": 4000}, "version": {"type": "string", "maxLength": 40},
@@ -176,16 +220,21 @@ NEWS_FIELDS = {
     "body": {"type": "string", "description": "The text. Markdown (default) or HTML (only formats; pictures only /api/portal/media/<id>)."},
     "format": {"type": "string", "enum": ["markdown", "html"]},
     "category": {"type": "string", "enum": [c for c, _ in fportal.CATEGORIES]}, "icon": {"type": "string", "maxLength": 8},
-    "pinned": {"type": "boolean"}, "topic_image_gallery_id": {"type": "integer", "description": "Gallery entry as topic image (PNG/JPEG/WebP)."},
-    "images": IMAGES}
+    "pinned": {"type": "boolean"}, **TOPIC_FIELDS, "images": IMAGES}
 TOOLS = [
+    {"name": "authoring_guide", "scope": "news.read", "title": "How to lay out an article",
+     "description": "Everything the authoring system offers: categories, topic image layouts, picture positions, sizes, looks, galleries, "
+                    "placeholders – with ideas for creative layouts. Read it once before writing.",
+     "inputSchema": _s({}, []), "annotations": {"readOnlyHint": True}},
     {"name": "news_list", "scope": "news.read", "title": "List news",
-     "description": "News of the portal, newest first (drafts too). Returns id, title, published, dates.",
-     "inputSchema": _s({"limit": {"type": "integer", "minimum": 1, "maximum": 100}, "query": STR}, []),
+     "description": "News of the portal, newest first (drafts too). Returns id, title, published, category, dates.",
+     "inputSchema": _s({"limit": {"type": "integer", "minimum": 1, "maximum": 100}, "query": STR,
+                        "status": {"type": "string", "enum": ["all", "draft", "published"]},
+                        "category": {"type": "string", "enum": [c for c, _ in fportal.CATEGORIES]}}, []),
      "annotations": {"readOnlyHint": True}},
     {"name": "news_get", "scope": "news.read", "title": "Read a news item",
-     "description": "One news item with its text (HTML).", "inputSchema": _s({"id": {"type": "integer"}}, ["id"]),
-     "annotations": {"readOnlyHint": True}},
+     "description": "One news item with its text (HTML), topic image settings and the gallery pictures it uses.",
+     "inputSchema": _s({"id": {"type": "integer"}}, ["id"]), "annotations": {"readOnlyHint": True}},
     {"name": "news_create_draft", "scope": "news.write", "title": "Write a news draft",
      "description": "Create a news item as DRAFT (not visible to visitors). Markdown is converted; pictures go into the gallery and "
                     "are placed in the text. An admin publishes it in the dashboard – or news_publish with the right news.publish.",
@@ -196,10 +245,15 @@ TOOLS = [
     {"name": "news_publish", "scope": "news.publish", "title": "Publish or withdraw",
      "description": "Publish (published=true) or withdraw (false) a news item.",
      "inputSchema": _s({"id": {"type": "integer"}, "published": {"type": "boolean"}}, ["id", "published"])},
+    {"name": "news_delete", "scope": "news.delete", "title": "Delete a news item",
+     "description": "Delete a news item for good (published ones also need news.publish). Pictures in the gallery stay.",
+     "inputSchema": _s({"id": {"type": "integer"}}, ["id"]), "annotations": {"destructiveHint": True}},
     {"name": "release_announce", "scope": "news.write", "title": "Announce a release",
      "description": "Write a release article of an N8schicht system: wide logo of the system as topic image, a lead, highlights and the "
                     "changelog (Markdown, e.g. the section of CHANGELOG.md), pictures (screenshots) and a link. Saved as DRAFT unless "
-                    "publish=true and the token has the right news.publish. Same system and version again = the existing article is updated.",
+                    "publish=true and the token has the right news.publish. Same system and version again = the existing article is updated. "
+                    "Pictures creatively: position/size/look/gallery per picture, [[bild:N]] in the changelog places picture N there; "
+                    "without positions the first screenshot floats right of the highlights and the others become a gallery.",
      "inputSchema": _s({"system": {"type": "string", "enum": list(SYSTEMS), "description": "Which N8schicht system (logo)."},
                         "product": {"type": "string", "description": "Name shown, e.g. „N8 Crosslink“ (default from the logo set)."},
                         "version": {"type": "string", "maxLength": 30}, "title": {"type": "string", "maxLength": 140},
@@ -210,7 +264,7 @@ TOOLS = [
                         "downloads": {"type": "array", "maxItems": 10, "items": DOWNLOAD,
                                       "description": "Downloads of this release – put into the download database (link by default) and listed in the article."},
                         "category": {"type": "string", "enum": [c for c, _ in fportal.CATEGORIES]}, "pinned": {"type": "boolean"},
-                        "publish": {"type": "boolean"}}, ["system", "version", "changelog"])},
+                        **TOPIC_FIELDS, "publish": {"type": "boolean"}}, ["system", "version", "changelog"])},
     {"name": "downloads_list", "scope": "downloads.read", "title": "Show the downloads",
      "description": "The download database (title, version, kind link/file, published, clicks).",
      "inputSchema": _s({"query": STR}, []), "annotations": {"readOnlyHint": True}},
@@ -225,6 +279,12 @@ TOOLS = [
     {"name": "gallery_upload", "scope": "gallery.write", "title": "Upload a picture",
      "description": "Put a picture into the gallery (data URL: JPEG, PNG, WebP, GIF or SVG, at most 2 MB). Returns id and address.",
      "inputSchema": _s({"data": STR, "name": STR, "kind": {"type": "string", "enum": ["image", "icon", "logo"]}}, ["data"])},
+    {"name": "gallery_update", "scope": "gallery.write", "title": "Rename a picture",
+     "description": "Change name or kind (image | icon | logo) of a gallery entry.",
+     "inputSchema": _s({"id": {"type": "integer"}, "name": STR, "kind": {"type": "string", "enum": ["image", "icon", "logo"]}}, ["id"])},
+    {"name": "gallery_delete", "scope": "news.delete", "title": "Remove a picture",
+     "description": "Remove a gallery entry (entries of the logo set are only hidden). Refused while a published news item shows it.",
+     "inputSchema": _s({"id": {"type": "integer"}}, ["id"]), "annotations": {"destructiveHint": True}},
     {"name": "logo_set", "scope": "gallery.read", "title": "N8schicht logo set",
      "description": "The systems of the N8schicht logo set with the gallery ids of icon, wide logo, symbol and mini badge.",
      "inputSchema": _s({}, []), "annotations": {"readOnlyHint": True}},
@@ -243,35 +303,92 @@ def _need(token: Dict[str, Any], scope: str) -> None:
         raise McpError(f"This token lacks the right „{scope}“ – an admin can give it under ✍️ Authoring system → 🤖 Claude & MCP.")
 
 
-def _place_images(c: Ctx, token: Dict[str, Any], images: List[Dict[str, Any]], prefix: str) -> List[str]:
-    """Pictures → gallery → <figure>-like HTML blocks (as the N8 Editor makes them)."""
-    out = []
-    for n, im in enumerate(images or [], 1):
-        if not isinstance(im, dict):
-            continue
-        if im.get("gallery_id"):
-            _need(token, "gallery.read")
-            r = c.db.q("SELECT id, name FROM media WHERE id = ? AND hidden = 0", (int(im["gallery_id"]),))
-            if not r:
-                raise McpError(f"Gallery entry {im['gallery_id']} does not exist.")
-            mid, name = r[0]["id"], r[0]["name"]
-        elif im.get("data"):
-            _need(token, "gallery.write")
-            try:
-                item = gallery.add(c.db, im["data"], str(im.get("name") or im.get("caption") or f"{prefix} {n}"), "image", c.user["username"])
-            except gallery.GalleryError as e:
-                raise McpError(f"Picture {n}: {e}")
-            mid, name = item["id"], item["name"]
-        else:
-            continue
-        pos = im.get("position") if im.get("position") in ("left", "right", "center") else "center"
-        w = max(10, min(100, int(im.get("width") or (45 if pos != "center" else 90))))
-        style = {"left": f"float: left; width: {w}%; margin: 4px 16px 12px 0", "right": f"float: right; width: {w}%; margin: 4px 0 12px 16px",
-                 "center": f"display: block; width: {w}%; margin: 12px auto"}[pos]
-        alt = htmlsafe.to_text(str(im.get("caption") or name))[:200].replace('"', "'")
-        cap = f'<p style="text-align: center"><i>{mdlite.inline(str(im["caption"]))}</i></p>' if im.get("caption") and pos == "center" else ""
-        out.append(f'<p><img src="/api/portal/media/{mid}" alt="{alt}" style="{style}; height: auto" data-wrap="{pos}" data-gap="16"></p>{cap}')
-    return out
+def _pic(c: Ctx, token: Dict[str, Any], im: Dict[str, Any], label: str) -> Tuple[int, str]:
+    """One picture → (gallery id, name): an existing entry or a new upload."""
+    if im.get("gallery_id"):
+        _need(token, "gallery.read")
+        r = c.db.q("SELECT id, name FROM media WHERE id = ? AND hidden = 0", (int(im["gallery_id"]),))
+        if not r:
+            raise McpError(f"Gallery entry {im['gallery_id']} does not exist.")
+        return r[0]["id"], r[0]["name"]
+    if im.get("data"):
+        _need(token, "gallery.write")
+        try:
+            item = gallery.add(c.db, im["data"], str(im.get("name") or im.get("caption") or label), "image", c.user["username"])
+        except gallery.GalleryError as e:
+            raise McpError(f"{label}: {e}")
+        return item["id"], item["name"]
+    raise McpError(f"{label}: data or gallery_id missing.")
+
+
+def _alt(im: Dict[str, Any], name: str) -> str:
+    return htmlsafe.to_text(str(im.get("alt") or im.get("caption") or name))[:200].replace('"', "'")
+
+
+def place_style(pos: str, w: int, gap: int) -> str:
+    """The same inline style the N8 Editor gives a picture (static/n8-editor.js, apply())."""
+    g = f"{gap}px"
+    return {"left": f"float: left; width: {w}%; margin: 4px {g} {g} 0", "right": f"float: right; width: {w}%; margin: 4px 0 {g} {g}",
+            "center": f"display: block; width: {w}%; margin: {g} auto", "wide": f"display: block; width: {w}%; margin: {g} 0",
+            "blockleft": f"display: block; width: {w}%; margin: {g} auto {g} 0", "blockright": f"display: block; width: {w}%; margin: {g} 0 {g} auto",
+            "inline": f"width: {w}%; vertical-align: middle; margin: 0 {max(2, gap // 3)}px"}[pos]
+
+
+def picture_html(c: Ctx, token: Dict[str, Any], im: Dict[str, Any], label: str) -> str:
+    """A picture (or a gallery) of the MCP → HTML as the N8 Editor makes it: <img> or <figure class="n8-fig"> with caption,
+    <div class="n8-gallery"> for several pictures. Size, position, gap and look are free."""
+    if not isinstance(im, dict):
+        raise McpError(f"{label}: not an object.")
+    pos = im.get("position") if im.get("position") in POSITIONS else "center"
+    try:
+        w = int(im.get("width") or SIZES.get(str(im.get("size") or ""), 0) or DEFAULT_W[pos])
+        gap = int(im["gap"]) if im.get("gap") is not None else 16
+    except (TypeError, ValueError):
+        raise McpError(f"{label}: width and gap are numbers.")
+    w, gap = max(5, min(100, w)), max(0, min(48, gap))
+    looks = " ".join(f"n8-{x}" for x in (im.get("look") or []) if x in LOOKS)
+    style = place_style(pos, w, gap)
+    if im.get("gallery"):
+        items = [x for x in im["gallery"] if isinstance(x, dict)][:12]
+        if len(items) < 2:
+            raise McpError(f"{label}: a gallery needs at least 2 pictures.")
+        cols = max(2, min(4, int(im.get("columns") or min(len(items), 4))))
+        figs = []
+        for k, x in enumerate(items, 1):
+            mid, name = _pic(c, token, x, f"{label}.{k}")
+            cap = f"<figcaption>{mdlite.inline(str(x['caption']))}</figcaption>" if x.get("caption") else ""
+            figs.append(f'<figure class="n8-fig"><img src="/api/portal/media/{mid}" alt="{_alt(x, name)}">{cap}</figure>')
+        gcap = f'<small class="n8-gcap">{mdlite.inline(str(im["caption"]))}</small>' if im.get("caption") else ""
+        cls = " ".join(x for x in ("n8-gallery", f"n{cols}", looks) if x)
+        style = style.replace("display: block; ", "")              # a gallery is a grid (extras.css)
+        return f'<div class="{cls}" data-wrap="{pos}" data-gap="{gap}" style="{style}">{"".join(figs)}{gcap}</div>'
+    mid, name = _pic(c, token, im, label)
+    src, alt = f"/api/portal/media/{mid}", _alt(im, name)
+    if im.get("caption") and pos != "inline":
+        cls = " ".join(x for x in ("n8-fig", looks) if x)
+        return (f'<figure class="{cls}" data-wrap="{pos}" data-gap="{gap}" style="{style}"><img src="{src}" alt="{alt}" style="width: 100%; height: auto">'
+                f'<figcaption>{mdlite.inline(str(im["caption"]))}</figcaption></figure>')
+    cl = f' class="{looks}"' if looks else ""
+    tag = f'<img src="{src}" alt="{alt}"{cl} style="{style}; height: auto" data-wrap="{pos}" data-gap="{gap}">'
+    return tag if pos == "inline" else f"<p>{tag}</p>"
+
+
+PLACEHOLDER = re.compile(r"<p>\s*\[\[(?:bild|img|image):(\d+)\]\]\s*</p>|\[\[(?:bild|img|image):(\d+)\]\]", re.I)
+
+
+def place_images(c: Ctx, token: Dict[str, Any], images: List[Dict[str, Any]], html_text: str, label: str) -> Tuple[str, List[str]]:
+    """[[bild:N]] in the text → picture N there. Returns (text, the pictures without placeholder in their order)."""
+    pics = [picture_html(c, token, im, f"{label} – Bild {n}") for n, im in enumerate((images or [])[:12], 1)]
+    used = set()
+
+    def sub(m):
+        n = int(m.group(1) or m.group(2))
+        if not 1 <= n <= len(pics):
+            raise McpError(f"Placeholder [[bild:{n}]]: there is no picture {n} in images.")
+        used.add(n)
+        return pics[n - 1]
+    out = PLACEHOLDER.sub(sub, html_text or "")
+    return out, [p for n, p in enumerate(pics, 1) if n not in used]
 
 
 def _download(c: Ctx, token: Dict[str, Any], a: Dict[str, Any]) -> Dict[str, Any]:
@@ -302,13 +419,32 @@ def _body(fields: Dict[str, Any]) -> str:
     return mdlite.to_html(body) if fields.get("format", "markdown") != "html" else body
 
 
-def _topic_image(c: Ctx, gid: Optional[int]) -> Optional[str]:
+def _topic_image(c: Ctx, a: Dict[str, Any]) -> Optional[str]:
+    """Topic image of the arguments → data URL, "" (remove) or None (keep)."""
+    if a.get("topic_image_remove"):
+        return ""
+    if a.get("topic_image"):
+        try:
+            return fportal.check_image(str(a["topic_image"]))
+        except fportal.PortalError as e:
+            raise McpError(str(e))
+    gid = a.get("topic_image_gallery_id")
     if not gid:
         return None
     m = gallery.get(c.db, int(gid))
     if not m or m[0] not in ("image/png", "image/jpeg", "image/webp"):
         raise McpError("Topic image: a gallery entry in PNG, JPEG or WebP.")
     return f"data:{m[0]};base64,{base64.b64encode(m[1]).decode()}"
+
+
+def _topic_fields(a: Dict[str, Any], old: Optional[Dict[str, Any]], layout: str = "wide") -> Dict[str, Any]:
+    o = old or {}
+    out = {"image_layout": a.get("topic_image_layout") or o.get("image_layout") or layout,
+           "image_size": a.get("topic_image_size") or o.get("image_size") or "m",
+           "image_focus": a.get("topic_image_focus") or o.get("image_focus") or "center"}
+    if a.get("topic_image_alt") is not None:
+        out["image_alt"] = str(a["topic_image_alt"])
+    return out
 
 
 def _summary(n: Dict[str, Any]) -> Dict[str, Any]:
@@ -334,14 +470,19 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
     if name == "news_list":
         lim = max(1, min(100, int(a.get("limit") or 20)))
         items = fportal.list_all(db)
-        q = str(a.get("query") or "").lower()
-        items = [n for n in items if not q or q in n["title"].lower()]
+        q, st, cat = str(a.get("query") or "").lower(), a.get("status") or "all", a.get("category") or ""
+        items = [n for n in items if (not q or q in n["title"].lower() or q in (n["teaser"] or "").lower())
+                 and (st == "all" or n["published"] == (st == "published")) and (not cat or n["category"] == cat)]
         return {"items": [_summary(n) for n in items[:lim]], "total": len(items)}
     if name == "news_get":
         n = fportal.get(db, int(a["id"]))
         if not n:
             raise McpError("No such news item.")
-        return {**_summary(n), "teaser": n["teaser"], "body": n["body"], "body_format": n["body_format"], "icon": n["icon"]}
+        used = [int(x) for x in re.findall(r"/api/portal/media/(\d+)", n["body"] or "")]
+        return {**_summary(n), "teaser": n["teaser"], "body": n["body"], "body_format": n["body_format"], "icon": n["icon"],
+                "topic_image": {"present": n["has_image"], "url": n["image_url"] or None, "layout": n["image_layout"], "size": n["image_size"],
+                                "focus": n["image_focus"], "alt": n["image_alt"]},
+                "gallery_ids_used": list(dict.fromkeys(used))}
     if name in ("news_create_draft", "news_update"):
         old = fportal.get(db, int(a["id"])) if name == "news_update" else None
         if name == "news_update" and not old:
@@ -351,13 +492,12 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         body = _body(a) if "body" in a else (old["body"] if old else "")
         if old and "body" not in a and old["body_format"] != "html":
             body = mdlite.to_html(old["body"])
-        pics = _place_images(c, token, a.get("images") or [], a.get("title") or (old or {}).get("title") or "Bild")
+        body, pics = place_images(c, token, a.get("images") or [], body, a.get("title") or (old or {}).get("title") or "Bild")
+        topic = _topic_image(c, a)
         b = {"id": old["id"] if old else None, "title": a.get("title", (old or {}).get("title")), "teaser": a.get("teaser", (old or {}).get("teaser", "")),
              "body": "\n".join(pics[:1] + [body] + pics[1:]), "body_format": "html", "category": a.get("category", (old or {}).get("category", "info")),
              "icon": a.get("icon", (old or {}).get("icon", "")), "pinned": a.get("pinned", (old or {}).get("pinned", False)),
-             "published": bool(old and old["published"]), "image": _topic_image(c, a.get("topic_image_gallery_id")) or "keep",
-             "image_layout": (old or {}).get("image_layout", "wide"), "image_size": (old or {}).get("image_size", "m"),
-             "image_focus": (old or {}).get("image_focus", "center")}
+             "published": bool(old and old["published"]), "image": "keep" if topic is None else topic, **_topic_fields(a, old)}
         n = _save(c, b)
         c.audit("mcp_news_saved", f"#{n['id']} {n['title'][:60]} ({'published' if n['published'] else 'draft'})")
         c.changed()
@@ -370,6 +510,20 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         c.audit("mcp_news_published" if n["published"] else "mcp_news_unpublished", f"#{n['id']} {n['title'][:60]}")
         c.changed()
         return _summary(n)
+    if name == "news_delete":
+        n = fportal.get(db, int(a["id"]))
+        if not n:
+            raise McpError("No such news item.")
+        if n["published"]:
+            _need(token, "news.publish")
+        fportal.delete(db, n["id"])
+        for k in [r["k"] for r in db.q("SELECT key AS k FROM kv WHERE key LIKE 'mcp.release.%' AND value = ?", (str(n["id"]),))]:
+            db.kv_set(k, "")
+        c.audit("mcp_news_deleted", f"#{n['id']} {n['title'][:60]}")
+        c.changed()
+        return {"deleted": True, "id": n["id"], "title": n["title"]}
+    if name == "authoring_guide":
+        return guide()
     if name == "release_announce":
         sysid = a["system"]
         if sysid not in SYSTEMS:
@@ -390,14 +544,33 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         logo = db.q("SELECT id FROM media WHERE builtin = ?", (f"{sysid}-logo.svg",))
         if logo:
             parts.append(f'<p><img src="/api/portal/media/{logo[0]["id"]}" alt="{product}" style="display: block; width: 100%; margin: 0 auto 12px; height: auto" data-wrap="center" data-gap="12"></p>')
-        if a.get("highlights"):
-            parts.append("<h3>✨ Das Wichtigste</h3><ul>" + "".join(f"<li>{mdlite.inline(str(h))}</li>" for h in a["highlights"][:12]) + "</ul>")
-        pics = _place_images(c, token, a.get("images") or [], f"{product} {version}")
-        if pics:
-            parts.append(pics[0])
+        # 2.49: creative defaults – picture 1 floats right of the highlights, the other screenshots become a gallery; positions,
+        # sizes, looks, galleries and [[bild:N]] in the changelog are free
+        ims = [dict(x) for x in (a.get("images") or [])[:12] if isinstance(x, dict)]
+        free = bool(ims) and not any(x.get(k) for x in ims for k in ("position", "gallery", "size", "width")) \
+            and not PLACEHOLDER.search(str(a["changelog"]))
+        hl = bool(a.get("highlights"))
+        if free:
+            head, rest = (ims[:1], ims[1:]) if hl else ([], ims)
+            for x in head:
+                x.update(position="right", size="m", look=x.get("look") or ["shadow", "round"])
+            if len(rest) >= 2:
+                rest = [{"gallery": [{k: v for k, v in x.items() if k in _PIC} for x in rest], "position": "wide", "look": ["round"]}]
+            for x in rest[:1]:
+                x.setdefault("position", "wide" if x.get("gallery") else "center")
+                x.setdefault("look", ["shadow", "round"])
+            ims = head + rest
         gh = re.match(r"^(https://github\.com/[\w.-]+/[\w.-]+)", str(a.get("link") or ""))
-        parts.append("<h3>📋 Alle Änderungen</h3>" + mdlite.to_html(str(a["changelog"]), shift=1, base=f"{gh.group(1)}/blob/HEAD/" if gh else ""))
-        parts += pics[1:]
+        changes, pics = place_images(c, token, ims, mdlite.to_html(str(a["changelog"]), shift=1, base=f"{gh.group(1)}/blob/HEAD/" if gh else ""),
+                                     f"{product} {version}")
+        if pics and free and hl:
+            parts.append(pics.pop(0))                                  # floats right of the highlights
+        if hl:
+            parts.append("<h3>✨ Das Wichtigste</h3><ul>" + "".join(f"<li>{mdlite.inline(str(h))}</li>" for h in a["highlights"][:12]) + "</ul>")
+        if pics:
+            parts.append(("<h3>🖼️ Bilder</h3>" if free and ims[-1].get("gallery") else "") + pics.pop(0))
+        parts.append("<h3>📋 Alle Änderungen</h3>" + changes)
+        parts += pics
         dls = [_download(c, token, {**x, "system": x.get("system") or sysid, "version": x.get("version") or version,
                                     "published": bool(a.get("publish")) and x.get("published", True)}) for x in (a.get("downloads") or [])[:10]]
         if dls:
@@ -408,11 +581,12 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         if link:
             if not re.match(r"^https://[^\s\"'<>]{3,300}$", link):
                 raise McpError("Link: an https:// address.")
-            parts.append(f'<p>🔗 <a href="{link}">{mdlite.inline(link)}</a></p>')
+            parts.append(f'<p>🔗 <a href="{link}">{html.escape(link)}</a></p>')
         teaser = htmlsafe.to_text(str(a.get("lead") or "") or (a.get("highlights") or [""])[0] or f"Neue Version {version} von {product}.")[:400]
-        topic = None
+        topic = _topic_image(c, a)
+        own_topic = bool(topic)
         png = c.static / "n8logos" / f"{sysid}-logo.png"
-        if png.exists() and png.stat().st_size <= fportal.IMAGE_MAX:
+        if topic is None and png.exists() and png.stat().st_size <= fportal.IMAGE_MAX:
             topic = "data:image/png;base64," + base64.b64encode(png.read_bytes()).decode()
         key = f"mcp.release.{sysid}.{version}"
         prev = db.kv_get(key, "")
@@ -422,7 +596,8 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         b = {"id": old_n["id"] if old_n else None, "title": title, "teaser": teaser, "body": "\n".join(parts), "body_format": "html",
              "category": a.get("category") or "tech", "icon": "🚀", "pinned": bool(a.get("pinned")),
              "published": bool(a.get("publish")) or bool(old_n and old_n["published"]),
-             "image": topic or "keep", "image_alt": f"{product} – Logo", "image_layout": "card", "image_size": "m", "image_focus": "center"}
+             "image": "keep" if topic is None else topic, "image_alt": f"{product} – Logo",
+             **_topic_fields(a, None, "wide" if own_topic else "card")}
         n = _save(c, b)
         db.kv_set(key, str(n["id"]))
         c.audit("mcp_release", f"#{n['id']} {product} {version} ({'published' if n['published'] else 'draft'})")
@@ -444,6 +619,23 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
             raise McpError(str(e))
         c.audit("mcp_gallery_added", f"#{item['id']} {item['name']}")
         return item
+    if name == "gallery_update":
+        try:
+            item = gallery.update(db, int(a["id"]), a.get("name"), a.get("kind"))
+        except gallery.GalleryError as e:
+            raise McpError(str(e))
+        c.audit("mcp_gallery_changed", f"#{item['id']} {item['name']}")
+        return item
+    if name == "gallery_delete":
+        mid = int(a["id"])
+        shown = [r["id"] for r in db.q("SELECT id, body FROM news WHERE published = 1") if re.search(rf"/api/portal/media/{mid}(?!\d)", r["body"] or "")]
+        if shown:
+            raise McpError(f"Picture {mid} is shown in published news {', '.join('#' + str(x) for x in shown)} – take it out there first.")
+        how = gallery.remove(db, mid)
+        if not how:
+            raise McpError("No such gallery entry.")
+        c.audit("mcp_gallery_removed", f"#{mid} ({how})")
+        return {"id": mid, "result": how}
     if name == "logo_set":
         rows = db.q("SELECT id, builtin, system FROM media WHERE builtin != '' AND hidden = 0")
         by: Dict[str, Dict[str, Any]] = {}
@@ -463,9 +655,43 @@ def _err(rid, code: int, msg: str) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": msg}}
 
 
-INSTRUCTIONS = ("Authoring system of the portal (adn-frn-server). Write news for the visitors in German. For a new release of an "
-                "N8schicht system use release_announce with the changelog section in Markdown and screenshots; it is saved as a draft "
-                "unless publishing is allowed. Gallery entries and the N8schicht logo set can be placed in articles.")
+def guide() -> Dict[str, Any]:
+    """authoring_guide: what the authoring system offers and how to use pictures creatively (German texts for the author)."""
+    return {
+        "language": "Deutsch – News für die Besucher immer auf Deutsch schreiben.",
+        "categories": [{"id": k, "label": v} for k, v in fportal.CATEGORIES],
+        "topic_image": {"layouts": [{"id": k, "label": v} for k, v in fportal.IMAGE_LAYOUTS], "sizes": [k for k, _ in fportal.IMAGE_SIZES],
+                        "focus": [k for k, _ in fportal.IMAGE_FOCUS], "fields": list(TOPIC_FIELDS)},
+        "pictures": {"positions": {"left": "links, Text fließt rechts daneben", "right": "rechts, Text fließt links daneben",
+                                   "center": "eigene Zeile, mittig", "wide": "volle Breite", "blockleft": "eigene Zeile am linken Rand",
+                                   "blockright": "eigene Zeile am rechten Rand", "inline": "klein in der Textzeile (Symbol, Logo)"},
+                     "sizes": SIZES, "width": "5–100 % frei", "gap": "0–48 px Abstand zum Text", "looks": list(LOOKS),
+                     "caption": "Bildunterschrift (caption) – das Bild steht dann in einem Rahmen mit Text darunter",
+                     "gallery": "{\"gallery\": [{…}, {…}, {…}], \"columns\": 3} – mehrere Bilder im Raster, auch umflossen (position left/right)",
+                     "placeholder": "[[bild:N]] in einer eigenen Zeile des Textes setzt Bild N genau dorthin (N ab 1)"},
+        "creative_rule": "Alle News nutzen Bilder kreativ (Regel für alle N8-Projekte): Größe und Position abwechseln – z. B. Titelbild breit, "
+                         "ein Screenshot rechts umflossen neben dem Einstieg, ein Detail klein links, mehrere Bilder als Galerie, ein Panorama "
+                         "über die volle Breite, Logos inline. Nie nur alle Bilder untereinander in voller Breite.",
+        "recipes": [
+            {"name": "Magazin", "images": [{"position": "right", "size": "m", "look": ["shadow", "round"], "caption": "…"},
+                                           {"position": "left", "size": "s", "look": ["round"]},
+                                           {"gallery": ["…", "…", "…"], "position": "wide", "columns": 3}]},
+            {"name": "Großes Bild", "topic_image_layout": "wide", "images": [{"position": "wide", "look": ["shadow"], "caption": "…"}]},
+            {"name": "Vorher/Nachher", "images": [{"gallery": ["vorher", "nachher"], "columns": 2, "caption": "Links vorher, rechts nachher"}]},
+            {"name": "Release", "tool": "release_announce", "note": "ohne Angaben: Bild 1 rechts neben den Highlights, weitere als Galerie"}],
+        "tools": {"write": "news_create_draft, news_update", "publish": "news_publish", "delete": "news_delete (Recht news.delete)",
+                  "pictures": "gallery_upload, gallery_list, gallery_update, gallery_delete, logo_set", "releases": "release_announce",
+                  "downloads": "download_save, downloads_list"},
+        "tips": ["Screenshots als WebP (ca. 640–1200 px) hochladen, erfundene Demo-Daten zeigen.",
+                 "Erst gallery_upload, dann im Artikel mit gallery_id verwenden – so bleibt der Aufruf klein.",
+                 "Umflossene Bilder (left/right) vor den Absatz setzen, neben dem sie stehen sollen; auf dem Handy stehen sie automatisch voll breit."]}
+
+
+INSTRUCTIONS = ("Authoring system of the portal (adn-frn-server). Write news for the visitors in German. Full author access: write, change, "
+                "publish, delete news, topic image, categories, gallery and downloads. Use pictures CREATIVELY in every article: vary "
+                "position (left/right with text around, wide, small, inline), size, looks and galleries, and place them with [[bild:N]] – "
+                "authoring_guide explains everything. For a new release of an N8schicht system use release_announce with the changelog "
+                "section in Markdown and screenshots. Gallery entries and the N8schicht logo set can be placed in articles.")
 
 
 def handle(msg: Any, c: Ctx, token: Dict[str, Any], version: str) -> Optional[Dict[str, Any]]:
