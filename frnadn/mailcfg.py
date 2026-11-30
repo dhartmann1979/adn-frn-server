@@ -156,6 +156,9 @@ def alias_add(db, s: Dict[str, Any], user_id: int, address: str, actor: str) -> 
     if not db.q("SELECT 1 FROM users WHERE id = ?", (int(user_id),)):
         raise MailError("Unknown user.")
     taken = {b["address"] for b in mailboxes(db, s)["boxes"]} | {f"{b['local']}@{d}" for b in mailboxes(db, s)["boxes"] for d in doms}
+    from . import mailshare
+    for o in mailshare.owners(db, s).values():
+        taken |= {o["address"], *o["aliases"]}
     if a in taken:
         raise MailError(f"{a} is already a mailbox address.")
     if db.q("SELECT 1 FROM mail_aliases WHERE address = ?", (a,)):
@@ -234,13 +237,19 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         relay = {"host": s["mail.relay_host"].strip().lower(), "port": int(s.get("mail.relay_port") or 587),
                  "tls": s.get("mail.relay_tls") or "starttls", "user": s.get("mail.relay_user") or "",
                  "password": s.get("mail.relay_password") or ""}
+    # 2.49: 👥 virtual shared mailboxes (mailshare.py) – a mailbox without own login, and „Send as“ for mail programs, too
+    from . import mailshare
+    shared = mailshare.spec_mailboxes(db, s)
+    for b in shared:
+        aliases += [[a, b["address"]] for a in b["aliases"]]
+    extra_senders = mailshare.postfix_senders(db, s, mb)
     ws = webmail_secret(db)
     return {
         "format": "n8mail-1", "generated": time.time(),
         "hostname": host_of(doms[0]), "domains": [{"name": d, "host": host_of(d)} for d in doms],
-        "mailboxes": [{"address": b["address"], "hash": b["hash"]} for b in boxes],
+        "mailboxes": [{"address": b["address"], "hash": b["hash"]} for b in boxes] + [{"address": b["address"], "hash": b["hash"]} for b in shared],
         "aliases": aliases,
-        "senders": [[b["address"], b["address"]] for b in boxes] + [[a, b["address"]] for b in boxes for a in b["aliases"]],
+        "senders": [[b["address"], b["address"]] for b in boxes] + [[a, b["address"]] for b in boxes for a in b["aliases"]] + extra_senders,
         "postmaster": pm["address"] if pm else "",
         "relay": relay,
         "outbound": outbound(s), "direct_ip": s.get("mail.direct_ip") or "ipv4",

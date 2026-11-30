@@ -2,6 +2,67 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.49.0 – 2026-11-30
+
+### ✉️ N8 Mail: Freigaben mit Rechtemanagement, freigegebene Postfächer, „Senden als“ – und der Webmailer in Outlook-Optik
+
+**🔑 Rechtemanagement für Postfächer und Kalender** (neu: `frnadn/mailshare.py`)
+- Postfächer und Kalender lassen sich an **Benutzer**, an **Gruppen** oder an **alle Benutzer** freigeben; Rechte mehrerer Freigaben addieren sich.
+- Postfach-Rechte: **Lesen**, **Ändern** (gelesen/ungelesen, kennzeichnen), **Löschen** (mit *Ändern* auch verschieben/Spam), **Senden als**,
+  **Senden im Auftrag**, **Rechte verwalten**. Kalender-Rechte: **Lesen**, **Ändern**, **Löschen**, **Rechte verwalten**.
+- Berechtigungsstufen wie in Outlook: Postfach *Prüfer · Autor · Bearbeiter · Vollzugriff*, Kalender *Prüfer · Bearbeiter · Besitzer*; einzelne
+  Häkchen bleiben möglich (*Benutzerdefiniert*).
+- Dialog **🔑 Berechtigungen** im Webmailer (Menüband oder Rechtsklick auf das Postfach) und **🔑 Kalender freigeben** im Kalender.
+- Wer nur *Lesen* darf, öffnet Mails, ohne dass sie als gelesen markiert werden. Jede Aktion wird auf dem Server geprüft (403 ohne Recht).
+- Der Besitzer hat immer alle Rechte; Admins verwalten jede Freigabe, sehen fremde Inhalte aber nicht automatisch.
+
+**👥 Freigegebene (virtuelle) Postfächer** – Admin → ✉️ E-Mail → 👥 Freigegebene Postfächer
+- Postfächer **ohne eigene Anmeldung** wie `team@`, `info@`, `qsl@` – echte Postfächer auf dem Mailserver (mit Aliasen auf allen Mail-Domains),
+  Dovecot bekommt den Hash eines Zufallsgeheimnisses, das niemand kennt. Geöffnet wird nur über das Dashboard mit den vergebenen Rechten.
+- Anlegen, umbenennen, aus-/einschalten, löschen (Berechtigungen gehen mit, Mails bleiben auf der Platte); Prüfung gegen Benutzernamen,
+  Rollenadressen und Aliase.
+- **👪 Gruppen** für Freigaben: Name, Beschreibung, Mitglieder – Änderungen gelten sofort.
+- Jedes freigegebene Postfach hat auch einen **Kalender**, der sich freigeben lässt.
+
+**📤 Senden als und Senden im Auftrag von**
+- Das Feld **Von** zeigt alle erlaubten Adressen: eigene, Aliase, *Senden als* und *im Auftrag von*; in einem freigegebenen Postfach ist es vorgewählt.
+- *Senden als*: `From:` ist das Postfach. *Im Auftrag*: `From:` das Postfach, `Sender:` der Schreibende (RFC 5322) – Outlook zeigt „X im Auftrag von Y“.
+- Die Kopie landet wie bei Exchange in **„Gesendet“ des freigegebenen Postfachs** (mit *Ändern*), sonst im eigenen.
+- **Auch in Mailprogrammen**: *Senden als* kommt in `smtpd_sender_login_maps` (mehrere Logins je Adresse, kommagetrennt) – ohne Recht lehnt
+  Postfix den Absender ab. Jede Änderung eines *Senden als* stößt das Übernehmen der Mailkonfiguration an.
+- Protokoll: `mail_send_as`, `mail_send_behalf`, `mail_share`, `mail_shared_*`, `mail_group_*`.
+
+**📅 Freigegebene Kalender**
+- Links **Meine Kalender** und **Freigegebene Kalender** mit Farbe und Häkchen; angehakte Kalender erscheinen gemeinsam in der Monatsansicht
+  (Auswahl bleibt im Browser gespeichert). Neuer Termin fragt nach dem Kalender; im fremden Kalender ist dessen Besitzer Organisator,
+  Einladungen gehen *im Auftrag* hinaus.
+- **CalDAV-Programme** sehen freigegebene Kalender unter `/dav/<besitzer>/calendar/` – lesend oder schreibend je nach Recht. Radicale nutzt
+  dafür statt `owner_only` den neuen Baustein `frnadn/davrights.py`; Kontakte bleiben privat.
+
+**🪟 Webmailer in Outlook-Optik** (unter der ADN-FRN-Kopfzeile)
+- **App-Leiste** links (N8-Mail-Logo, ✉️ Mail, 📅 Kalender, 👤 Kontakte, ✍️ Signaturen), **Menüband „Start“** mit den Gruppen *Löschen*,
+  *Antworten*, *Markierungen*, *Postfach* und Suche – nicht erlaubte Aktionen sind ausgegraut.
+- **Ordnerbaum** mit dem eigenen und allen freigegebenen Postfächern (aufklappbar, ungelesene Nachrichten, Rechtsklickmenü).
+- **Nachrichtenliste** nach *Heute · Gestern · Diese Woche · Letzte Woche · Früher in diesem Monat · Älter*, farbige Absender-Kürzel
+  (werden beim Darüberfahren zum Auswahlkästchen), Filter *Alle · Ungelesen · ⭐*, Tastatur: Enter öffnet, Entf löscht.
+- **Lesebereich** mit Absender-Kürzel, Prüfergebnissen, Anhang-Kacheln und ↩ ↩↩ ↪ ⋯; leer zeigt er das N8-Mail-Logobanner.
+- Kalender und Kontakte mit eigenem Menüband; Handy: App-Leiste oben, Menüband nur mit Symbolen. Hell- und Dunkelmodus.
+
+**✉️ N8 Mail mit eigenem Logo und Icon-Set**
+- `https://<domain>/mail` öffnet N8 Mail als eigene App: Name und **N8-Mail-Logo** in der Kopfzeile, eigenes **Icon-Set**
+  (`static/n8logos/icons/mail/`: Favicon 16/32/ICO, Apple-Touch-Icon, 192/512) und **Web-App-Manifest** `/mail.webmanifest`
+  (*Zum Home-Bildschirm* → „N8 Mail“).
+- Im Dashboard zeigt der Browser-Tab im Menüpunkt ✉️ Mail das N8-Mail-Symbol; die Doku-Seite E-Mail trägt das N8-Mail-Logobanner.
+
+**Für Entwickler / ActiveSync**
+- `mailshare.boxes_for`, `box_rights`, `cal_rights`, `calendars_for`, `send_options` – die gleiche Rechteprüfung für Webmailer, CalDAV und ActiveSync.
+- API: `/api/mail/shares` (GET/POST), `/api/mail/folders`, `/api/mail/calendars`, `box` bei `/api/mail/list|msg|html|att|act`,
+  `cal` beim Kalender, Admin `/api/admin/mail/shared` und `/api/admin/mail/groups`.
+- Neue Tabellen `mail_shared`, `mail_groups`, `mail_group_members`, `mail_perms` (werden beim Start angelegt).
+- Tests: Rechte, Gruppen, freigegebene Postfächer im Mailserver-Vorgabe und in Postfix, Lesen ohne Gelesen-Markierung, Senden als und im Auftrag,
+  Kalenderfreigabe über API und CalDAV (`tests/test_mailshare.py`, `tests/test_dav.py`).
+- Doku: [E-Mail](docs/de/email.md) – neue Abschnitte *Outlook-Optik* und *Freigaben, freigegebene Postfächer und „Senden als“* mit Screenshots.
+
 ## 2.48.0 – 2026-11-30
 
 ### 💓 Keep-Alive: noch robuster – und echte Fehler stehen nicht mehr zwischen hundert harmlosen Zeilen

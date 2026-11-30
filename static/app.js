@@ -249,6 +249,7 @@ async function boot() {
         connectWS();
         loadToday();
         const h = location.hash.replace('#', '');
+        if (document.body.dataset.app === 'mail' && S.info.mail && !h) showTab('mail');      // ✉️ 2.49: /mail opens N8 Mail
         if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail)) showTab(t); else if ((t === 'admin' || t === 'author') && isAdmin()) showTab(t, a); else if (t === 'account' && S.me) { history.replaceState(null, '', location.pathname); openAccount(); } }
     } catch (e) { console.error(e); setTimeout(boot, 3000); }
 }
@@ -258,6 +259,10 @@ function renderHeader() {
     const role = { master: 'Master', backup: 'Backup', off: 'Standalone' }[i.role] || '';
     $('title').innerHTML = esc(i.title || 'Auf der NachtSchicht') + (role ? ` <span class="title-role role-${esc(i.role)} notranslate" translate="no">[${role}]</span>` : '');
     document.title = (i.title || 'Auf der NachtSchicht') + (role ? ` [${role}]` : '');
+    if (document.body.dataset.app === 'mail') {           // ✉️ 2.49: N8 Mail – own name and logo in the ADN-FRN header
+        $('title').innerHTML = 'N8 Mail' + (role ? ` <span class="title-role role-${esc(i.role)} notranslate" translate="no">[${role}]</span>` : '');
+        document.title = 'N8 Mail · ' + (i.title || 'Auf der NachtSchicht');
+    }
     const parts = [i.subtitle, i.address ? `<span class="addr">${esc(i.address)}</span>` : '', i.demo ? 'Demo' : ''].filter(Boolean);
     $('subtitle').innerHTML = parts.map(p => p.startsWith('<') ? p : esc(p)).join(' · ');
     $('tabAdminBtn').classList.toggle('hidden', !isAdmin());
@@ -404,11 +409,27 @@ function showTab(tab, sub) {
     document.body.classList.toggle('author-mode', S.authorMode);
     if (tab === 'stats') loadStats();
     if (tab === 'mail' && window.loadWebmail) loadWebmail();
+    n8MailBrand(tab === 'mail');
     if (tab === 'stations') loadDirectory();
     if (tab === 'chat') loadChat();
     if (tab === 'admin' || tab === 'author') showAdmin(sub || (tab === 'author' ? 'author' : S.admin.tab));
     history.replaceState(null, '', tab === 'live' ? location.pathname : '#' + tab + (tab === 'admin' || tab === 'author' ? '/' + (sub || S.admin.tab) : ''));
     hideTip();
+}
+// ✉️ 2.49: in the Mail tab the browser tab shows N8 Mail (icon set of N8 Mail), elsewhere the site icon again
+function n8MailBrand(on) {
+    const links = [...document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]')];
+    links.forEach(l => { if (!l.dataset.orig) l.dataset.orig = l.getAttribute('href'); });
+    const set = { 'favicon.ico': l => l.rel === 'icon' && !l.sizes.length, 'favicon-32.png': l => l.getAttribute('sizes') === '32x32', 'favicon-16.png': l => l.getAttribute('sizes') === '16x16',
+        'apple-touch-icon.png': l => l.rel === 'apple-touch-icon' };
+    links.forEach(l => {
+        const f = Object.keys(set).find(k => set[k](l));
+        l.setAttribute('href', on && f ? '/static/n8logos/icons/mail/' + f : l.dataset.orig);
+    });
+    if (document.body.dataset.app === 'mail') return;
+    if (!document.body.dataset.title) document.body.dataset.title = document.title;
+    if (on) { if (!document.title.startsWith('N8 Mail')) { document.body.dataset.title = document.title; document.title = 'N8 Mail · ' + document.title; } }
+    else if (document.title.startsWith('N8 Mail · ')) document.title = document.title.slice(10);
 }
 $('mainTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
 
@@ -875,7 +896,7 @@ $('chatFilter').addEventListener('click', e => { const b = e.target.closest('but
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
+const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'mailshared', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
 // ✍️ 2.41: the authoring system – its own menu item for admins (a hub: overview with visitors, news, gallery, downloads …),
 // the same branch also in the admin menu
 const AUTHOR_GROUP = () => ({ id: 'portal', label: '✍️ Authoring system', items: [{ id: 'author', label: '📊 Overview' }, { id: 'news', label: '📝 News' },
@@ -893,7 +914,7 @@ function adminGroups() {
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'audit', label: '📜 Protokoll' }] },
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'theme', label: '🎨 Theme' }, { id: 'links', label: '🔗 Links' }] },
         // ✉️ N8 Mail: Postfix, Dovecot, Rspamd – every dashboard user has a mailbox
-        { id: 'email', label: '✉️ E-Mail', items: [{ id: 'mailsrv', label: '📮 Mail server' }, { id: 'mailboxes', label: '📬 Mailboxes' },
+        { id: 'email', label: '✉️ E-Mail', items: [{ id: 'mailsrv', label: '📮 Mail server' }, { id: 'mailboxes', label: '📬 Mailboxes' }, { id: 'mailshared', label: '👥 Shared mailboxes' },
             { id: 'maildmarc', label: '🛡️ DMARC & BIMI' }, { id: 'maildns', label: '🧾 DNS templates' }] },
         { id: 'netz', label: G.netz, items: [{ id: 'ports', label: '🔌 Ports' }, { id: 'domains', label: '🔒 Domains & HTTPS' }, { id: 'maildomains', label: '✉️ Mail domains' }] },
         { id: 'system', label: G.system, items: [{ id: 'system', label: '🖥️ Server & data' }, ...N8Kit.nav.SYS_ITEMS.map(([id, label]) => ({ id, label, ...(id === 'sys-crashes' && S.crashNew ? { badge: String(S.crashNew), badgeClass: 'bad' } : {}) })),
@@ -922,7 +943,7 @@ function showAdmin(a) {
     } else if (pane === 'sys') loadSysView(base.slice(4));
     else ({ settings: loadSettings, rooms: loadRoomsAdmin, lists: loadLists, accounts: loadAccounts, users: loadUsers,
        system: loadSystem, theme: loadThemeAdmin, links: loadLinksAdmin, import: loadImportAdmin, logs: loadLogs, audit: loadAudit,
-       news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, author: loadAuthorHub, downloads: loadDownloadsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, maildmarc: loadMailDmarc,
+       news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, author: loadAuthorHub, downloads: loadDownloadsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, mailshared: loadMailShared, maildmarc: loadMailDmarc,
        maildns: loadMailDns, maildomains: loadMailDomains, dbcrypt: loadDbcryptAdmin })[pane]()
        .then(() => {
            if (pane === 'system') {             // 💾 Backup has its own entry like in the other N8 systems

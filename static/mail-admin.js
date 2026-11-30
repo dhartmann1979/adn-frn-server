@@ -325,3 +325,65 @@ async function loadMailDomains() {
     });
     $('admin-maildomains').querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; save([doms[i], ...doms.filter((x, j) => j !== i)]); });
 }
+
+// ---------------------------------------------------------------- 👥 2.49: shared mailboxes and groups (mailshare.py)
+async function loadMailShared() {
+    let v; try { v = await api('GET', '/api/admin/mail/shared'); } catch (e) { $('admin-mailshared').innerHTML = `<div class="tile notice-box">⚠️ ${esc(e.message)}</div>`; return; }
+    const R = { read: '👁', write: '✏️', delete: '🗑', send_as: '📤', send_on_behalf: '✉️', manage: '🔑' };
+    const who = g => `<span class="badge" title="${esc(g.rights.join(', '))}" translate="no">${esc(g.label)} ${g.rights.map(r => R[r] || '').join('')}</span>`;
+    const row = b => `<tr class="${b.disabled ? 'news-draft' : ''}"><td><b translate="no">${esc(b.address || b.local)}</b>${b.aliases.length ? `<div class="dim" translate="no">${b.aliases.map(esc).join(', ')}</div>` : ''}</td>
+        <td translate="no">${esc(b.name)}</td>
+        <td>${b.grants.map(who).join(' ') || '<span class="dim">–</span>'}${b.cal_grants.length ? `<div style="margin-top:4px">📅 ${b.cal_grants.map(who).join(' ')}</div>` : ''}</td>
+        <td>${b.conflict ? '<span class="badge err">address taken by a user</span>' : b.disabled ? '<span class="badge warn">off</span>' : '<span class="badge ok">active</span>'}</td>
+        <td class="news-act"><button class="btn small" data-perm="${b.ref}" data-t="${esc(b.name + ' <' + b.address + '>')}">🔑 <span>Permissions</span></button>
+            <button class="btn small" data-cal="${b.ref}" data-t="${esc(b.name + ' <' + b.address + '>')}" title="Calendar">📅</button>
+            <button class="btn small" data-ren="${b.id}" data-n="${esc(b.name)}" title="Rename">✏️</button>
+            <button class="btn small" data-off="${b.id}" data-v="${b.disabled ? 0 : 1}" title="${b.disabled ? 'Switch on' : 'Switch off'}">${b.disabled ? '▶️' : '⏸'}</button>
+            <button class="btn small danger" data-del="${b.id}" data-a="${esc(b.address)}">🗑</button></td></tr>`;
+    $('admin-mailshared').innerHTML = `<div class="tile">
+        <h3>👥 Shared mailboxes</h3>
+        <div class="subt">Mailboxes without a login of their own (team@, info@, qsl@ …) – like Exchange. Who may read, change, delete or send from them is set with 🔑 Permissions. They appear in the webmail of everyone with access; with „Send as“ also in mail programs (SMTP).</div>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Address</th><th>Name</th><th>Permissions</th><th>Status</th><th></th></tr></thead>
+        <tbody>${v.items.map(row).join('') || '<tr><td colspan="5" class="dim">No shared mailbox yet.</td></tr>'}</tbody></table></div>
+        <form class="mb-alias-add" id="shForm" onsubmit="event.preventDefault()" style="margin-top:12px">
+            <input type="text" id="shLocal" placeholder="team" maxlength="64" spellcheck="false" translate="no"><span translate="no">@${esc(v.domain || '…')}</span>
+            <input type="text" id="shName" placeholder="Team N8schicht" maxlength="80"><button class="btn primary" id="shAdd">＋ <span>Create</span></button></form>
+        <div class="dim" style="margin-top:8px">👁 read · ✏️ change · 🗑 delete · 📤 send as · ✉️ send on behalf · 🔑 manage permissions</div>
+    </div>
+    <div class="tile" style="margin-top:14px">
+        <h3>👪 Groups</h3>
+        <div class="subt">Give permissions to a whole group instead of every person – e.g. „Funkteam“ reads team@. Members get the rights of all their groups.</div>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Group</th><th>Members</th><th></th></tr></thead>
+        <tbody>${v.groups.map(g => `<tr><td><b translate="no">${esc(g.name)}</b>${g.description ? `<div class="dim">${esc(g.description)}</div>` : ''}</td>
+            <td translate="no">${g.members.map(m => esc(m.display_name || m.username)).join(', ') || '<span class="dim">–</span>'}</td>
+            <td class="news-act"><button class="btn small" data-gedit="${g.id}">✏️</button><button class="btn small danger" data-gdel="${g.id}">🗑</button></td></tr>`).join('')
+            || '<tr><td colspan="3" class="dim">No group yet.</td></tr>'}</tbody></table></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn" id="grNew">＋ <span>New group</span></button><button class="btn" onclick="showAdmin('mailboxes')">📬 Mailboxes</button></div>
+    </div>`;
+    const P = $('admin-mailshared');
+    const go = async (fn, ok) => { try { const r = await fn(); if (ok || (r && r.message)) toast(ok || r.message); loadMailShared(); } catch (e) { toast(e.message, true); } };
+    $('shAdd').onclick = () => go(() => api('POST', '/api/admin/mail/shared', { local: $('shLocal').value.trim(), name: $('shName').value.trim() }));
+    P.querySelectorAll('[data-perm]').forEach(b => b.onclick = async () => { await wmShareDialog('box', b.dataset.perm, b.dataset.t); });
+    P.querySelectorAll('[data-cal]').forEach(b => b.onclick = async () => { await wmShareDialog('cal', b.dataset.cal, b.dataset.t); });
+    P.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => { const n = prompt('Name', b.dataset.n); if (n !== null) go(() => api('POST', `/api/admin/mail/shared/${b.dataset.ren}`, { name: n }), '💾'); });
+    P.querySelectorAll('[data-off]').forEach(b => b.onclick = () => go(() => api('POST', `/api/admin/mail/shared/${b.dataset.off}`, { disabled: b.dataset.v === '1' }), '💾'));
+    P.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm(`${b.dataset.a} – delete? Its permissions are removed, the mails stay on the server.`)) go(() => api('DELETE', `/api/admin/mail/shared/${b.dataset.del}`)); });
+    const editGroup = g => {
+        g = g || { name: '', description: '', members: [] };
+        const ids = new Set(g.members.map(m => m.id));
+        modal(`<h3>👪 ${g.id ? 'Edit group' : 'New group'}</h3>
+            <div class="row"><label for="grName">Name</label><input type="text" id="grName" maxlength="60" value="${esc(g.name)}"></div>
+            <div class="row"><label for="grDesc">Description</label><input type="text" id="grDesc" maxlength="200" value="${esc(g.description || '')}"></div>
+            <div class="wm-perm"><div class="mb-alias-list">${v.users.map(u => `<label class="chk"><input type="checkbox" value="${u.id}" ${ids.has(u.id) ? 'checked' : ''}> <span translate="no">${esc(u.display_name || u.username)} · ${esc(u.address)}</span></label>`).join('')}</div></div>
+            <div class="actions"><span class="grow"></span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="grSave">💾 Save</button></div>`, false, true);
+        $('grSave').onclick = async () => {
+            try { await api('POST', '/api/admin/mail/groups', { id: g.id, name: $('grName').value, description: $('grDesc').value,
+                members: [...document.querySelectorAll('.wm-perm input:checked')].map(x => +x.value) }); closeModal(); toast('💾'); loadMailShared(); }
+            catch (e) { toast(e.message, true); }
+        };
+        $('grName').focus();
+    };
+    $('grNew').onclick = () => editGroup();
+    P.querySelectorAll('[data-gedit]').forEach(b => b.onclick = () => editGroup(v.groups.find(g => g.id === +b.dataset.gedit)));
+    P.querySelectorAll('[data-gdel]').forEach(b => b.onclick = () => { if (confirm('Delete this group and its permissions?')) go(() => api('DELETE', `/api/admin/mail/groups/${b.dataset.gdel}`), '🗑'); });
+}

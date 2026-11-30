@@ -19,8 +19,8 @@ def client(app_mod, monkeypatch):
     A.ctx.settings.update({"mail.enabled": True, "mail.domains": "example.org"}, "t")
     sent = []
 
-    async def fake_deliver(addr, frm, name, b):
-        m, r = webmail.compose(frm, name, b)
+    async def fake_deliver(addr, frm, name, b, store="", sender=None):
+        m, r = webmail.compose(frm, name, b, on_behalf=sender)
         sent.append((frm, r, m))
         return r
     monkeypatch.setattr(A, "_deliver", fake_deliver)
@@ -106,3 +106,41 @@ def test_dav_gateway(client):
     assert "Per DAV" in [c["name"] for c in client.get("/api/mail/contacts").json()["items"]]
     assert client.get("/dav/other/calendar/", headers={"Authorization": "Basic " + cred}).status_code == 403
     assert client.get("/.well-known/caldav", follow_redirects=False).headers["location"] == "/dav/"
+
+
+def test_shared_calendar(client):
+    """🔑 2.49: a calendar shared with another user – webmail API (read, write) and CalDAV clients."""
+    from frnadn.auth import hash_password
+    A = client.A
+    A.ctx.db.x("INSERT INTO users (username, password_hash, role, created_at) VALUES (?,?,?,?)", ("anna", hash_password("anna-passwort-1"), "user", 0))
+    anna = A.ctx.db.q("SELECT id FROM users WHERE username='anna'")[0]["id"]
+    chef = A.ctx.db.q("SELECT id FROM users WHERE username='chef'")[0]["id"]
+    client.post("/api/mail/calendar", json={"event": {"summary": "Fieldday", "start": "2026-12-05T10:00:00+01:00",
+                                                      "end": "2026-12-05T16:00:00+01:00"}}, headers=H)
+    rng = {"start": "2026-12-01T00:00:00+00:00", "end": "2026-12-31T00:00:00+00:00"}
+    assert client.post("/api/mail/shares", json={"kind": "cal", "ref": f"u:{chef}", "grantee": f"u:{anna}", "rights": ["read"]},
+                       headers=H).json()["ok"]
+    client.cookies.clear()
+    client.post("/api/auth/login", json={"username": "anna", "password": "anna-passwort-1"}, headers=H)
+    cals = client.get("/api/mail/calendars").json()["items"]
+    assert [c["dav"] for c in cals] == ["anna", "chef"] and cals[1]["rights"] == ["read"] and cals[1]["caldav"].endswith("/dav/chef/calendar/")
+    items = client.get("/api/mail/calendar", params={**rng, "cal": f"u:{chef}"}).json()["items"]
+    assert [e["summary"] for e in items] == ["Fieldday"]
+    assert client.post("/api/mail/calendar", json={"cal": f"u:{chef}", "event": {"summary": "x", "start": "2026-12-06T10:00:00+01:00",
+                                                                               "end": "2026-12-06T11:00:00+01:00"}}, headers=H).status_code == 403
+    cred = base64.b64encode(b"anna:anna-passwort-1").decode()
+    r = client.get("/dav/chef/calendar/", headers={"Authorization": "Basic " + cred})
+    assert r.status_code == 200 and "Fieldday" in r.text
+    assert client.put("/dav/chef/calendar/x.ics", content=b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
+                      headers={"Authorization": "Basic " + cred, "Content-Type": "text/calendar"}).status_code == 403
+    assert client.get("/dav/chef/contacts/", headers={"Authorization": "Basic " + cred}).status_code == 403
+    # write right: anna adds an event to the shared calendar – chef is the organizer
+    client.cookies.clear()
+    client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H)
+    client.post("/api/mail/shares", json={"kind": "cal", "ref": f"u:{chef}", "grantee": f"u:{anna}", "rights": ["read", "write"]}, headers=H)
+    client.cookies.clear()
+    client.post("/api/auth/login", json={"username": "anna", "password": "anna-passwort-1"}, headers=H)
+    r = client.post("/api/mail/calendar", json={"cal": f"u:{chef}", "event": {"summary": "OV-Treffen", "start": "2026-12-06T10:00:00+01:00",
+                                                                            "end": "2026-12-06T11:00:00+01:00"}}, headers=H).json()
+    assert r["ok"] and r["item"]["organizer"]["email"] == "chef@example.org"
+    assert client.delete(f"/api/mail/calendar/{r['item']['uid']}", params={"cal": f"u:{chef}"}, headers=H).status_code == 403

@@ -348,6 +348,36 @@ CREATE TABLE IF NOT EXISTS mail_signatures (    -- 2.38: signatures of the webma
     def_reply  INTEGER NOT NULL DEFAULT 0,
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mail_shared (         -- 2.49: 👥 virtual shared mailboxes of N8 Mail (mailshare.py) – no login of their own
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    local        TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- local part, the address is local@<first mail domain>
+    display_name TEXT NOT NULL DEFAULT '',
+    hash         TEXT NOT NULL,                        -- Dovecot needs a password: the hash of a random secret nobody knows
+    disabled     INTEGER NOT NULL DEFAULT 0,
+    created_at   REAL NOT NULL,
+    created_by   TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS mail_groups (         -- 2.49: groups for the permissions of N8 Mail (mailshare.py)
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    created_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mail_group_members (
+    group_id INTEGER NOT NULL REFERENCES mail_groups(id) ON DELETE CASCADE,
+    user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (group_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS mail_perms (          -- 2.49: 🔑 who may do what in a mailbox or calendar (mailshare.py)
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,                      -- box | cal
+    target     TEXT NOT NULL,                      -- u:<user id> | s:<shared mailbox id>
+    grantee    TEXT NOT NULL,                      -- u:<user id> | g:<group id> | *  (all users with a mailbox)
+    rights     TEXT NOT NULL,                      -- comma list, e.g. read,write,delete,send_as,send_on_behalf,manage
+    created_at REAL NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    UNIQUE (kind, target, grantee)
+);
 CREATE TABLE IF NOT EXISTS portal_widgets (     -- portal page: widgets at the side (widgets.py), cache of the live data of other N8 systems
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,                         -- frn_today | frn_rooms | frn_connect | downloads | hblink4 | crosslink | hotspot | gateway

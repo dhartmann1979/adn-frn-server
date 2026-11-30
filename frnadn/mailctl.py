@@ -281,6 +281,15 @@ SUBMISSION_OPTS = [
 ]
 
 
+def _merged(pairs) -> Dict[str, List[str]]:
+    """2.49: one line per sender address – several logins (Send as) comma separated, Postfix keeps only the first duplicate."""
+    out: Dict[str, List[str]] = {}
+    for a, b in pairs:
+        if b not in out.setdefault(a, []):
+            out[a].append(b)
+    return out
+
+
 def postfix_maps(sp: Dict[str, Any]) -> Dict[str, Tuple[str, int]]:
     hosts = ""
     r = sp["relay"]
@@ -290,7 +299,7 @@ def postfix_maps(sp: Dict[str, Any]) -> Dict[str, Tuple[str, int]]:
         "domains": ("".join(f"{d['name']} OK\n" for d in sp["domains"]), 0o644),
         "mailboxes": ("".join(f"{b['address']} {b['address'].split('@')[1]}/{b['address'].split('@')[0]}/\n" for b in sp["mailboxes"]), 0o644),
         "aliases": ("".join(f"{a} {b}\n" for a, b in sp["aliases"]), 0o644),
-        "senders": ("".join(f"{a} {b}\n" for a, b in sp["senders"]), 0o644),
+        "senders": ("".join(f"{a} {','.join(b)}\n" for a, b in _merged(sp["senders"]).items()), 0o644),
         "relay_passwd": (hosts, 0o600),
     }
 

@@ -52,6 +52,7 @@ from . import n8_dbmaint as fdbmaint
 from . import n8hello
 from . import htmlsafe
 from . import dav as fdav
+from . import mailshare
 from . import gallery as fgallery
 from . import mcp as fmcp
 from . import mcpauth as foauth
@@ -377,6 +378,30 @@ async def index(request: Request):
 @app.get("/dashboard")
 async def dashboard_page():
     return _page("index.html")
+
+
+# ✉️ 2.49: N8 Mail as an app of its own – the dashboard opened on the webmail, with the N8 Mail logo, icon set and manifest
+MAIL_ICONS = "/static/n8logos/icons/mail/"
+
+
+@app.get("/mail")
+async def mail_app_page():
+    html = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{V}}", __version__)
+    for old, new in (("/branding/site-icon?v=", f"{MAIL_ICONS}favicon.ico?v="), ("/branding/icon-32.png?v=", f"{MAIL_ICONS}favicon-32.png?v="),
+                     ("/branding/icon-16.png?v=", f"{MAIL_ICONS}favicon-16.png?v="), ("/branding/icon-180.png?v=", f"{MAIL_ICONS}apple-touch-icon.png?v="),
+                     ('href="/site.webmanifest"', 'href="/mail.webmanifest"'), ("<title>Auf der NachtSchicht</title>", "<title>N8 Mail</title>"),
+                     ('<img src="/branding/logo?v=', '<img src="/static/n8logos/mail.svg?v='), ("<body>", '<body data-app="mail">')):
+        html = html.replace(old, new, 1)
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/mail.webmanifest")
+async def mail_webmanifest():
+    return JSONResponse({"name": "N8 Mail", "short_name": "N8 Mail", "start_url": "/mail", "scope": "/", "display": "standalone",
+                         "theme_color": "#0b1020", "background_color": "#0b1020", "description": "Mail · Kalender · Kontakte",
+                         "icons": [{"src": f"{MAIL_ICONS}icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                   {"src": f"{MAIL_ICONS}icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
+                        media_type="application/manifest+json")
 
 
 @app.get("/portal")
@@ -862,6 +887,20 @@ def _need_mail(request: Request):
     return u, addr
 
 
+def _box_access(request: Request, box: str = "", need: str = "read"):
+    """🔑 2.49: the own mailbox or a shared one – (user, own address, mailbox address, rights). 403 without the right."""
+    u, addr = _need_mail(request)
+    box = str(box or "").strip().lower()
+    if not box or box == addr.lower():
+        return u, addr, addr, set(mailshare.BOX_RIGHTS)
+    s = ctx.settings.all()
+    o = mailshare.owner_by_address(ctx.db, s, box)
+    r = mailshare.box_rights(ctx.db, s, u, box) if o else set()
+    if not o or need not in r:
+        raise HTTPError(403, "You have no permission for this mailbox.")
+    return u, addr, o["address"], r
+
+
 async def _box(addr: str, fn, *a):
     def work():
         with fwebmail.Box(addr, mailcfg.webmail_secret(ctx.db)) as b:
@@ -877,10 +916,21 @@ async def mail_me(request: Request):
     u, addr = _need_mail(request)
     s = ctx.settings.all()
     out = await _box(addr, lambda b: {"folders": b.folders(), "quota": b.quota()})
-    return {"address": addr, "name": u.get("display_name") or u["username"],
+    return {"address": addr, "name": u.get("display_name") or u["username"], "ref": f"u:{u['id']}",
             "aliases": mailcfg.sender_addresses(ctx.db, s, u["username"])[1:],      # 2.38: also the own aliases – selectable as sender
             "server": {"host": mailcfg.host_of(mailcfg.domains(s)[0]), "imap": 993, "smtps": 465, "submission": 587},
-            "dav": bool(s.get("mail.dav", True)) and fdav.available(), **out}
+            "dav": bool(s.get("mail.dav", True)) and fdav.available(),
+            # 🔑 2.49: shared mailboxes and mailboxes of others, every From the user may choose (own, „Send as“, „on behalf of“)
+            "boxes": await asyncio.to_thread(mailshare.boxes_for, ctx.db, s, u),
+            "send": await asyncio.to_thread(mailshare.send_options, ctx.db, s, u), "admin": is_admin(u), **out}
+
+
+@app.get("/api/mail/folders")
+async def mail_folders(request: Request, box: str = ""):
+    """🔑 2.49: folders of a shared mailbox (or the own one)."""
+    _, _, baddr, r = _box_access(request, box, "read")
+    out = await _box(baddr, lambda b: {"folders": b.folders(), "quota": b.quota()})
+    return {"address": baddr, "rights": [x for x in mailshare.BOX_RIGHTS if x in r], **out}
 
 
 def _sig_values(u, addr: str) -> Dict[str, str]:
@@ -917,21 +967,21 @@ async def mail_sig_delete(sid: int, request: Request):
 
 
 @app.get("/api/mail/list")
-async def mail_list(request: Request, folder: str = "INBOX", page: int = 0, q: str = ""):
-    _, addr = _need_mail(request)
-    return await _box(addr, lambda b: b.list(folder, max(0, page), 40, q))
+async def mail_list(request: Request, folder: str = "INBOX", page: int = 0, q: str = "", box: str = ""):
+    _, _, baddr, _ = _box_access(request, box, "read")
+    return await _box(baddr, lambda b: b.list(folder, max(0, page), 40, q))
 
 
 @app.get("/api/mail/msg")
-async def mail_msg(request: Request, folder: str, uid: int):
-    _, addr = _need_mail(request)
-    return await _box(addr, lambda b: b.message(folder, uid))
+async def mail_msg(request: Request, folder: str, uid: int, box: str = ""):
+    _, _, baddr, r = _box_access(request, box, "read")
+    return await _box(baddr, lambda b: b.message(folder, uid, mark="write" in r))     # read-only access leaves it unread
 
 
 @app.get("/api/mail/html")
-async def mail_html(request: Request, folder: str, uid: int, images: int = 0):
-    _, addr = _need_mail(request)
-    doc = await _box(addr, lambda b: b.html(folder, uid, bool(images)))
+async def mail_html(request: Request, folder: str, uid: int, images: int = 0, box: str = ""):
+    _, _, baddr, _ = _box_access(request, box, "read")
+    doc = await _box(baddr, lambda b: b.html(folder, uid, bool(images)))
     img = "data: https:" if images else "data:"
     return Response(doc, media_type="text/html; charset=utf-8", headers={
         "Content-Security-Policy": f"default-src 'none'; style-src 'unsafe-inline'; img-src {img}; font-src data:; "
@@ -940,9 +990,9 @@ async def mail_html(request: Request, folder: str, uid: int, images: int = 0):
 
 
 @app.get("/api/mail/att")
-async def mail_att(request: Request, folder: str, uid: int, part: int):
-    _, addr = _need_mail(request)
-    name, data = await _box(addr, lambda b: b.attachment(folder, uid, part))
+async def mail_att(request: Request, folder: str, uid: int, part: int, box: str = ""):
+    _, _, baddr, _ = _box_access(request, box, "read")
+    name, data = await _box(baddr, lambda b: b.attachment(folder, uid, part))
     from urllib.parse import quote
     return Response(data, media_type="application/octet-stream",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
@@ -951,10 +1001,12 @@ async def mail_att(request: Request, folder: str, uid: int, part: int):
 _WEBMAIL_SENT: Dict[str, List[float]] = {}
 
 
-async def _deliver(addr: str, frm: str, name: str, b: Dict[str, Any]) -> List[str]:
-    """Compose, send (limit 200 recipients/hour) and keep a copy in „Sent“ – webmail mails and 📅 invitations."""
+async def _deliver(addr: str, frm: str, name: str, b: Dict[str, Any], store: str = "", sender: Optional[Tuple[str, str]] = None) -> List[str]:
+    """Compose, send (limit 200 recipients/hour) and keep a copy in „Sent“ – webmail mails and 📅 invitations.
+    2.49: store = mailbox for the copy and the ↩ mark (a shared mailbox), sender = (name, address) for „on behalf of“."""
+    store = store or addr
     try:
-        msg, rcpts = fwebmail.compose(frm, name, b)
+        msg, rcpts = fwebmail.compose(frm, name, b, on_behalf=sender)
     except (fwebmail.MailboxError, ValueError) as e:
         raise HTTPError(400, str(e))
     # against spam from a taken-over account: at most 200 recipients per user and hour from the webmail
@@ -964,7 +1016,7 @@ async def _deliver(addr: str, frm: str, name: str, b: Dict[str, Any]) -> List[st
         raise HTTPError(429, "Sending limit reached (200 recipients per hour) – please try again later.")
     _WEBMAIL_SENT[addr] = sent + [now] * len(rcpts)
     try:
-        await asyncio.to_thread(fwebmail.send, addr, msg, rcpts)
+        await asyncio.to_thread(fwebmail.send, sender[1] if sender else frm, msg, rcpts)
     except fwebmail.MailboxError as e:
         raise HTTPError(400, str(e))
 
@@ -977,7 +1029,7 @@ async def _deliver(addr: str, frm: str, name: str, b: Dict[str, Any]) -> List[st
             except Exception:  # noqa: BLE001
                 pass
     try:
-        await _box(addr, after)
+        await _box(store, after)
     except HTTPError:
         pass
     return rcpts
@@ -989,10 +1041,25 @@ async def _deliver(addr: str, frm: str, name: str, b: Dict[str, Any]) -> List[st
 async def mail_send(request: Request):
     u, addr = _need_mail(request)
     b = await body(request)
-    frm = str(b.get("from") or addr).strip().lower()           # 2.38: send from an alias
-    if frm != addr and frm not in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), u["username"]):
-        raise HTTPError(400, "You cannot send from this address.")
     s = ctx.settings.all()
+    frm = str(b.get("from") or addr).strip().lower()           # 2.38: send from an alias
+    # 🔑 2.49: „Send as“ (From: the shared mailbox) and „Send on behalf of“ (From: the mailbox, Sender: the user)
+    opt = next((o for o in await asyncio.to_thread(mailshare.send_options, ctx.db, s, u) if o["address"] == frm), None)
+    if frm != addr and not opt:
+        raise HTTPError(400, "You cannot send from this address.")
+    mode = opt["mode"] if opt else "own"
+    me = u.get("display_name") or u["username"]
+    store, sender, name = addr, None, u.get("display_name") or ""
+    if mode in ("as", "behalf"):
+        owner = mailshare.owners(ctx.db, s).get(opt["ref"])
+        name = owner["name"] if owner else ""
+        if mode == "behalf":
+            sender = (me, addr)
+        if owner and "write" in mailshare.box_rights(ctx.db, s, u, owner["address"]) and s.get("mail.shared_sent_copy", True):
+            store = owner["address"]                         # like Exchange: the copy goes to „Sent“ of the shared mailbox
+    rb = str(b.get("reply_box") or "").strip().lower()
+    if b.get("reply_uid") and rb and rb != store:
+        b = {**b, "reply_uid": 0}                            # the ↩ mark only in the mailbox the copy goes to
     if s.get("mail.signature_force") and s.get("mail.signature"):     # 2.38: the server signature below every webmail mail
         srv = fwebmail.sig_render(s["mail.signature"], _sig_values(u, frm))
         if b.get("html"):
@@ -1000,8 +1067,11 @@ async def mail_send(request: Request):
             b["text"] = ""
         else:
             b["text"] = str(b.get("text") or "") + "\n\n" + htmlsafe.to_text(srv)
-    rcpts = await _deliver(addr, frm, u.get("display_name") or "", b)
-    return {"ok": True, "message": f"Gesendet an {len(rcpts)} Empfänger"}
+    rcpts = await _deliver(addr, frm, name, b, store=store, sender=sender)
+    if mode in ("as", "behalf"):
+        ctx.auth.audit("mail_send_as" if mode == "as" else "mail_send_behalf", u["username"], f"{frm} → {len(rcpts)}", ip_of(request))
+    word = {"as": f" als {frm}", "behalf": f" im Auftrag von {frm}"}.get(mode, "")
+    return {"ok": True, "message": f"Gesendet{word} an {len(rcpts)} Empfänger"}
 
 
 # ---------------------------------------------------------------- 📅 calendar & 👤 contacts (2.38, CalDAV/CardDAV via Radicale)
@@ -1015,6 +1085,11 @@ DAV_METHODS = ["GET", "HEAD", "PUT", "POST", "DELETE", "OPTIONS", "PROPFIND", "P
 def _dav() -> "fdav.Dav":
     if not getattr(ctx, "dav", None):
         ctx.dav = fdav.Dav(DATA)
+        try:                                     # 🔑 2.49: CalDAV clients see the calendars shared with them, too
+            from . import davrights
+            davrights.HOOK = lambda user, path: mailshare.dav_permission(ctx.db, ctx.settings.all(), user, path)
+        except Exception:  # noqa: BLE001 – without radicale nothing to hook
+            pass
     return ctx.dav
 
 
@@ -1030,6 +1105,21 @@ def _need_dav(request: Request):
     if not fdav.available():
         raise HTTPError(503, "Calendar and contacts need the Python package radicale – please run the update.")
     return u, addr
+
+
+def _cal_access(request: Request, cal: str = "", need: str = "read"):
+    """🔑 2.49: own calendar or a shared one – (user, own address, DAV user, (organizer address, name), rights)."""
+    u, addr = _need_dav(request)
+    cal = str(cal or "").strip()
+    if not cal or cal in (f"u:{u['id']}", u["username"]) or cal.lower() == addr.lower():
+        return u, addr, u["username"], (addr, u.get("display_name") or u["username"]), set(mailshare.CAL_RIGHTS)
+    s = ctx.settings.all()
+    own = mailshare.owners(ctx.db, s)
+    o = own.get(cal) or next((x for x in own.values() if x["dav"].lower() == cal.lower() or x["address"] == cal.lower()), None)
+    r = mailshare.cal_rights(ctx.db, s, u, o["ref"]) if o else set()
+    if not o or need not in r:
+        raise HTTPError(403, "You have no permission for this calendar.")
+    return u, addr, o["dav"], (o["address"], o["name"]), r
 
 
 async def _davcall(fn, *a):
@@ -1101,6 +1191,10 @@ async def dav_gate(request: Request, path: str = ""):
         "content-type", "depth", "destination", "overwrite", "if-match", "if-none-match", "prefer", "brief", "accept", "if")}
     try:
         await asyncio.to_thread(_dav().ensure, user)
+        first = path.strip("/").split("/")[0] if path.strip("/") else ""
+        if first and first.lower() != user.lower() and fdav.USER_RE.fullmatch(first) and \
+                await asyncio.to_thread(mailshare.dav_permission, ctx.db, ctx.settings.all(), user, first):
+            await asyncio.to_thread(_dav().ensure, first)      # 2.49: a shared calendar that was never opened yet
         st, rh, out = await asyncio.to_thread(_dav().call, request.method, "/" + path, user, data, hdrs, "/dav",
                                               request.url.query, request.url.scheme, request.headers.get("host", "localhost"))
     except fdav.DavError as e:
@@ -1190,8 +1284,8 @@ async def mail_contacts_export(request: Request):
 
 
 @app.get("/api/mail/calendar")
-async def mail_calendar(request: Request, start: str, end: str):
-    u, _ = _need_dav(request)
+async def mail_calendar(request: Request, start: str, end: str, cal: str = ""):
+    _, _, dav_user, _, _ = _cal_access(request, cal, "read")
     try:
         a = datetime.fromisoformat(start.replace("Z", "+00:00"))
         z = datetime.fromisoformat(end.replace("Z", "+00:00"))
@@ -1200,60 +1294,76 @@ async def mail_calendar(request: Request, start: str, end: str):
     a, z = (a if a.tzinfo else a.astimezone()), (z if z.tzinfo else z.astimezone())
     if (z - a).days > 400:
         raise HTTPError(400, "At most one year at a time.")
-    return {"items": await _davcall(_dav().events, u["username"], a, z)}
+    return {"items": await _davcall(_dav().events, dav_user, a, z)}
+
+
+@app.get("/api/mail/calendars")
+async def mail_calendars(request: Request):
+    """🔑 2.49: the own calendar and every calendar shared with the user (with the rights)."""
+    u, _ = _need_dav(request)
+    base = _web_base().rstrip("/")
+    items = await asyncio.to_thread(mailshare.calendars_for, ctx.db, ctx.settings.all(), u)
+    return {"items": [{**c, "caldav": f"{base}/dav/{c['dav']}/{fdav.CAL}/"} for c in items]}
 
 
 @app.get("/api/mail/calendar/export")
-async def mail_calendar_export(request: Request):
-    u, _ = _need_dav(request)
-    text = await _davcall(_dav().raw_calendar, u["username"])
+async def mail_calendar_export(request: Request, cal: str = ""):
+    _, _, dav_user, _, _ = _cal_access(request, cal, "read")
+    text = await _davcall(_dav().raw_calendar, dav_user)
     return Response(text, media_type="text/calendar; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="kalender.ics"'})
 
 
-async def _invite(u, addr: str, ev: Dict[str, Any], method: str, rcpts: List[Dict[str, Any]], note: str = "") -> int:
-    """📅 iMIP: one mail with text/calendar;method=… to the attendees (Outlook, Gmail, Apple, Thunderbird show the buttons)."""
+async def _invite(u, addr: str, ev: Dict[str, Any], method: str, rcpts: List[Dict[str, Any]], note: str = "",
+                  org: Optional[Tuple[str, str]] = None) -> int:
+    """📅 iMIP: one mail with text/calendar;method=… to the attendees (Outlook, Gmail, Apple, Thunderbird show the buttons).
+    2.49: org = organizer of a shared calendar – the mail goes out „on behalf of“ it."""
+    me = (u.get("display_name") or u["username"], addr)
+    if org and org[0].lower() != addr.lower():
+        addr, name, sender = org[0], org[1], me
+    else:
+        name, sender = me[0], None
     to = [a["email"] for a in rcpts if fdav.EMAIL_RE.match(str(a.get("email") or "")) and a["email"].lower() != addr.lower()]
     if not to:
         return 0
-    name = u.get("display_name") or u["username"]
     cal = fdav.ical(ev, (addr, name), method)
     when = str(ev.get("start") or "")[:16].replace("T", " ")
     word = {"REQUEST": "Einladung" if not ev.get("sequence") else "Geänderte Einladung", "CANCEL": "Abgesagt"}[method]
     text = f"{word}: {ev.get('summary')}\nWann: {when}\n" + (f"Wo: {ev['location']}\n" if ev.get("location") else "") + \
            (f"\n{ev['description']}\n" if ev.get("description") else "") + (f"\n{note}\n" if note else "") + \
            f"\nOrganisator: {name} <{addr}>\n"
-    await _deliver(addr, addr, name, {"to": ", ".join(to), "subject": f"{word}: {ev.get('summary')} ({when})", "text": text,
-                                     "ics": {"method": method, "text": cal}})
+    await _deliver(me[1], addr, name, {"to": ", ".join(to), "subject": f"{word}: {ev.get('summary')} ({when})", "text": text,
+                                       "ics": {"method": method, "text": cal}}, store=me[1], sender=sender)
     return len(to)
 
 
 @app.post("/api/mail/calendar")
 async def mail_event_save(request: Request):
-    u, addr = _need_dav(request)
     b = await body(request)
+    u, addr, dav_user, org, _ = _cal_access(request, str(b.get("cal") or ""), "write")
     ev = b.get("event") if isinstance(b.get("event"), dict) else b
-    old = await _davcall(_dav().event, u["username"], str(ev.get("uid") or "")) if ev.get("uid") else None
-    saved, _ = await _davcall(_dav().event_save, u["username"], ev, (addr, u.get("display_name") or u["username"]))
+    ev = {k: v for k, v in ev.items() if k != "cal"}
+    old = await _davcall(_dav().event, dav_user, str(ev.get("uid") or "")) if ev.get("uid") else None
+    saved, _ = await _davcall(_dav().event_save, dav_user, ev, org)
     n = 0
     if b.get("notify", True) and saved.get("attendees"):
-        n = await _invite(u, addr, saved, "REQUEST", saved["attendees"])
+        n = await _invite(u, addr, saved, "REQUEST", saved["attendees"], org=org)
         gone = [a for a in (old or {}).get("attendees", []) if a["email"].lower() not in {x["email"].lower() for x in saved["attendees"]}]
         if gone:
-            await _invite(u, addr, {**saved, "attendees": gone}, "CANCEL", gone)
+            await _invite(u, addr, {**saved, "attendees": gone}, "CANCEL", gone, org=org)
     return {"ok": True, "item": saved, "message": f"Gespeichert – Einladung an {n} Teilnehmer gesendet" if n else "Gespeichert"}
 
 
 @app.delete("/api/mail/calendar/{uid}")
-async def mail_event_delete(uid: str, request: Request, notify: int = 1):
-    u, addr = _need_dav(request)
-    ev = await _davcall(_dav().event, u["username"], uid)
+async def mail_event_delete(uid: str, request: Request, notify: int = 1, cal: str = ""):
+    u, addr, dav_user, org, _ = _cal_access(request, cal, "delete")
+    ev = await _davcall(_dav().event, dav_user, uid)
     if not ev:
         raise HTTPError(404, "No such event.")
-    mine = not ev.get("organizer") or ev["organizer"]["email"].lower() in {a.lower() for a in mailcfg.sender_addresses(
-        ctx.db, ctx.settings.all(), u["username"])}
+    own = {a.lower() for a in mailcfg.sender_addresses(ctx.db, ctx.settings.all(), u["username"])} | {org[0].lower()}
+    mine = not ev.get("organizer") or ev["organizer"]["email"].lower() in own
     if notify and mine and ev.get("attendees"):
-        await _invite(u, addr, {**ev, "sequence": ev["sequence"] + 1}, "CANCEL", ev["attendees"])
-    await _davcall(_dav().event_delete, u["username"], uid)
+        await _invite(u, addr, {**ev, "sequence": ev["sequence"] + 1}, "CANCEL", ev["attendees"], org=org)
+    await _davcall(_dav().event_delete, dav_user, uid)
     return {"ok": True}
 
 
@@ -1302,9 +1412,12 @@ async def mail_invite_respond(request: Request):
 
 @app.post("/api/mail/act")
 async def mail_act(request: Request):
-    _, addr = _need_mail(request)
     b = await body(request)
     folder, uids, act = str(b.get("folder") or "INBOX"), [int(x) for x in (b.get("uids") or [])][:500], str(b.get("action") or "")
+    _, _, addr, rights = _box_access(request, str(b.get("box") or ""), "read")
+    need = {"delete": {"delete"}, "move": {"write", "delete"}, "spam": {"write", "delete"}, "inbox": {"write", "delete"}}.get(act, {"write"})
+    if not need <= rights:
+        raise HTTPError(403, "You have no permission for this in this mailbox.")
     if not uids:
         raise HTTPError(400, "Nothing selected.")
     if act in ("seen", "unseen", "flag", "unflag"):
@@ -1322,6 +1435,122 @@ async def mail_act(request: Request):
         await _box(addr, mv)
         return {"ok": True}
     raise HTTPError(400, "Unknown action.")
+
+
+# ---------------------------------------------------------------- 🔑 permissions, shared mailboxes and groups (2.49, mailshare.py)
+def _share_target(request: Request, kind: str, ref: str):
+    u, addr = _need_mail(request)
+    if kind not in mailshare.RIGHTS or not mailshare.REF_RE.fullmatch(str(ref or "")):
+        raise HTTPError(400, "Invalid mailbox or calendar.")
+    s = ctx.settings.all()
+    o = mailshare.owners(ctx.db, s).get(ref)
+    if not o:
+        raise HTTPError(404, "No such mailbox.")
+    if not mailshare.can_manage(ctx.db, s, u, kind, ref, is_admin(u)):
+        raise HTTPError(403, "Only the owner (or someone with „manage“) gives permissions here.")
+    return u, s, o
+
+
+@app.get("/api/mail/shares")
+async def mail_shares(request: Request, kind: str = "box", ref: str = ""):
+    """Who may do what in a mailbox or calendar – plus the people and groups that can be chosen."""
+    u, s, o = _share_target(request, kind, ref)
+    people = [{"grantee": f"u:{b['id']}", "label": (b["display_name"] + f" ({b['username']})") if b["display_name"] else b["username"],
+               "address": b["address"]} for b in mailcfg.mailboxes(ctx.db, s)["boxes"] if b["address"] and not b["disabled"]
+              and f"u:{b['id']}" != ref]
+    gr = [{"grantee": f"g:{g['id']}", "label": "👥 " + g["name"], "members": len(g["members"])} for g in mailshare.groups(ctx.db)]
+    return {"kind": kind, "ref": ref, "owner": {"address": o["address"], "name": o["name"], "kind": o["kind"]},
+            "grants": mailshare.grants(ctx.db, s, kind, ref), "rights": list(mailshare.RIGHTS[kind]),
+            "presets": [{"id": i, "label": l, "rights": r} for i, l, r in mailshare.PRESETS[kind]],
+            "people": people, "groups": gr}
+
+
+@app.post("/api/mail/shares")
+async def mail_share_set(request: Request):
+    b = await body(request)
+    kind, ref, grantee = str(b.get("kind") or ""), str(b.get("ref") or ""), str(b.get("grantee") or "")
+    u, s, o = _share_target(request, kind, ref)
+    before = {g["grantee"]: g["rights"] for g in mailshare.grants(ctx.db, s, kind, ref)}.get(grantee, [])
+    try:
+        r = mailshare.set_grant(ctx.db, kind, ref, grantee, b.get("rights") or [], u["username"])
+    except mailshare.ShareError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mail_share", u["username"], f"{kind} {o['address']} → {grantee}: {','.join(r) or '–'}", ip_of(request))
+    if kind == "box" and ("send_as" in r) != ("send_as" in before):
+        _mail_users_changed()                       # mail programs: Postfix learns who may send as this mailbox
+    return {"ok": True, "rights": r, "grants": mailshare.grants(ctx.db, s, kind, ref),
+            "message": "Berechtigung gespeichert" if r else "Berechtigung entfernt"}
+
+
+@app.get("/api/admin/mail/shared")
+async def admin_mail_shared(request: Request):
+    need_admin(request)
+    s = ctx.settings.all()
+    return {"items": await asyncio.to_thread(mailshare.shared_list, ctx.db, s), "groups": await asyncio.to_thread(mailshare.groups, ctx.db),
+            "users": [{"id": b["id"], "username": b["username"], "display_name": b["display_name"], "address": b["address"]}
+                      for b in mailcfg.mailboxes(ctx.db, s)["boxes"] if b["address"]],
+            "domain": (mailcfg.domains(s) or [""])[0]}
+
+
+@app.post("/api/admin/mail/shared")
+async def admin_mail_shared_add(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        item = await asyncio.to_thread(mailshare.shared_create, ctx.db, ctx.settings.all(), str(b.get("local") or ""),
+                                       str(b.get("name") or ""), u["username"])
+    except mailshare.ShareError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mail_shared_added", u["username"], item["address"], ip_of(request))
+    _mail_users_changed()
+    return {"ok": True, "item": item, "message": f"Freigegebenes Postfach {item['address']} angelegt"}
+
+
+@app.post("/api/admin/mail/shared/{sid}")
+async def admin_mail_shared_edit(sid: int, request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        mailshare.shared_update(ctx.db, sid, b)
+    except mailshare.ShareError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mail_shared_changed", u["username"], f"#{sid}", ip_of(request))
+    if "disabled" in b:
+        _mail_users_changed()
+    return {"ok": True}
+
+
+@app.delete("/api/admin/mail/shared/{sid}")
+async def admin_mail_shared_delete(sid: int, request: Request):
+    u = need_admin(request)
+    if not mailshare.shared_delete(ctx.db, sid):
+        raise HTTPError(404, "No such shared mailbox.")
+    ctx.auth.audit("mail_shared_deleted", u["username"], f"#{sid}", ip_of(request))
+    _mail_users_changed()
+    return {"ok": True, "message": "Postfach entfernt – die Mails bleiben auf dem Server, bis das Verzeichnis gelöscht wird"}
+
+
+@app.post("/api/admin/mail/groups")
+async def admin_mail_group_save(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        g = mailshare.group_save(ctx.db, b)
+    except mailshare.ShareError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mail_group_saved", u["username"], f"{g['name']} ({len(g['members'])})", ip_of(request))
+    _mail_users_changed()
+    return {"ok": True, "item": g}
+
+
+@app.delete("/api/admin/mail/groups/{gid}")
+async def admin_mail_group_delete(gid: int, request: Request):
+    u = need_admin(request)
+    if not mailshare.group_delete(ctx.db, gid):
+        raise HTTPError(404, "No such group.")
+    ctx.auth.audit("mail_group_deleted", u["username"], f"#{gid}", ip_of(request))
+    _mail_users_changed()
+    return {"ok": True}
 
 
 @app.get("/portal/rss.xml")

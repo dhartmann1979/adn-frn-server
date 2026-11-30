@@ -67,7 +67,7 @@ class Dav:
                     except OSError:
                         pass
                     conf = rc.load([])
-                    conf.update({"auth": {"type": "http_x_remote_user"}, "rights": {"type": "owner_only"},
+                    conf.update({"auth": {"type": "http_x_remote_user"}, "rights": {"type": "frnadn.davrights"},   # 2.49: + shared calendars
                                  "storage": {"filesystem_folder": str(self.folder)}, "web": {"type": "none"},
                                  "logging": {"level": "warning", "mask_passwords": "True"}}, "adn-frn-server", privileged=True)
                     logging.getLogger("radicale").setLevel(logging.WARNING)

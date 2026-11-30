@@ -163,9 +163,10 @@ class Box:
             raise MailboxError("Message not found")
         return email.message_from_bytes(raw, policy=email.policy.default)
 
-    def message(self, folder: str, uid: int) -> Dict[str, Any]:
-        msg = self._fetch(folder, uid, readonly=False)
-        self.imap.uid("STORE", str(int(uid)), "+FLAGS", "(\\Seen)")
+    def message(self, folder: str, uid: int, mark: bool = True) -> Dict[str, Any]:
+        msg = self._fetch(folder, uid, readonly=not mark)
+        if mark:                                      # 2.49: a read-only shared mailbox stays unread
+            self.imap.uid("STORE", str(int(uid)), "+FLAGS", "(\\Seen)")
         text, has_html = "", False
         body = msg.get_body(preferencelist=("plain",))
         if body is not None:
@@ -284,7 +285,8 @@ def _addrs(v: str) -> List[str]:
     return out
 
 
-def compose(sender: str, sender_name: str, d: Dict[str, Any]) -> Tuple[EmailMessage, List[str]]:
+def compose(sender: str, sender_name: str, d: Dict[str, Any], on_behalf: Optional[Tuple[str, str]] = None) -> Tuple[EmailMessage, List[str]]:
+    """on_behalf=(name, address): 2.49 „on behalf of“ – From is the mailbox, Sender the person who wrote it (RFC 5322 3.6.2)."""
     to, cc, bcc = _addrs(d.get("to")), _addrs(d.get("cc")), _addrs(d.get("bcc"))
     if not to and not cc and not bcc:
         raise MailboxError("Please enter a recipient.")
@@ -292,6 +294,8 @@ def compose(sender: str, sender_name: str, d: Dict[str, Any]) -> Tuple[EmailMess
         raise MailboxError("At most 50 recipients.")
     m = EmailMessage()
     m["From"] = formataddr((sender_name, sender)) if sender_name else sender
+    if on_behalf and on_behalf[1].lower() != sender.lower():
+        m["Sender"] = formataddr(on_behalf) if on_behalf[0] else on_behalf[1]
     if to:
         m["To"] = ", ".join(to)
     if cc:

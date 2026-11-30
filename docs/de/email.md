@@ -1,5 +1,5 @@
 <!-- n8logo -->
-<p align="center"><img src="../images/n8logos/frn-logo.png" alt="ADN-FRN-Server" width="340"></p>
+<p align="center"><img src="../images/n8logos/mail-logo.png" alt="N8 Mail" width="340"></p>
 <!-- /n8logo -->
 
 # ✉️ E-Mail (N8 Mail)
@@ -18,8 +18,11 @@ Seit **2.25.0** bringt der ADN-FRN-Server ein eigenes **Postfachsystem** mit: **
 - **Webmail** im Dashboard (Menüpunkt **✉️ Mail**) und **Mailprogramme** (IMAPS/SMTPS).
 - Seit **2.38**: formatiertes Schreiben (**N8 Editor**), **Signaturen auf dem Server**, **freie Aliase je Benutzer**, **Rechtsklickmenü**,
   **📅 Kalender und 👤 Kontakte** (CalDAV/CardDAV) mit **Outlook-kompatiblen Einladungen**.
+- Seit **2.49**: **Webmailer in Outlook-Optik** (App-Leiste, Menüband, Ordnerbaum, Lesebereich), **🔑 Postfach- und Kalenderfreigaben**
+  mit Rechtemanagement für Benutzer, Gruppen und alle, **👥 freigegebene (virtuelle) Postfächer** wie `team@`, **Senden als** und
+  **Senden im Auftrag von** – und **N8 Mail als eigene App** unter `/mail` mit eigenem Logo und Icon-Set.
 
-<p align="center"><img src="../images/webmail.png" alt="Webmail" width="95%"></p>
+<p align="center"><img src="../images/n8mail.png" alt="N8 Mail in Outlook-Optik" width="95%"></p>
 
 ## Einrichten – Reihenfolge
 
@@ -202,7 +205,29 @@ DMARC, BIMI, MTA-STS + TLS-RPT, SRV für Mailprogramme (`_imaps`, `_submissions`
 Jeder Wert mit **📋 Kopieren**, je Domain **📋 Alles kopieren** und **⬇ Zonendatei** (BIND-Format). **🔎 DNS jetzt prüfen** fragt die
 Nameserver des Servers: ✓ gesetzt · ≠ weicht ab (Maus drüber zeigt, was eingetragen ist) · fehlt.
 
-## ✉️ Webmail
+## ✉️ Webmail (N8 Mail)
+
+### 🪟 Outlook-Optik (seit 2.49)
+
+Der Webmailer sieht aus und bedient sich wie Outlook – unter der gewohnten **ADN-FRN-Kopfzeile**:
+
+- **App-Leiste** ganz links: das **N8-Mail-Logo**, darunter **✉️ Mail · 📅 Kalender · 👤 Kontakte** und **✍️ Signaturen**.
+- **Menüband „Start“** mit Gruppen wie in Outlook: **Neue E-Mail** · *Löschen* (Löschen, Spam, Verschieben) · *Antworten*
+  (Antworten, Allen antworten, Weiterleiten) · *Markierungen* (Gelesen/Ungelesen, Kennzeichnen) · *Postfach* (🔑 Berechtigungen,
+  Aktualisieren) – dazu rechts die **Suche**. Was im geöffneten Postfach nicht erlaubt ist, ist ausgegraut.
+- **Ordnerbaum**: zuerst das eigene Postfach, darunter jedes **freigegebene Postfach** (👥) und jedes Postfach, das dir jemand freigegeben
+  hat (👤) – aufklappbar, mit ungelesenen Nachrichten. Rechtsklick auf ein Postfach: *Neue E-Mail aus diesem Postfach*, *Berechtigungen …*,
+  *Kalender freigeben …*.
+- **Nachrichtenliste** gruppiert nach **Heute · Gestern · Diese Woche · Letzte Woche · Früher in diesem Monat · Älter**, mit farbigem
+  Kürzel des Absenders (beim Darüberfahren wird es zum Auswahlkästchen), Filter **Alle · Ungelesen · ⭐**; Ungelesenes hat einen blauen Rand.
+- **Lesebereich** rechts mit Absender-Kürzel, SPF/DKIM/DMARC, Anhängen als Kacheln und ↩ ↩↩ ↪ ⋯. Ist nichts ausgewählt, zeigt er das
+  **N8-Mail-Logobanner**.
+- Auf dem Handy wird die App-Leiste zur Zeile oben, das Menüband zeigt nur Symbole.
+
+<p align="center"><img src="../images/n8mail-lesen.png" alt="Lesebereich" width="95%"></p>
+<p align="center"><img src="../images/n8mail-mobil.png" alt="N8 Mail auf dem Handy" width="30%"></p>
+
+### Funktionen
 
 - Ordner (Posteingang, Entwürfe, Gesendet, Spam, Papierkorb) mit ungelesenen Nachrichten, Speicherbalken, Suche, Seiten.
 - Lesen als Text oder **HTML in einem abgeschotteten Rahmen** (keine Skripte, keine Formulare, **Bilder aus dem Internet erst auf Knopfdruck**,
@@ -249,9 +274,87 @@ Nameserver des Servers: ✓ gesetzt · ≠ weicht ab (Maus drüber zeigt, was ei
 - **Im Editor:** Ausschneiden, Kopieren, Einfügen, Formate, Schriftart, Größe, Ausrichtung, Bild (Größe, Lage), Link.
 - **Im Kalender und bei Kontakten:** Neuer Termin, Bearbeiten, Mail an die Teilnehmer, Duplizieren, Löschen, Mail schreiben, Einladen.
 
+## 🔑 Freigaben, freigegebene Postfächer und „Senden als“ (seit 2.49)
+
+N8 Mail kennt jetzt ein **Rechtemanagement wie Exchange/Outlook**. Freigeben lassen sich **Postfächer** und **Kalender** – an einzelne
+**Benutzer**, an **Gruppen** oder an **alle Benutzer**. Die Rechte mehrerer Freigaben (z. B. persönlich und über eine Gruppe) addieren sich.
+
+### Rechte
+
+| Recht | Postfach | Kalender |
+|---|---|---|
+| 👁 **Lesen** | Postfach öffnen und Mails lesen (bleiben dabei ungelesen, wenn *Ändern* fehlt) | Termine sehen |
+| ✏️ **Ändern** | gelesen/ungelesen, kennzeichnen | Termine anlegen und ändern |
+| 🗑 **Löschen** | löschen; zusammen mit *Ändern* auch verschieben und Spam | Termine löschen |
+| 📤 **Senden als** | `Von:` ist das Postfach – auch im Mailprogramm (SMTP) | – |
+| ✉️ **Senden im Auftrag** | `Von:` ist das Postfach, `Sender:` du – Outlook zeigt „X im Auftrag von Y“ | – |
+| 🔑 **Rechte verwalten** | selbst Berechtigungen vergeben | selbst Berechtigungen vergeben |
+
+Wie in Outlook gibt es **Berechtigungsstufen** als Abkürzung: Postfach **Prüfer** (lesen), **Autor** (+ ändern), **Bearbeiter** (+ löschen),
+**Vollzugriff** (+ Rechte verwalten); Kalender **Prüfer**, **Bearbeiter**, **Besitzer**. Einzelne Häkchen bleiben möglich (*Benutzerdefiniert*).
+Der Besitzer eines Postfachs hat immer alle Rechte. **Admins** verwalten alle Freigaben, bekommen aber **keinen** Zugriff auf fremde Inhalte,
+nur weil sie Admin sind.
+
+### 🔑 Eigenes Postfach oder eigenen Kalender freigeben
+
+Im Webmailer **Menüband → 🔑 Berechtigungen** (oder Rechtsklick auf das Postfach → *Berechtigungen …*). Person, Gruppe oder *Alle Benutzer*
+wählen, Stufe wählen, **＋ Hinzufügen**. Änderungen gelten sofort; 🗑 entfernt eine Freigabe.
+
+<p align="center"><img src="../images/n8mail-berechtigungen.png" alt="Postfach-Berechtigungen" width="80%"></p>
+
+Wer Zugriff hat, sieht das Postfach im **Ordnerbaum** unter dem eigenen – mit allen Ordnern:
+
+<p align="center"><img src="../images/n8mail-freigegeben.png" alt="Freigegebenes Postfach im Ordnerbaum" width="95%"></p>
+
+### 👥 Freigegebene (virtuelle) Postfächer
+
+**Admin → ✉️ E-Mail → 👥 Freigegebene Postfächer.** Ein freigegebenes Postfach (z. B. `team@`, `info@`, `qsl@`) ist ein echtes Postfach auf dem
+Mailserver – mit Aliasen auf allen Mail-Domains –, aber **ohne eigene Anmeldung**: Dovecot bekommt den Hash eines zufälligen Geheimnisses,
+das niemand kennt. Geöffnet wird es nur über das Dashboard, mit den vergebenen Rechten. Je Postfach: 🔑 Berechtigungen, 📅 Kalender
+freigeben, ✏️ umbenennen, ⏸ ausschalten (dann nimmt der Mailserver keine Mails mehr an und niemand sieht es), 🗑 löschen (die Berechtigungen
+verschwinden, die Mails bleiben auf der Platte). Die Adresse darf kein Benutzername, keine Rollenadresse und kein vorhandener Alias sein.
+
+**👪 Gruppen** (gleiche Seite): Namen, Beschreibung, Mitglieder per Häkchen. Eine Freigabe an die Gruppe gilt für alle Mitglieder – wer
+dazukommt oder geht, bekommt oder verliert die Rechte sofort.
+
+<p align="center"><img src="../images/admin-mail-freigegeben.png" alt="Freigegebene Postfächer und Gruppen" width="95%"></p>
+
+### 📤 Senden als und Senden im Auftrag von
+
+Im Fenster **Neue E-Mail** zeigt **Von** alle Adressen, die du benutzen darfst: die eigenen, die Aliase, Postfächer mit **Senden als** und
+Postfächer mit **Senden im Auftrag** (*Dein Name – im Auftrag von Team …*). Antwortest du in einem freigegebenen Postfach, ist es schon vorgewählt.
+
+<p align="center"><img src="../images/n8mail-senden-als.png" alt="Absender wählen: Senden als und im Auftrag von" width="80%"></p>
+
+- **Senden als**: `Von: Team N8schicht <team@…>` – der Empfänger sieht nur das Postfach. Die Kopie landet wie bei Exchange in
+  **„Gesendet“ des freigegebenen Postfachs** (wenn du dort *Ändern* darfst), sonst in deinem.
+- **Senden im Auftrag**: `Von: Team N8schicht <team@…>`, `Sender: Dein Name <du@…>` (RFC 5322) – Outlook zeigt „Dein Name im Auftrag von Team“.
+- **Mailprogramme**: *Senden als* gilt auch per SMTP (Thunderbird, Outlook, Handy) – Postfix bekommt die Liste in `smtpd_sender_login_maps`,
+  ohne das Recht lehnt er den Absender ab (`reject_sender_login_mismatch`).
+- Jeder Versand *als* oder *im Auftrag* steht im **Protokoll** (`mail_send_as`, `mail_send_behalf`).
+
+### 📅 Kalender freigeben
+
+Im Kalender: **Menüband → 🔑 Kalender freigeben** (oder Rechtsklick auf einen Kalender links). Links stehen **Meine Kalender** und
+**Freigegebene Kalender** mit Farbe und Häkchen – die angehakten Kalender erscheinen übereinander in der Monatsansicht (👁 = nur lesen).
+Ein neuer Termin fragt, in welchen Kalender er soll; in einem fremden Kalender ist dessen Besitzer der **Organisator**, Einladungen gehen
+**im Auftrag** des Besitzers hinaus.
+
+<p align="center"><img src="../images/n8mail-kalender.png" alt="Eigene und freigegebene Kalender" width="95%"></p>
+<p align="center"><img src="../images/n8mail-kalender-freigeben.png" alt="Kalender-Berechtigungen" width="80%"></p>
+
+**CalDAV-Programme** (Thunderbird, iPhone, DAVx⁵) sehen freigegebene Kalender auch: unter `https://<domain>/dav/<besitzer>/calendar/`
+(Rechtsklick auf den Kalender → *CalDAV-Adresse* kopiert sie) – mit **Lesen** nur lesend, mit **Ändern** auch schreibend. Kontakte bleiben privat.
+
+### ✉️ N8 Mail als eigene App: `/mail`
+
+`https://<domain>/mail` öffnet direkt den Webmailer – mit **eigenem Namen „N8 Mail“ und N8-Mail-Logo** in der ADN-FRN-Kopfzeile, eigenem
+**Icon-Set** (Favicon, Apple-Touch-Icon, 192/512 px) und eigenem **Web-App-Manifest**: auf dem Handy *Zum Home-Bildschirm* legt
+„N8 Mail“ als App ab. Auch im Dashboard zeigt der Browser-Tab im Menüpunkt **✉️ Mail** das N8-Mail-Symbol.
+
 ## 📅 Kalender & 👤 Kontakte (seit 2.38)
 
-Jedes Postfach hat einen **Kalender** und ein **Adressbuch**. Im Webmail oben in der Seitenleiste: **✉️ Mail · 📅 Kalender · 👤 Kontakte**.
+Jedes Postfach hat einen **Kalender** und ein **Adressbuch**. Im Webmail in der App-Leiste links: **✉️ Mail · 📅 Kalender · 👤 Kontakte**.
 Die Daten liegen auf dem Server und sind dieselben wie in **Thunderbird, iPhone/iPad/Mac, Android (DAVx⁵) und Outlook**.
 
 ### 📅 Kalender
@@ -347,6 +450,14 @@ Thunderbird & Co. die Einstellungen von selbst.
   (`http_x_remote_user`) und lässt jeden nur an die eigenen Sammlungen (`owner_only`). Daten: `<daten>/dav/` (700, im 💾 Backup).
   Abschaltbar unter Admin → 📮 Mailserver → *Kalender und Kontakte (CalDAV/CardDAV)*. Modul `frnadn/dav.py`, API
   `/api/mail/contacts`, `/api/mail/calendar`, `/api/mail/invite`, `/api/mail/dav`.
+- **Freigaben** (2.49): Modul `frnadn/mailshare.py`, Tabellen `mail_shared` (freigegebene Postfächer), `mail_groups`/`mail_group_members`
+  und `mail_perms` (`kind` box/cal, `target` `u:<id>`/`s:<id>`, `grantee` `u:<id>`/`g:<id>`/`*`, `rights`). Der Webmailer öffnet fremde
+  Postfächer wie das eigene über den Dovecot-Master-Zugang – erst nachdem das Dashboard das Recht geprüft hat. Freigegebene Postfächer
+  stehen in `spec.json` unter `mailboxes` (Hash eines Zufallsgeheimnisses), *Senden als* unter `senders` (mehrere Logins je Adresse,
+  kommagetrennt in `smtpd_sender_login_maps`). Radicale nutzt statt `owner_only` den Rechte-Baustein `frnadn/davrights.py`
+  (eigene Sammlungen wie bisher, fremde Kalender nach `mail_perms`). API: `/api/mail/shares`, `/api/mail/folders`, `/api/mail/calendars`,
+  `?box=` bei `/api/mail/list|msg|html|att`, `box` bei `/api/mail/act`, `?cal=`/`cal` beim Kalender, Admin `/api/admin/mail/shared`,
+  `/api/admin/mail/groups`. Die gleichen Funktionen (`boxes_for`, `box_rights`, `cal_rights`, `send_options`) stehen auch für ActiveSync bereit.
 
 <!-- n8family -->
 ---
