@@ -39,7 +39,7 @@ als root** `scripts/n8-admin.sh keepalive`:
 | Was | Wie |
 |---|---|
 | **Dashboard** | antwortet es auf `/api/info`? |
-| **Java-FRN-Server** | läuft er (`/api/n8/health`, nur lokal erreichbar) **und** nimmt er Verbindungen auf seinem FRN-Port an? |
+| **Java-FRN-Server** | läuft er (`/api/n8/health`, nur lokal erreichbar) **und** lauscht er auf seinem FRN-Port? Seit **2.47.2** fragt der Keep-Alive dafür nur den Kernel (`ss`, sonst `/proc/net/tcp`) und baut **keine** Verbindung mehr auf – eine Verbindung ohne Anmeldung protokolliert der Java-Server als *„Client behaviour not FRN protocol compliant (no input)“*. Das Dashboard erkennt den lauschenden Port ebenfalls über den Kernel, nicht nur über die Startzeile in `server.log` (die rollt stündlich) |
 | **Neustart** | nach **3 Minuten** krank (sofort bei `failed`), **höchstens 4× je Stunde** – danach „aufgegeben“ im Protokoll |
 | **Internet-Ausfall** | 1.1.1.1, 9.9.9.9 und github.com (Port 443) nicht erreichbar → keine sinnlosen Neustarts; ist das Netz nach mindestens 60 s wieder da, wird der FRN-Server einmal neu gestartet, damit er sich sofort wieder am SystemManager meldet |
 | **Heartbeat** | optional jede Minute ein Ping an Uptime Kuma („Push“) oder Healthchecks.io, bei Fehlern an die Fehler-Adresse |

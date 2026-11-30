@@ -80,7 +80,7 @@ def test_services_and_perms_api(app_mod, tmp_path):
         assert c.post("/api/admin/crashes/ack", json={"all": True}, headers={"X-N8": "1"}).json()["unacked"] == 0
         assert c.post("/api/admin/crashes/delete", json={"all": True}, headers={"X-N8": "1"}).json()["total"] == 0
     conf = (ROOT / "scripts" / "n8-admin.conf").read_text()
-    assert "N8_KA_CHECKS=" in conf and "frn-server.service|tcp|" in conf
+    assert "N8_KA_CHECKS=" in conf and "frn-server.service|listen|" in conf and "frn-server.service|tcp|" not in conf
 
 
 def test_kit_files_loaded():
