@@ -226,6 +226,8 @@ FIELDS: List[Field] = [
           "On: Outlook, iPhone, Android and Thunderbird set up the account from the address and the password alone – autodiscover.<domain> and autoconfig.<domain> come onto the certificate as soon as their DNS points here"),
     Field("mail.activesync", "mail", "Exchange ActiveSync", "bool", True,
           "On: phones and Outlook sync mail, calendar and contacts over ActiveSync (Exchange account) at https://mail.<domain>/Microsoft-Server-ActiveSync – login with the dashboard user name or the address and the dashboard password"),
+    Field("mail.ews", "mail", "Exchange Web Services (EWS)", "bool", True,
+          "On: mail programs with an Exchange (EWS) account – e.g. Outlook for Mac, MailCraft, Thunderbird with an EWS add-on – work at https://mail.<domain>/EWS/Exchange.asmx: folders, mail, sending, drafts, automatic replies and rules"),
     Field("mail.exchange_host", "mail", "Own Exchange host (subdomain)", "text", "",
           "Own name for Exchange – ActiveSync and Autodiscover answer there, e.g. exchange → https://exchange.<domain>/autodiscover/autodiscover.xml (or a full name like exchange.example.org). Empty = mail.<domain>. Comes onto the certificate as soon as its DNS points here",
           pattern=r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"),

@@ -79,13 +79,15 @@ def mobilesync(address: str, name: str, eas_url: str) -> str:
                  '      </Settings>\n    </Action>\n  </Response>')
 
 
-def json_v2(protocol: str, base: str, eas_url: str) -> Tuple[int, Dict[str, Any]]:
+def json_v2(protocol: str, base: str, eas_url: str, ews_url: str = "") -> Tuple[int, Dict[str, Any]]:
     p = (protocol or "").strip().lower()
     if p == "activesync":
         return 200, {"Protocol": "ActiveSync", "Url": eas_url}
+    if p == "ews" and ews_url:                      # 2.56: EWS programs
+        return 200, {"Protocol": "EWS", "Url": ews_url}
     if p == "autodiscoverv1":
         return 200, {"Protocol": "AutodiscoverV1", "Url": f"{base}/autodiscover/autodiscover.xml"}
-    return 400, {"ErrorCode": "InvalidProtocol", "ErrorMessage": f"The given protocol value '{protocol}' is invalid. Supported values are 'ActiveSync,AutodiscoverV1'"}
+    return 400, {"ErrorCode": "InvalidProtocol", "ErrorMessage": f"The given protocol value '{protocol}' is invalid. Supported values are 'ActiveSync,AutodiscoverV1,EWS'"}
 
 
 def autoconfig(domain: str, mail_host: str, title: str) -> str:

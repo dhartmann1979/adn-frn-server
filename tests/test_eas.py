@@ -224,7 +224,8 @@ def test_autodiscover(phone):
     j = c.get("/autodiscover/autodiscover.json/v1.0/chef@example.org?Protocol=ActiveSync").json()
     assert j == {"Protocol": "ActiveSync", "Url": "https://mail.example.org/Microsoft-Server-ActiveSync"}
     assert c.get("/AutoDiscover/AutoDiscover.json/v1.0/chef@example.org?Protocol=AutodiscoverV1").json()["Url"].endswith("/autodiscover/autodiscover.xml")
-    assert c.get("/autodiscover/autodiscover.json/v1.0/chef@example.org?Protocol=Ews").status_code == 400
+    assert c.get("/autodiscover/autodiscover.json/v1.0/chef@example.org?Protocol=Ews").json()["Url"].endswith("/EWS/Exchange.asmx")   # 2.56
+    assert c.get("/autodiscover/autodiscover.json/v1.0/chef@example.org?Protocol=Pop3").status_code == 400
     x = c.get("/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=chef@example.org").text
     assert "<hostname>mail.example.org</hostname>" in x and "<port>993</port>" in x
     assert c.get("/mail/config-v1.1.xml", headers={"host": "autoconfig.example.org"}).status_code == 200

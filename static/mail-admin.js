@@ -408,6 +408,7 @@ async function loadMailEas() {
         ${(v.domains || []).length ? v.domains.map(d => `<div class="eas-dom"><b translate="no">${esc(d.domain)}</b>${d.waiting.length ? ` <span class="badge warn">⏳ waiting for DNS</span> <span class="dim" translate="no">${d.waiting.map(esc).join(', ')}</span>` : ' <span class="badge ok">✓ on the certificate</span>'}
           <table class="tbl mail-client"><tbody>
             <tr><td>ActiveSync</td><td><code translate="no">${esc(d.eas)}</code></td></tr>
+            ${d.ews ? `<tr><td>EWS</td><td><code translate="no">${esc(d.ews)}</code></td></tr>` : ''}
             <tr><td>Autodiscover</td><td><code translate="no">${esc(d.autodiscover)}</code></td></tr>
             ${d.exchange_autodiscover ? `<tr><td>Exchange host</td><td><code translate="no">${esc(d.exchange_autodiscover)}</code></td></tr>` : ''}
             <tr><td>Autoconfig</td><td><code translate="no">${esc(d.autoconfig)}</code></td></tr></tbody></table></div>`).join('')

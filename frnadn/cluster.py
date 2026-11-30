@@ -97,6 +97,7 @@ TABLE_SYNC: Dict[str, tuple] = {
     "link_icons": (LOCAL, "cache of fetched site icons"),
     "eas_devices": (LOCAL, "phones: their sync state belongs to the mail store of this server"),
     "eas_state": (LOCAL, "phones: their sync state belongs to the mail store of this server"),
+    "ews_state": (LOCAL, "EWS programs: their sync state belongs to the mail store of this server"),
 }
 TABLES = ("rooms", "room_access", "frn_lists", "frn_accounts")          # the FRN part – must always be there
 MIRROR_TABLES = tuple(t for t, (m, _) in TABLE_SYNC.items() if m == MIRROR)

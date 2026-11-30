@@ -55,6 +55,7 @@ from . import dav as fdav
 from . import mailshare
 from . import eas as feas
 from . import autodiscover as fad
+from . import ews as fews
 from . import gallery as fgallery
 from . import mcp as fmcp
 from . import mcpauth as foauth
@@ -189,6 +190,8 @@ async def _mw(request: Request, call_next):
     if target:
         return RedirectResponse(target, status_code=302 if request.method in ("GET", "HEAD") else 307)
     low = request.url.path.lower()
+    if low.startswith("/ews/"):                       # 2.56: EWS – /EWS/Exchange.asmx in any case
+        request.scope["path"] = low
     if low == "/microsoft-server-activesync" or low.startswith("/autodiscover/"):   # 2.52: clients write these paths in any case
         request.scope["path"] = low if low.startswith("/microsoft") else "/autodiscover/" + request.url.path[len("/autodiscover/"):].split("/", 1)[0].lower() + \
             ("/" + request.url.path[len("/autodiscover/"):].split("/", 1)[1] if "/" in request.url.path[len("/autodiscover/"):] else "")
@@ -1574,6 +1577,79 @@ async def eas_gate(request: Request):
         return Response(out, status_code=st, headers={**EAS_HEADERS, **hdrs})
 
 
+# ---------------------------------------------------------------- 🧭 Exchange Web Services (2.56)
+def _ews_on() -> bool:
+    s = ctx.settings.all()
+    return bool(s.get("mail.enabled") and s.get("mail.ews", True) and mailcfg.domains(s))
+
+
+def _ews_url(addr: str) -> str:
+    return f"https://{_exchange_host_for(addr)}{_https_port_suffix()}/EWS/Exchange.asmx"
+
+
+EWS_AUTH = {"WWW-Authenticate": 'Basic realm="N8 Mail EWS", charset="UTF-8"'}
+
+
+@app.api_route("/ews/exchange.asmx", methods=["GET", "POST", "OPTIONS"])
+async def ews_gate(request: Request):
+    """🧭 Exchange Web Services – mail programs with an Exchange (EWS) account (ews.py)."""
+    if not _ews_on():
+        return Response("EWS is not switched on on this server.", status_code=404)
+    ip = ip_of(request)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip)
+    if not user:
+        return Response("Login with the mail address (or dashboard user name) and the password.", status_code=401, headers=EWS_AUTH)
+    if request.method != "POST":
+        return Response("N8 Mail – Exchange Web Services", status_code=200, media_type="text/plain; charset=utf-8",
+                        headers={"Allow": "GET,POST,OPTIONS"})
+    acct = await asyncio.to_thread(_eas_account, user)
+    if acct is None:
+        return Response("No mailbox for this user.", status_code=403)
+    data = await request.body()
+    if len(data) > fews.MAX_BODY:
+        return Response(status_code=413)
+    rows = ctx.db.q("SELECT id FROM users WHERE username = ?", (user,))
+    loop = asyncio.get_running_loop()
+    svc = fews.Service(ctx.db, acct, rows[0]["id"] if rows else None,
+                       filters_changed=lambda: loop.call_soon_threadsafe(_mail_users_changed))
+    try:
+        st, out = await asyncio.to_thread(svc.handle, data)
+    except (fwebmail.MailboxError, imaplib_error()) as e:
+        log.info("EWS %s: Postfach nicht erreichbar: %s", user, e)
+        return Response(fews.fault("ErrorMailboxStoreUnavailable", "The mailbox is not reachable right now."), status_code=503,
+                        media_type="text/xml; charset=utf-8", headers={"Retry-After": "60"})
+    except Exception:  # noqa: BLE001
+        log.exception("EWS %s", user)
+        return Response(fews.fault("ErrorInternalServerError", "Internal error."), status_code=500, media_type="text/xml; charset=utf-8")
+    return Response(out, status_code=st, media_type="text/xml; charset=utf-8")
+
+
+@app.post("/autodiscover/autodiscover.svc")
+@app.post("/autodiscover/autodiscover.svc/{rest:path}")
+async def autodiscover_soap(request: Request, rest: str = ""):
+    """🔎 SOAP Autodiscover (GetUserSettings) – EWS programs get the EWS address."""
+    if not _ad_on() or not _ews_on():
+        return Response("Not found.", status_code=404)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request))
+    if not user:
+        return Response("Login with your mail address and password.", status_code=401,
+                        headers={"WWW-Authenticate": 'Basic realm="N8 Mail Autodiscover", charset="UTF-8"'})
+    data = await request.body()
+    if len(data) > 64 * 1024:
+        return Response(status_code=413)
+    s = ctx.settings.all()
+    rows = ctx.db.q("SELECT * FROM users WHERE username = ?", (user,))
+    u = dict(rows[0]) if rows else {}
+    mine = {a.lower() for a in mailcfg.sender_addresses(ctx.db, s, user)} | ({_mail_address(u).lower()} if u and _mail_address(u) else set())
+
+    def resolve(addr: str):
+        if addr.lower() not in mine:
+            return None
+        return {"name": u.get("display_name") or user, "ews": _ews_url(addr), "eas": _eas_url(addr) if _eas_on() else "",
+                "host": _mail_host_for(addr), "id": hashlib.sha1(addr.lower().encode()).hexdigest()}
+    return Response(fews.autodiscover_soap(data, resolve), media_type="text/xml; charset=utf-8")
+
+
 @app.api_route("/autodiscover/autodiscover.xml", methods=["GET", "POST"])
 async def autodiscover_pox(request: Request):
     """🔎 Exchange Autodiscover (POX): Outlook gets IMAP/SMTP, phones the ActiveSync address."""
@@ -1619,7 +1695,10 @@ async def autodiscover_json(request: Request, address: str = ""):
         return JSONResponse({"ErrorCode": "InvalidProtocol", "ErrorMessage": "ActiveSync is not switched on"}, status_code=400)
     doms = mailcfg.domains(ctx.settings.all())
     host = _exchange_host_for(address or (f"x@{doms[0]}" if doms else ""))
-    code, out = fad.json_v2(proto, f"https://{host}{_https_port_suffix()}", f"https://{host}{_https_port_suffix()}/Microsoft-Server-ActiveSync")
+    if proto.lower() == "ews" and not _ews_on():
+        return JSONResponse({"ErrorCode": "InvalidProtocol", "ErrorMessage": "EWS is not switched on"}, status_code=400)
+    code, out = fad.json_v2(proto, f"https://{host}{_https_port_suffix()}", f"https://{host}{_https_port_suffix()}/Microsoft-Server-ActiveSync",
+                            f"https://{host}{_https_port_suffix()}/EWS/Exchange.asmx")
     return JSONResponse(out, status_code=code)
 
 
@@ -1644,6 +1723,7 @@ async def mail_devices(request: Request):
     """📱 The own ActiveSync devices and the addresses for setting up phones and Outlook."""
     u, addr = _need_mail(request)
     return {"activesync": _eas_on(), "autodiscover": _ad_on(), "url": _eas_url(addr), "server": _mail_host_for(addr),
+            "ews": _ews_url(addr) if _ews_on() else "",
             "address": addr, "user": u["username"], "dav": _dav_on() and fdav.available(),
             "items": await asyncio.to_thread(feas.devices, ctx.db, u["username"])}
 
@@ -1679,14 +1759,14 @@ async def admin_mail_devices(request: Request):
         waiting = set(json.loads(ctx.db.kv_get("mail.dns_waiting") or "[]"))
     except ValueError:
         waiting = set()
-    doms = [{"domain": d, "eas": _eas_url(f"x@{d}"), "autodiscover": f"https://autodiscover.{d}/autodiscover/autodiscover.xml",
+    doms = [{"domain": d, "eas": _eas_url(f"x@{d}"), "ews": _ews_url(f"x@{d}") if _ews_on() else "", "autodiscover": f"https://autodiscover.{d}/autodiscover/autodiscover.xml",
              "autoconfig": f"https://autoconfig.{d}/mail/config-v1.1.xml", "exchange": mailcfg.exchange_host(s, d),
              "exchange_autodiscover": (f"https://{mailcfg.exchange_host(s, d)}{_https_port_suffix()}/autodiscover/autodiscover.xml"
                                        if mailcfg.exchange_host(s, d) else ""),
              "waiting": sorted(n for n in waiting if n in (f"autodiscover.{d}", f"autoconfig.{d}", mailcfg.host_of(d), mailcfg.exchange_host(s, d)))}
             for d in mailcfg.domains(s)]
     return {"activesync": _eas_on(), "autodiscover": _ad_on(), "domains": doms, "fields": [f for f in ctx.settings.describe_section("mail")
-            if f["key"] in ("mail.activesync", "mail.autodiscover", "mail.exchange_host", "mail.timezone")],
+            if f["key"] in ("mail.activesync", "mail.ews", "mail.autodiscover", "mail.exchange_host", "mail.timezone")],
             "items": await asyncio.to_thread(feas.devices, ctx.db)}
 
 

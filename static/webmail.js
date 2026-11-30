@@ -623,7 +623,8 @@ async function wmDevices() {
             <li><b>iPhone / iPad</b> – ${esc(wmT('Settings → Apps → Mail → Mail Accounts → Add Account → Microsoft Exchange. Or install the profile below.'))}</li>
             <li><b>Android</b> – ${esc(wmT('Gmail app: Add account → Exchange and Microsoft 365. Samsung Email, Nine, Outlook: „Exchange“ / „ActiveSync“.'))}</li>
             <li><b>Outlook</b> – ${esc(wmT('Outlook for Windows and Mac finds IMAP and SMTP by itself through Autodiscover; Windows Mail and Outlook mobile use ActiveSync.'))}</li>
-            <li><b>Thunderbird</b> – ${esc(wmT('enter address and password – Autoconfig fills in IMAP and SMTP; calendar and contacts over CalDAV/CardDAV (🔗 Sync in the calendar).'))}</li></ul></details>
+            <li><b>Thunderbird</b> – ${esc(wmT('enter address and password – Autoconfig fills in IMAP and SMTP; calendar and contacts over CalDAV/CardDAV (🔗 Sync in the calendar).'))}</li>
+            ${d.ews ? `<li><b>EWS</b> – ${esc(wmT('Programs with an „Exchange (EWS)“ account (Outlook for Mac, MailCraft …): mail, folders, automatic replies and rules at'))} <code translate="no">${esc(d.ews)}</code></li>` : ''}</ul></details>
         <div class="actions" style="justify-content:flex-start"><a class="btn" href="/api/mail/mobileconfig?type=eas">⬇ ${esc(wmT('iPhone profile (ActiveSync)'))}</a><a class="btn" href="/api/mail/mobileconfig?type=imap">⬇ ${esc(wmT('iPhone profile (IMAP + CalDAV)'))}</a></div>`
         : `<p class="dim">${esc(wmT('ActiveSync is switched off on this server – use IMAP/SMTP and CalDAV/CardDAV.'))}</p>`}
         <h4>📱 ${esc(wmT('My devices'))}</h4>

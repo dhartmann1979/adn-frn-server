@@ -559,6 +559,49 @@ mit 🗑). Für **iPhone/iPad/Mac** gibt es fertige **Profile** zum Herunterlade
 - **Geänderte Einzeltermine einer Serie**, die das Handy schickt, werden nicht übernommen (gelöschte schon).
 - **Fernlöschen** (Remote Wipe) gibt es nicht – *Sperren* trennt das Gerät sofort.
 
+## 🧭 Exchange Web Services – EWS (seit 2.56)
+
+<p align="center"><img src="../images/admin-mail-ews.png" alt="EWS im Admin-Bereich: Schalter und Adresse" width="95%"></p>
+
+Manche Mailprogramme richten ein Exchange-Konto nicht über ActiveSync ein, sondern über **EWS** (Exchange Web Services) – z. B.
+**MailCraft**, **Outlook für Mac** im Exchange-Modus oder Thunderbird mit EWS-Erweiterung. Das Programm meldete bisher
+„Exchange answered HTTP 404“. Seit 2.56 antwortet N8 Mail auch dort:
+
+| | |
+|---|---|
+| **Adresse** | `https://mail.<domain>/EWS/Exchange.asmx` (bzw. der eigene Exchange-Host, z. B. `https://exchange.<domain>/EWS/Exchange.asmx`). Die Adresse antwortet auf **jedem** Namen des Dashboards, also auch unter `https://autodiscover.<domain>/EWS/Exchange.asmx` – Groß-/Kleinschreibung egal |
+| **Benutzer** | Mailadresse (oder Alias, weitere Mail-Domain, `DOMÄNE\name`) oder Dashboard-Benutzername |
+| **Passwort** | Dashboard-Passwort (Basic-Auth innerhalb von TLS; gleiche Sperre wie ActiveSync: 10 Fehlversuche je IP in 15 Minuten) |
+| **Version** | meldet sich als Exchange 2013 SP1 – das verstehen alle EWS-Programme |
+
+Das Programm **findet die Adresse auch selbst**: Autodiscover v2 (`…/autodiscover.json?Protocol=EWS`) und das SOAP-Autodiscover
+(`/autodiscover/autodiscover.svc`, *GetUserSettings*) nennen `ExternalEwsUrl`/`InternalEwsUrl`.
+
+| Bereich | Was geht |
+|---|---|
+| 📁 **Ordner** | Alle IMAP-Ordner mit Anzahl und Ungelesenen (Posteingang, Entwürfe, Gesendet, Spam, Papierkorb, eigene Ordner), Ordner anlegen, umbenennen, löschen, leeren; Abgleich der Ordnerliste (*SyncFolderHierarchy*) |
+| ✉️ **Mails** | Liste seitenweise (neueste zuerst), Suche, nur Ungelesene, Mail als MIME, Text oder HTML, Anhänge laden; Abgleich (*SyncFolderItems*: neu, gelöscht, gelesen/ungelesen, Fähnchen); gelesen/ungelesen, Fähnchen, verschieben, kopieren, löschen (in den Papierkorb oder endgültig), *alles als gelesen markieren* |
+| 📤 **Senden & Entwürfe** | Senden mit oder ohne Kopie in „Gesendet“, Entwürfe speichern, ändern (Betreff, Text, Empfänger), Anhänge hinzufügen und entfernen, Entwurf senden |
+| 🏖️ **Automatische Antworten** | Lesen und Setzen (an/aus/Zeitraum, intern, extern: niemand/nur Kontakte/alle) – dieselbe Einstellung wie im Webmailer und über ActiveSync |
+| 📋 **Regeln** | Lesen, anlegen, ändern, löschen (*Get/UpdateInboxRules*) – dieselben Regeln wie im Webmailer, ausgeführt vom Mailserver |
+| 🔔 **Neue Mails** | Pull-Abos (*Subscribe/GetEvents*): das Programm fragt nach, welche Ordner sich geändert haben |
+| 🔎 **Namen** | Empfänger auflösen aus der Benutzerliste des Servers |
+
+**Regeln über EWS:** Bedingungen *Betreff/Text/Absender/Empfänger enthält*, *von Adresse*, *gesendet an*, *größer als*;
+Aktionen *verschieben*, *kopieren*, *als gelesen markieren*, *löschen*, *endgültig löschen*, *weiterleiten*, *umleiten*,
+*keine weiteren Regeln*. Regeln aus dem Webmailer, die EWS nicht abbilden kann (z. B. *Kopfzeile*, *beginnt mit*, *Stern setzen*),
+erscheinen im Programm als **„nicht unterstützt“** (nur lesbar) – im Webmailer bleiben sie voll bearbeitbar. Eine EWS-Regel, die
+N8 Mail nicht ausführen kann (z. B. Ausnahmen, *hat Anhang*), wird mit einer klaren Fehlermeldung abgelehnt statt still verändert.
+
+**Grenzen:** Kalender und Kontakte gibt es über **ActiveSync** und **CalDAV/CardDAV**, nicht über EWS. Push per Streaming
+(*GetStreamingEvents*) und Fremdpostfächer (*Impersonation*) gibt es nicht – das Programm fragt dann regelmäßig nach.
+Abschalten: **Admin → ✉️ E-Mail → 📱 ActiveSync & Autodiscover → Exchange Web Services (EWS)**. Die Einstellung wird mit
+Master & Backup abgeglichen; der Sync-Stand der Programme (`ews_state`) bleibt – wie bei ActiveSync – auf dem jeweiligen Server.
+
+<p align="center"><img src="../images/webmail-geraete-ews.png" alt="Webmailer: Handy & Outlook mit EWS-Adresse" width="80%"></p>
+
+Im Webmailer zeigt **📱 Geräte** die EWS-Adresse des eigenen Postfachs.
+
 ## 📱 Mailprogramme
 
 | | Server | Port | Sicherheit |
@@ -612,6 +655,10 @@ Thunderbird & Co. die Einstellungen von selbst.
   Richtlinienschlüssel, gesperrt) und `eas_state` (Sync-Schlüssel und Stände je Ordner, der vorige bleibt für Wiederholungen).
   Einstellungen `mail.autodiscover`, `mail.activesync`, `mail.timezone`. API: `/api/mail/devices`, `/api/mail/mobileconfig?type=eas|imap`,
   Admin `/api/admin/mail/devices`.
+- **EWS** (2.56): Modul `frnadn/ews.py` (SOAP über `xml.etree`, ohne DTD) – nutzt `eas.Engine` für Ordner, IMAP und Versand, also
+  dieselben Ordner-IDs, Absenderprüfung und Grenzen wie ActiveSync. Item-IDs sind `base64("<ordner-id>:<uid>")`, Anhang-IDs
+  `base64("<ordner-id>:<uid>:<teil>")`. Tabelle `ews_state` (Sync-Stände je Ordner, `__h` = Ordnerliste, `__sub` = Abos; die letzten
+  10 je Ordner, 60 Tage). Route `/EWS/Exchange.asmx` (jede Schreibweise), `/autodiscover/autodiscover.svc`; Einstellung `mail.ews`.
 
 <!-- n8family -->
 ---

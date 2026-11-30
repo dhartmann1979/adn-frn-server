@@ -369,6 +369,15 @@ CREATE TABLE IF NOT EXISTS eas_state (          -- 2.52: sync keys and what a de
     created REAL NOT NULL,
     PRIMARY KEY (device, collection, synckey)
 );
+CREATE TABLE IF NOT EXISTS ews_state (          -- 2.56: 🧭 EWS – sync states (SyncFolderItems/Hierarchy) and pull subscriptions
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT NOT NULL,
+    folder     TEXT NOT NULL,                 -- folder id, '__h' = folder list, '__sub' = subscription
+    token      TEXT NOT NULL UNIQUE,
+    data       TEXT NOT NULL,
+    created    REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ews_state_user ON ews_state(username, folder, created);
 CREATE TABLE IF NOT EXISTS mail_signatures (    -- 2.38: signatures of the webmail, kept on the server (per user)
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

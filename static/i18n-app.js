@@ -422,6 +422,9 @@ N8Kit.i18n.add({
         "On: Outlook, iPhone, Android and Thunderbird set up the account from the address and the password alone – autodiscover.<domain> and autoconfig.<domain> come onto the certificate as soon as their DNS points here": "An: Outlook, iPhone, Android und Thunderbird richten das Konto allein mit Adresse und Passwort ein – autodiscover.<domain> und autoconfig.<domain> kommen aufs Zertifikat, sobald ihr DNS hierher zeigt",
         "Exchange ActiveSync": "Exchange ActiveSync",
         "On: phones and Outlook sync mail, calendar and contacts over ActiveSync (Exchange account) at https://mail.<domain>/Microsoft-Server-ActiveSync – login with the dashboard user name or the address and the dashboard password": "An: Handys und Outlook gleichen Mails, Kalender und Kontakte per ActiveSync ab (Exchange-Konto) unter https://mail.<domain>/Microsoft-Server-ActiveSync – Anmeldung mit Dashboard-Benutzername oder Adresse und dem Dashboard-Passwort",
+        // 2.56: 🧭 EWS
+        "Exchange Web Services (EWS)": "Exchange Web Services (EWS)",
+        "On: mail programs with an Exchange (EWS) account – e.g. Outlook for Mac, MailCraft, Thunderbird with an EWS add-on – work at https://mail.<domain>/EWS/Exchange.asmx: folders, mail, sending, drafts, automatic replies and rules": "An: Mailprogramme mit einem Exchange-(EWS)-Konto – z. B. Outlook für Mac, MailCraft, Thunderbird mit EWS-Erweiterung – arbeiten unter https://mail.<domain>/EWS/Exchange.asmx: Ordner, Mails, Senden, Entwürfe, automatische Antworten und Regeln",
         "Time zone for calendars": "Zeitzone für Kalender",
         "Time zone of all-day events for ActiveSync devices (IANA name, e.g. Europe/Berlin)": "Zeitzone ganztägiger Termine für ActiveSync-Geräte (IANA-Name, z. B. Europe/Berlin)",
         "ActiveSync & Autodiscover": "ActiveSync & Autodiscover",
@@ -467,6 +470,7 @@ N8Kit.i18n.add({
         "Gmail app: Add account → Exchange and Microsoft 365. Samsung Email, Nine, Outlook: „Exchange“ / „ActiveSync“": "Gmail-App: Konto hinzufügen → Exchange und Microsoft 365. Samsung E-Mail, Nine, Outlook: „Exchange“ / „ActiveSync“",
         "Outlook for Windows and Mac finds IMAP and SMTP by itself through Autodiscover; Windows Mail and Outlook mobile use ActiveSync.": "Outlook für Windows und Mac findet IMAP und SMTP über Autodiscover von selbst; Windows Mail und Outlook mobil nutzen ActiveSync.",
         "Outlook for Windows and Mac finds IMAP and SMTP by itself through Autodiscover; Windows Mail and Outlook mobile use ActiveSync": "Outlook für Windows und Mac findet IMAP und SMTP über Autodiscover von selbst; Windows Mail und Outlook mobil nutzen ActiveSync",
+        "Programs with an „Exchange (EWS)“ account (Outlook for Mac, MailCraft …): mail, folders, automatic replies and rules at": "Programme mit einem „Exchange (EWS)“-Konto (Outlook für Mac, MailCraft …): Mails, Ordner, automatische Antworten und Regeln unter",
         "enter address and password – Autoconfig fills in IMAP and SMTP; calendar and contacts over CalDAV/CardDAV (🔗 Sync in the calendar).": "Adresse und Passwort eingeben – Autoconfig trägt IMAP und SMTP ein; Kalender und Kontakte über CalDAV/CardDAV (🔗 Abgleich im Kalender).",
         "enter address and password – Autoconfig fills in IMAP and SMTP; calendar and contacts over CalDAV/CardDAV (🔗 Sync in the calendar)": "Adresse und Passwort eingeben – Autoconfig trägt IMAP und SMTP ein; Kalender und Kontakte über CalDAV/CardDAV (🔗 Abgleich im Kalender)",
         "iPhone profile (ActiveSync)": "iPhone-Profil (ActiveSync)",

@@ -2,6 +2,49 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.56.0 – 2026-11-30
+
+### 🧭 Exchange Web Services (EWS) – MailCraft, Outlook für Mac & Co.
+
+Mailprogramme, die ein Exchange-Konto über **EWS** statt ActiveSync einrichten, bekamen bisher
+`unexpected server response: Exchange answered HTTP 404` (z. B. MailCraft mit `https://autodiscover.<domain>/EWS/Exchange.asmx`).
+Jetzt antwortet N8 Mail unter **`/EWS/Exchange.asmx`** auf jedem Namen des Dashboards wie ein Exchange 2013 SP1:
+
+- **Ordner:** GetFolder, FindFolder, SyncFolderHierarchy, CreateFolder, UpdateFolder (umbenennen), DeleteFolder, EmptyFolder –
+  mit Anzahl und Ungelesenen. Kalender/Kontakte bleiben bei ActiveSync und CalDAV/CardDAV.
+- **Mails:** FindItem (seitenweise, neueste zuerst, Suche, „nur ungelesen“, „seit Datum“), GetItem (MIME, Text/HTML, Kopfzeilen,
+  Anhänge), SyncFolderItems (neu, gelöscht, gelesen, Fähnchen – mit gespeichertem Sync-Stand), UpdateItem, DeleteItem, MoveItem,
+  CopyItem, MarkAllItemsAsRead, GetAttachment.
+- **Senden & Entwürfe:** CreateItem (SendOnly, SendAndSaveCopy, SaveOnly – mit MIME oder aus Feldern), SendItem, CreateAttachment,
+  DeleteAttachment, Entwürfe ändern. Dieselben Regeln wie bei ActiveSync: nur eigene Absender/Aliase/„Senden als“, Bcc wird entfernt,
+  200 Empfänger pro Stunde, DKIM über Postfix.
+- **🏖️ Automatische Antworten:** GetUserOofSettings/SetUserOofSettings – dieselbe Einstellung wie Webmailer und ActiveSync,
+  der Mailserver bekommt sofort das neue Sieve-Skript.
+- **📋 Regeln:** GetInboxRules/UpdateInboxRules (anlegen, ändern, löschen, Reihenfolge). Was EWS nicht abbilden kann, zeigt das
+  Programm als „nicht unterstützt“; nicht ausführbare EWS-Regeln werden mit Fehlermeldung abgelehnt.
+- **🔔 Neue Mails:** Pull-Abos (Subscribe, GetEvents, Unsubscribe). **ResolveNames** aus der Benutzerliste.
+- **Anmeldung** wie bei ActiveSync: Mailadresse/Alias/`DOMÄNE\name` oder Benutzername + Dashboard-Passwort (Basic-Auth in TLS),
+  Sperre nach 10 Fehlversuchen je IP. Fremdpostfächer (Impersonation) werden abgelehnt. `DOCTYPE`/`ENTITY` in Anfragen: abgelehnt.
+
+### 🔎 Autodiscover nennt EWS
+
+- **Autodiscover v2:** `…/autodiscover.json/v1.0/<adresse>?Protocol=EWS` → `{"Protocol": "EWS", "Url": "https://…/EWS/Exchange.asmx"}`.
+- **SOAP-Autodiscover** `/autodiscover/autodiscover.svc` (*GetUserSettings*, mit Anmeldung): `ExternalEwsUrl`, `InternalEwsUrl`,
+  `UserDisplayName`, `EwsSupportedSchemas`, `ActiveSyncUrl` u. a. – nur für die eigenen Adressen.
+- Die Outlook-Antwort (POX) bleibt bei IMAP/SMTP – Outlook für Windows würde sonst MAPI versuchen.
+
+### Sonst
+
+- **Neue Einstellung** *Exchange Web Services (EWS)* (Standard: an) unter Admin → ✉️ E-Mail → 📱 ActiveSync & Autodiscover;
+  die **Adressen**-Tabelle und der Webmailer-Dialog **📱 Geräte** zeigen die EWS-Adresse.
+- **Neue Tabelle `ews_state`** (Sync-Stände und Abos der EWS-Programme) – in der Master-Backup-Registry als *lokal* eingetragen,
+  wie die Sync-Stände von ActiveSync. Die Einstellung `mail.ews` wird abgeglichen.
+- IMAP-Hilfen (für EWS, auch ActiveSync nutzt sie): `append` liefert die neue UID (APPENDUID), neu `copy` (COPYUID), `counts`
+  (STATUS) und `headers` (nur Kopfzeilen, Größe, Datum – FindItem lädt keine ganzen Mails).
+- Tests: `tests/test_ews.py` (Ordner, Liste, Abruf, Anhänge, Sync, Senden, Entwürfe, Verschieben/Kopieren, Abwesenheit, Regeln,
+  Abos, Namen, Autodiscover), zusätzlich gegen einen echten Dovecot 2.3 geprüft.
+- Doku: `docs/de/email.md` – neuer Abschnitt *🧭 Exchange Web Services – EWS* mit Screenshots.
+
 ## 2.55.0 – 2026-11-30
 
 ### 💤 Backup im Standby: FRN- und Mailserver aus, solange der Master läuft

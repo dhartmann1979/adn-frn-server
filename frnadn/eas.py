@@ -405,8 +405,65 @@ class ImapMail:
                 return m.group(1)
         return None
 
-    def append(self, name: str, raw: bytes, flags: str = "(\\Seen)") -> None:
-        self.imap.append(_q(name), flags, imaplib.Time2Internaldate(time.time()), raw)
+    def append(self, name: str, raw: bytes, flags: str = "(\\Seen)") -> Optional[str]:
+        """2.56: returns the new UID (APPENDUID) when the server tells it."""
+        typ, data = self.imap.append(_q(name), flags, imaplib.Time2Internaldate(time.time()), raw)
+        for line in data or []:
+            s = line.decode("utf-8", "replace") if isinstance(line, bytes) else str(line or "")
+            m = re.search(r"APPENDUID \d+ (\d+)", s)
+            if m:
+                return m.group(1)
+        return None
+
+    def copy(self, name: str, uid: str, dest: str) -> Optional[str]:
+        """2.56 (EWS CopyItem): copy one message, the new UID when the server tells it."""
+        self.select(name, ro=True)
+        typ, data = self.imap.uid("COPY", str(int(uid)), _q(dest))
+        if typ != "OK":
+            raise EASError("copy failed")
+        for v in self.imap.response("COPYUID")[1] or []:
+            parts = (v.decode() if isinstance(v, bytes) else str(v or "")).split()
+            if len(parts) >= 3 and parts[2].isdigit():
+                return parts[2]
+        for line in data or []:
+            s = line.decode() if isinstance(line, bytes) else str(line or "")
+            m = re.search(r"COPYUID \d+ \S+ (\d+)", s)
+            if m:
+                return m.group(1)
+        return None
+
+    def counts(self, name: str) -> Tuple[int, int]:
+        """2.56 (EWS): (messages, unread) of a folder."""
+        typ, st = self.imap.status(_q(name), "(MESSAGES UNSEEN)")
+        s = st[0].decode() if st and isinstance(st[0], bytes) else str(st[0] if st else "")
+        m, u = re.search(r"MESSAGES (\d+)", s), re.search(r"UNSEEN (\d+)", s)
+        return int(m.group(1)) if m else 0, int(u.group(1)) if u else 0
+
+    def headers(self, name: str, uids: List[str]) -> Dict[str, Tuple[bytes, str, Optional[float], int]]:
+        """2.56 (EWS FindItem): header, flags, arrival time and size – without loading the whole messages."""
+        self.select(name, ro=True)
+        out: Dict[str, Tuple[bytes, str, Optional[float], int]] = {}
+        if not uids:
+            return out
+        typ, data = self.imap.uid("FETCH", ",".join(str(int(u)) for u in uids), "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER])")
+        for part in data or []:
+            if not isinstance(part, tuple):
+                continue
+            meta = part[0].decode("utf-8", "replace")
+            m = re.search(r"UID (\d+)", meta)
+            if not m:
+                continue
+            fl = (re.search(r"FLAGS \(([^)]*)\)", meta) or [0, ""])[1]
+            size = re.search(r"RFC822\.SIZE (\d+)", meta)
+            idate = None
+            d = re.search(r'INTERNALDATE "([^"]+)"', meta)
+            if d:
+                try:
+                    idate = dt.datetime.strptime(d.group(1), "%d-%b-%Y %H:%M:%S %z").timestamp()
+                except ValueError:
+                    idate = None
+            out[m.group(1)] = (part[1], fl, idate, int(size.group(1)) if size else len(part[1]))
+        return out
 
     def search(self, name: str, text: str, limit: int = 100) -> List[str]:
         self.select(name, ro=True)
