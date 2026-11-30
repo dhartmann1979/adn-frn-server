@@ -411,6 +411,75 @@ CREATE TABLE IF NOT EXISTS mail_rules (         -- 2.55: 📋 rules like Outlook
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS auth_mfa (           -- 2.57: 🛡️ second factor of a user (mfa.py): TOTP app, password lock for mail programs
+    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    totp_secret TEXT NOT NULL DEFAULT '',            -- base32, only while switched on (or being set up)
+    totp_on     INTEGER NOT NULL DEFAULT 0,
+    totp_step   INTEGER NOT NULL DEFAULT 0,          -- last used 30-second step – a code works only once
+    mail_pw_off INTEGER NOT NULL DEFAULT 0,          -- 1: mail programs only with app password or OAuth, not with the password
+    updated_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_recovery (       -- 2.57: one-time recovery codes (only the SHA-256)
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    hash       TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_passkeys (       -- 2.57: 🔑 FIDO2 security keys and passkeys (WebAuthn, webauthn.py)
+    id          TEXT PRIMARY KEY,                    -- credential id (base64url)
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL DEFAULT '',
+    public_key  TEXT NOT NULL,                       -- COSE key (base64url)
+    alg         INTEGER NOT NULL,
+    sign_count  INTEGER NOT NULL DEFAULT 0,
+    aaguid      TEXT NOT NULL DEFAULT '',
+    transports  TEXT NOT NULL DEFAULT '[]',
+    rp_id       TEXT NOT NULL DEFAULT '',
+    uv          INTEGER NOT NULL DEFAULT 0,          -- checked PIN / fingerprint at registration → usable alone (passkey)
+    backup      INTEGER NOT NULL DEFAULT 0,          -- synced passkey (iCloud, Google, 1Password …)
+    created_at  REAL NOT NULL,
+    last_used   REAL
+);
+CREATE TABLE IF NOT EXISTS mail_app_passwords (  -- 2.57: app passwords for mail programs (IMAP, SMTP, ActiveSync, EWS, DAV)
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL DEFAULT '',
+    hash       TEXT NOT NULL UNIQUE,                 -- SHA-256 of the password (random, 80 bit)
+    hint       TEXT NOT NULL DEFAULT '',             -- last 4 characters
+    mail_hash  TEXT NOT NULL DEFAULT '',             -- SHA512-CRYPT for Dovecot (IMAP/SMTP), see mailctl.py
+    created_at REAL NOT NULL,
+    last_used  REAL,
+    last_proto TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS mail_oauth_clients (  -- 2.57: OAuth clients of N8 Mail (mail programs, apps; RFC 7591 or built in)
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL DEFAULT '',
+    redirect_uris TEXT NOT NULL DEFAULT '[]',
+    created_at    REAL NOT NULL,
+    created_ip    TEXT NOT NULL DEFAULT '',
+    last_used     REAL
+);
+CREATE TABLE IF NOT EXISTS mail_oauth_grants (   -- 2.57: a mail program a user allowed (OAuth) – listed and revocable in the account
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id  TEXT NOT NULL,
+    scopes     TEXT NOT NULL DEFAULT 'mail',
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    last_used  REAL,
+    last_proto TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS mail_oauth_tokens (   -- 2.57: codes, access and refresh tokens of N8 Mail OAuth (only the SHA-256)
+    hash       TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL,                       -- code | access | refresh
+    grant_id   INTEGER,
+    client_id  TEXT NOT NULL DEFAULT '',
+    data       TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    used       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS mail_oauth_tokens_grant ON mail_oauth_tokens (grant_id);
 CREATE TABLE IF NOT EXISTS mail_shared (         -- 2.49: 👥 virtual shared mailboxes of N8 Mail (mailshare.py) – no login of their own
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     local        TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- local part, the address is local@<first mail domain>

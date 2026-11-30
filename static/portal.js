@@ -69,10 +69,8 @@ function portalLogin() {
     N8Kit.login.open({
         logo: '/branding/logo', title: (P.info && P.info.title) || 'Auf der NachtSchicht', subtitle: t('Log in to manage the FRN server.'),
         remember: t('Stay logged in (30 days)'), closable: true,
-        submit: async v => {
-            await api('/api/auth/login', 'POST', { username: v.username, password: v.password, remember: v.remember });
-            N8Kit.login.close(); location.reload();
-        },
+        submit: async v => { await N8Auth.login(v, '/branding/logo'); N8Kit.login.close(); location.reload(); },   // 🛡️ 2.57
+        passkey: N8Auth.supported() ? async o => { await N8Auth.passkeyLogin(o); location.reload(); } : null,
     });
 }
 function renderHero(i) {

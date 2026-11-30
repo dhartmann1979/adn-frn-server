@@ -278,6 +278,15 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         aliases += [[a, b["address"]] for a in b["aliases"]]
     extra_senders = mailshare.postfix_senders(db, s, mb)
     ws = webmail_secret(db)
+    # 🛡️ 2.57: password locked for mail programs (2FA on) → Dovecot gets a hash nobody knows; app passwords as extra passdbs
+    from .mfa import MFA
+    mfa = MFA(db)
+    locked = {r["user_id"] for r in db.q("SELECT user_id FROM auth_mfa WHERE mail_pw_off = 1")}
+    locked = {u for u in locked if mfa.active(u)}
+    apps = mfa.app_hashes()
+    for b in boxes:
+        if b["id"] in locked:
+            b["hash"] = mail_hash(secrets.token_urlsafe(32))
     return {
         "format": "n8mail-1", "generated": time.time(),
         "hostname": host_of(doms[0]), "domains": [{"name": d, "host": host_of(d)} for d in doms],
@@ -297,7 +306,21 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         "webmail": {"master": WEBMAIL_MASTER, "hash": mail_hash(ws)},
         # 2.55: 🏖️ automatic replies and 📋 rules – mailctl turns them into one Sieve script
         "filters": _filters(db, s, boxes, data),
+        # 2.57: 🔐 app passwords (IMAP/SMTP) and OAuth (XOAUTH2 / OAUTHBEARER, Dovecot asks the dashboard on 127.0.0.1)
+        "app_passwords": [{"address": b["address"], "hashes": apps[b["id"]]} for b in boxes if apps.get(b["id"])],
+        "oauth": {"introspect": introspect_url()} if s.get("mail.oauth", True) else None,
     }
+
+
+def introspect_url() -> str:
+    return f"http://127.0.0.1:{mailauth_port()}/introspect"
+
+
+def mailauth_port() -> int:
+    try:
+        return int(os.environ.get("FRNADN_MAILAUTH_PORT", "8024") or 8024)
+    except ValueError:
+        return 8024
 
 
 def _filters(db, s: Dict[str, Any], boxes: List[Dict[str, Any]], data: Path) -> List[Dict[str, Any]]:

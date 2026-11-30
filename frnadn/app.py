@@ -59,6 +59,8 @@ from . import ews as fews
 from . import gallery as fgallery
 from . import mcp as fmcp
 from . import mcpauth as foauth
+from . import mfa as fmfa
+from . import mailoauth as fmoauth
 from . import downloads as fdl
 from . import pstats as fpstats
 from .geoip import GeoIP
@@ -199,6 +201,9 @@ async def _mw(request: Request, call_next):
             and request.headers.get("x-n8") != "1":
         return JSONResponse({"error": "Missing X-N8 header."}, status_code=403)
     resp = await call_next(request)
+    if resp.status_code == 401 and str(resp.headers.get("www-authenticate", "")).startswith('Basic realm="N8 Mail') \
+            and ctx is not None and ctx.settings.get("mail.oauth"):
+        resp.headers.append("WWW-Authenticate", 'Bearer realm="N8 Mail"')      # 🔐 2.57: OAuth works there too
     if request.method == "GET" and resp.status_code == 200 and str(resp.headers.get("content-type", "")).startswith("text/html") \
             and not request.url.path.startswith(("/api/", "/static/", "/oauth/")):
         _count_page(request)                 # 🌐 2.45: the server counts every page of every domain itself (pstats.py)
@@ -216,7 +221,15 @@ def ip_of(conn) -> str:
 
 
 def user_of(conn) -> Optional[Dict[str, Any]]:
-    return ctx.auth.session_user(conn.cookies.get(COOKIE))
+    u = ctx.auth.session_user(conn.cookies.get(COOKIE))
+    if u is None and conn.url.path.startswith("/api/mail/"):      # 🔐 2.57: apps use the webmail API with an OAuth token
+        h = conn.headers.get("authorization", "")
+        if h[:7].lower() == "bearer " and ctx.settings.get("mail.oauth"):
+            a = fmoauth.access_user(ctx.db, h[7:].strip(), "webmail")
+            rows = ctx.db.q("SELECT * FROM users WHERE id = ?", (a["uid"],)) if a else []
+            if rows and not rows[0]["disabled"]:
+                return ctx.auth.public(rows[0])
+    return u
 
 
 def need_human_admin(request: Request) -> Dict[str, Any]:
@@ -1257,8 +1270,20 @@ async def _davcall(fn, *a):
         raise HTTPError(400, str(e))
 
 
-def _dav_login(header: str, ip: str) -> Optional[str]:
-    """Basic auth of a CalDAV/CardDAV client: dashboard user name or mail address + dashboard password → user name."""
+def _dav_login(header: str, ip: str, proto: str = "dav") -> Optional[str]:
+    """Login of a mail program (CalDAV/CardDAV, ActiveSync, EWS, Autodiscover): dashboard user name or mail address + password
+    → user name. 2.57: also an app password, or an OAuth token (``Authorization: Bearer`` – or as the password)."""
+    hl = header[:7].lower()
+    now = time.time()
+    fails = [t for t in _DAV_FAILS.get(ip, []) if now - t < 900]
+    if len(fails) >= 10:
+        return None
+    if hl == "bearer ":
+        a = fmoauth.access_user(ctx.db, header[7:].strip(), proto) if ctx.settings.get("mail.oauth") else None
+        if not a:
+            _DAV_FAILS[ip] = fails + [now]
+            return None
+        return a["username"]
     if not header.lower().startswith("basic "):
         return None
     try:
@@ -1267,20 +1292,25 @@ def _dav_login(header: str, ip: str) -> Optional[str]:
         return None
     key = hashlib.sha256(header.encode()).hexdigest()
     hit = _DAV_AUTH.get(key)
-    if hit and time.time() - hit[0] < 300:
+    if hit and now - hit[0] < 300:
         return hit[1]
-    now = time.time()
-    fails = [t for t in _DAV_FAILS.get(ip, []) if now - t < 900]
-    if len(fails) >= 10:
-        return None
     from .auth import verify_password
     name = name.strip()
     who = mailcfg.login_user(ctx.db, ctx.settings.all(), name)     # 2.54.1: user name, any own mail address, DOMAIN\name
     rows = ctx.db.q("SELECT * FROM users WHERE disabled = 0 AND username = ?", (who,)) if who else []
     row = rows[0] if rows else None
-    if not row or not verify_password(pw, row["password_hash"]):
+    ok = False
+    if row:
+        if pw.startswith(fmoauth.ACCESS_PREFIX):                   # token as password (some programs do that)
+            a = fmoauth.access_user(ctx.db, pw, proto) if ctx.settings.get("mail.oauth") else None
+            ok = bool(a and a["uid"] == row["id"])
+        elif fmfa.looks_like_app_password(pw) and ctx.auth.mfa.app_password_user(pw, proto) == row["id"]:
+            ok = True
+        elif not ctx.auth.mfa.mail_pw_off(row["id"]):               # 🛡️ password locked for mail programs → only the above
+            ok = verify_password(pw, row["password_hash"])
+    if not ok:
         _DAV_FAILS[ip] = fails + [now]
-        ctx.auth.audit("dav_login_failed", name[:64], "", ip)
+        ctx.auth.audit("dav_login_failed", name[:64], proto, ip)
         return None
     _DAV_FAILS.pop(ip, None)
     if len(_DAV_AUTH) > 500:
@@ -1526,7 +1556,7 @@ async def eas_gate(request: Request):
     if not _eas_on():
         return Response("ActiveSync is not switched on on this server.", status_code=404)
     ip = ip_of(request)
-    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip, "activesync")
     if not user:
         return Response("Login with the dashboard user name (or mail address) and password.", status_code=401,
                         headers={"WWW-Authenticate": 'Basic realm="N8 Mail ActiveSync", charset="UTF-8"'})
@@ -1596,7 +1626,7 @@ async def ews_gate(request: Request):
     if not _ews_on():
         return Response("EWS is not switched on on this server.", status_code=404)
     ip = ip_of(request)
-    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip)
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip, "ews")
     if not user:
         return Response("Login with the mail address (or dashboard user name) and the password.", status_code=401, headers=EWS_AUTH)
     if request.method != "POST":
@@ -1630,7 +1660,7 @@ async def autodiscover_soap(request: Request, rest: str = ""):
     """🔎 SOAP Autodiscover (GetUserSettings) – EWS programs get the EWS address."""
     if not _ad_on() or not _ews_on():
         return Response("Not found.", status_code=404)
-    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request))
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request), "autodiscover")
     if not user:
         return Response("Login with your mail address and password.", status_code=401,
                         headers={"WWW-Authenticate": 'Basic realm="N8 Mail Autodiscover", charset="UTF-8"'})
@@ -1658,7 +1688,7 @@ async def autodiscover_pox(request: Request):
         return xml(fad.error(600, "Autodiscover is not switched on"), 404)
     data = await request.body() if request.method == "POST" else b""
     mail, schema = fad.parse_request(data)
-    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request))
+    user = await asyncio.to_thread(_dav_login, request.headers.get("authorization", ""), ip_of(request), "autodiscover")
     if not user:
         return Response("Login with your mail address and password.", status_code=401,
                         headers={"WWW-Authenticate": 'Basic realm="N8 Mail Autodiscover", charset="UTF-8"'})
@@ -2657,7 +2687,12 @@ async def oauth_authorize_post(request: Request):
     u = user_of(request)
     if not u or u.get("role") != "superadmin":
         try:
-            r = await asyncio.to_thread(ctx.auth.login, one("username"), one("password"), ip, request.headers.get("user-agent", ""), 0.05)
+            r = await asyncio.to_thread(ctx.auth.login, one("username"), one("password"), ip, request.headers.get("user-agent", ""), 0.05,
+                                        one("code").strip() or None)
+            if r.get("mfa"):                           # 🛡️ 2.57: two-factor login on – the code goes in the same form
+                return _oauth_html(foauth.consent(req, one("rid"), p["csrf"], base, None,
+                                                  "Bitte zusätzlich den Code deiner Authenticator-App (oder einen Wiederherstellungscode) eingeben."), 401)
+            ctx.auth.logout(r["token"])
             u = r["user"]
         except Exception as e:                         # wrong password (throttled per IP and name in auth.py)
             await asyncio.sleep(0.6)
@@ -3268,10 +3303,12 @@ async def login(request: Request):
         await asyncio.sleep(0.4)
         raise
     LOGIN_GUARD.ok(ip, name)
-    resp = JSONResponse({"user": r["user"]})
-    resp.set_cookie(COOKIE, r["token"], max_age=r["max_age"] if b.get("remember") else None, httponly=True,
-                    samesite="strict", secure=request.url.scheme == "https", path="/")
-    return resp
+    if r.get("mfa"):                                   # 🛡️ 2.57: password ok – now the second factor
+        t = ctx.auth.mfa.ticket_get(r["mfa"]["ticket"])
+        if t:
+            t["remember"] = bool(b.get("remember"))
+        return JSONResponse({"mfa": r["mfa"]})
+    return _session_resp(request, r, bool(b.get("remember")))
 
 
 @app.post("/api/auth/logout")
@@ -3289,6 +3326,445 @@ async def own_password(request: Request):
         raise HTTPError(401, "Please log in.")
     b = await body(request)
     return {"user": ctx.auth.change_own(u, str(b.get("old", "")), str(b.get("new", "")), str(b.get("username", "") or ""), ip_of(request))}
+
+
+# ---------------------------------------------------------------- 🛡️ 2.57: second factor, passkeys, app passwords (mfa.py, webauthn.py)
+def _session_resp(request: Request, r: Dict[str, Any], remember: bool) -> JSONResponse:
+    resp = JSONResponse({"user": r["user"]})
+    resp.set_cookie(COOKIE, r["token"], max_age=r["max_age"] if remember else None, httponly=True,
+                    samesite="strict", secure=request.url.scheme == "https", path="/")
+    return resp
+
+
+def _rp(request: Request) -> Tuple[str, List[str]]:
+    """WebAuthn relying party: the base domain of the address (www./frn./mail. share their keys) and the page's origin."""
+    h = request.headers.get("host", "").strip().lower()
+    name = h[1:].split("]")[0] if h.startswith("[") else h.rsplit(":", 1)[0]
+    rp = mailcfg.base_domain(name) or name
+    scheme = "https" if _sec.is_https(request) else request.url.scheme
+    return rp, [f"{scheme}://{h}"]
+
+
+def _me_row(request: Request):
+    u = user_of(request)
+    if not u:
+        raise HTTPError(401, "Please log in.")
+    return u
+
+
+def _check_pw(request: Request, u: Dict[str, Any], pw: str) -> None:
+    """Changes that weaken the login need the password again."""
+    from .auth import verify_password
+    ip = ip_of(request)
+    if not LOGIN_GUARD.allowed(ip, u["username"]):
+        raise HTTPError(429, "Too many failed attempts. Please wait 15 minutes.")
+    row = ctx.db.q("SELECT password_hash FROM users WHERE id = ?", (u["id"],))
+    if not row or not verify_password(str(pw or ""), row[0]["password_hash"]):
+        LOGIN_GUARD.failed(ip, u["username"])
+        raise HTTPError(403, "The current password is wrong.")
+
+
+@app.post("/api/auth/mfa")
+async def login_second_factor(request: Request):
+    """Second step of the login: code of the authenticator app or a recovery code."""
+    b = await body(request)
+    ip = ip_of(request)
+    if not LOGIN_GUARD.allowed(ip, "mfa"):
+        raise HTTPError(429, "Too many failed attempts. Please wait 15 minutes.")
+    t = ctx.auth.mfa.ticket_get(str(b.get("ticket", "")))
+    try:
+        r = await asyncio.to_thread(ctx.auth.second_factor, str(b.get("ticket", "")), str(b.get("code", "")), ip,
+                                    request.headers.get("user-agent", ""))
+    except AuthError:
+        LOGIN_GUARD.failed(ip, "mfa")
+        await asyncio.sleep(0.4)
+        raise
+    return _session_resp(request, r, bool(t and t.get("remember")))
+
+
+@app.post("/api/auth/passkey/options")
+async def login_passkey_options(request: Request):
+    """WebAuthn request: with a ticket (second factor after the password) or without (passkey instead of name + password)."""
+    b = await body(request)
+    rp, _ = _rp(request)
+    tk = str(b.get("ticket", ""))
+    try:
+        if tk:
+            t = ctx.auth.mfa.ticket_get(tk)
+            if not t:
+                raise HTTPError(401, "The login has expired – please enter the password again.")
+            return ctx.auth.mfa.login_options(rp, t["uid"], tk)
+        return ctx.auth.mfa.login_options(rp)
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+
+
+@app.post("/api/auth/passkey")
+async def login_passkey(request: Request):
+    b = await body(request)
+    ip = ip_of(request)
+    if not LOGIN_GUARD.allowed(ip, "passkey"):
+        raise HTTPError(429, "Too many failed attempts. Please wait 15 minutes.")
+    _, origins = _rp(request)
+    cred = b.get("credential") if isinstance(b.get("credential"), dict) else {}
+    try:
+        res = await asyncio.to_thread(ctx.auth.mfa.login_verify, str(b.get("cid", "")), cred, origins)
+    except fmfa.MFAError as e:
+        LOGIN_GUARD.failed(ip, "passkey")
+        ctx.auth.audit("login_passkey_failed", "", str(e)[:120], ip)
+        raise HTTPError(401, str(e))
+    t = ctx.auth.mfa.ticket_get(res["ticket"]) if res["ticket"] else None
+    if res["ticket"]:
+        if not t or t["uid"] != res["uid"]:
+            raise HTTPError(401, "The login has expired – please enter the password again.")
+        ctx.auth.mfa.ticket_done(res["ticket"])
+        hours, remember, how = t.get("hours") or 12, bool(t.get("remember")), "passkey"
+    else:
+        remember = bool(b.get("remember"))
+        hours = 24 * 30 if remember else float(ctx.settings.get("dashboard.session_hours"))
+        how = "passkey_only"
+    try:
+        r = await asyncio.to_thread(ctx.auth.start_session, res["uid"], ip, request.headers.get("user-agent", ""), hours, how)
+    except AuthError as e:
+        raise HTTPError(403, str(e))
+    return _session_resp(request, r, remember)
+
+
+@app.get("/api/account/security")
+async def account_security(request: Request):
+    u = _me_row(request)
+    st = ctx.auth.mfa.status(u["id"])
+    s = ctx.settings.all()
+    base = _portal_base(request)
+    st.update(grants=fmoauth.grants(ctx.db, u["id"]), mail=bool(s.get("mail.enabled")), address=_mail_address(u),
+              oauth={"on": bool(s.get("mail.oauth", True)), "issuer": fmoauth.issuer(base), "client_id": fmoauth.BUILTIN,
+                     "authorize": f"{fmoauth.issuer(base)}/authorize", "token": f"{fmoauth.issuer(base)}/token"},
+              rp_id=_rp(request)[0])
+    return st
+
+
+@app.post("/api/account/totp")
+async def account_totp(request: Request):
+    u = _me_row(request)
+    b = await body(request)
+    act, ip = str(b.get("action", "")), ip_of(request)
+    try:
+        if act == "begin":
+            return ctx.auth.mfa.totp_begin(u["id"], _mail_address(u) or u["username"])
+        if act == "enable":
+            codes = ctx.auth.mfa.totp_enable(u["id"], str(b.get("code", "")))
+            ctx.auth.audit("mfa_totp_on", u["username"], "", ip)
+            return {"ok": True, "recovery": codes}
+        if act == "disable":
+            _check_pw(request, u, b.get("password"))
+            ctx.auth.mfa.totp_disable(u["id"])
+            ctx.auth.audit("mfa_totp_off", u["username"], "", ip)
+            _mail_users_changed()
+            return {"ok": True}
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+    raise HTTPError(400, "Unknown action.")
+
+
+@app.post("/api/account/recovery")
+async def account_recovery(request: Request):
+    u = _me_row(request)
+    b = await body(request)
+    _check_pw(request, u, b.get("password"))
+    if not ctx.auth.mfa.active(u["id"]):
+        raise HTTPError(400, "Switch on two-factor login first.")
+    ctx.auth.audit("mfa_recovery_new", u["username"], "", ip_of(request))
+    return {"recovery": ctx.auth.mfa.recovery_new(u["id"])}
+
+
+@app.post("/api/account/passkeys/options")
+async def account_passkey_options(request: Request):
+    u = _me_row(request)
+    rp, _ = _rp(request)
+    try:
+        return ctx.auth.mfa.register_options(u["id"], u["username"], u.get("display_name") or "", rp,
+                                             ctx.settings.get("dashboard.title") or "N8-Portal")
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+
+
+@app.post("/api/account/passkeys")
+async def account_passkey_add(request: Request):
+    u = _me_row(request)
+    b = await body(request)
+    _, origins = _rp(request)
+    cred = b.get("credential") if isinstance(b.get("credential"), dict) else {}
+    try:
+        out = await asyncio.to_thread(ctx.auth.mfa.register, u["id"], str(b.get("cid", "")), cred, str(b.get("name", "")), origins)
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mfa_passkey_added", u["username"], out["name"], ip_of(request))
+    return out
+
+
+@app.post("/api/account/passkeys/{kid}")
+async def account_passkey_change(request: Request, kid: str):
+    u = _me_row(request)
+    b = await body(request)
+    try:
+        if b.get("delete"):
+            _check_pw(request, u, b.get("password"))
+            ctx.auth.mfa.passkey_delete(u["id"], kid)
+            ctx.auth.audit("mfa_passkey_removed", u["username"], kid[:12], ip_of(request))
+            _mail_users_changed()
+        else:
+            ctx.auth.mfa.passkey_rename(u["id"], kid, str(b.get("name", "")))
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/account/app-passwords")
+async def account_app_password(request: Request):
+    u = _me_row(request)
+    b = await body(request)
+    try:
+        out = ctx.auth.mfa.app_password_new(u["id"], str(b.get("name", "")))
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("mail_app_password", u["username"], out["name"], ip_of(request))
+    _mail_users_changed()
+    return out
+
+
+@app.delete("/api/account/app-passwords/{pid}")
+async def account_app_password_delete(request: Request, pid: int):
+    u = _me_row(request)
+    try:
+        ctx.auth.mfa.app_password_delete(u["id"], pid)
+    except fmfa.MFAError as e:
+        raise HTTPError(404, str(e))
+    _DAV_AUTH.clear()
+    _mail_users_changed()
+    return {"ok": True}
+
+
+@app.delete("/api/account/oauth/{gid}")
+async def account_oauth_revoke(request: Request, gid: int):
+    u = _me_row(request)
+    if not fmoauth.revoke_user_grant(ctx.db, u["id"], gid):
+        raise HTTPError(404, "Unknown connection.")
+    ctx.auth.audit("mail_oauth_revoked", u["username"], str(gid), ip_of(request))
+    return {"ok": True}
+
+
+@app.post("/api/account/mail-password")
+async def account_mail_password(request: Request):
+    """Lock (or unlock) the normal password for mail programs – then only app passwords and OAuth work there."""
+    u = _me_row(request)
+    b = await body(request)
+    off = bool(b.get("off"))
+    if not off:
+        _check_pw(request, u, b.get("password"))
+    try:
+        ctx.auth.mfa.set_mail_pw_off(u["id"], off)
+    except fmfa.MFAError as e:
+        raise HTTPError(400, str(e))
+    _DAV_AUTH.clear()
+    ctx.auth.audit("mail_password_locked" if off else "mail_password_unlocked", u["username"], "", ip_of(request))
+    _mail_users_changed()
+    return {"ok": True}
+
+
+@app.post("/api/admin/users/{uid}/mfa-reset")
+async def admin_mfa_reset(request: Request, uid: int):
+    """The user lost phone and keys: two-factor login off, the password alone works again."""
+    a = need_admin(request)
+    row = ctx.db.q("SELECT * FROM users WHERE id = ?", (uid,))
+    if not row:
+        raise HTTPError(404, "Unknown user.")
+    if row[0]["role"] == "superadmin" and a["role"] != "superadmin" or row[0]["role"] == "admin" and a["role"] != "superadmin" and uid != a["id"]:
+        raise HTTPError(403, "Only the superadmin resets admins.")
+    ctx.auth.mfa.reset(uid)
+    ctx.db.x("DELETE FROM sessions WHERE user_id = ?", (uid,))
+    ctx.auth.audit("mfa_reset", a["username"], row[0]["username"], ip_of(request))
+    _mail_users_changed()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- 🔐 2.57: OAuth for N8 Mail (mailoauth.py)
+_moauth_pending: Dict[str, Dict[str, Any]] = {}
+MAIL_OAUTH_CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; "
+                  "frame-ancestors 'none'; base-uri 'none'; form-action 'self' http://localhost:* http://127.0.0.1:* https: *")
+
+
+def _moauth_guard(request: Request, what: str, per: int, window: float) -> str:
+    s = ctx.settings.all()
+    if not s.get("mail.enabled") or not s.get("mail.oauth", True):
+        raise HTTPError(404, "OAuth for N8 Mail is switched off.")
+    ip, https, local = _mcp_net(request)
+    if not https and not local:
+        raise HTTPError(403, "Only over HTTPS.")
+    now, key = time.time(), f"m{what}|{ip}"
+    hits = [t for t in _oauth_rate.get(key, []) if now - t < window]
+    if len(hits) >= per:
+        raise HTTPError(429, "Too many requests – please wait a little.")
+    _oauth_rate[key] = hits + [now]
+    return ip
+
+
+def _moauth_html(text: str, status: int = 200) -> Response:
+    return Response(text, status_code=status, media_type="text/html; charset=utf-8",
+                    headers={"Content-Security-Policy": MAIL_OAUTH_CSP, "X-Frame-Options": "DENY", "Cache-Control": "no-store",
+                             "Referrer-Policy": "no-referrer"})
+
+
+@app.get("/.well-known/oauth-authorization-server/oauth/mail")
+@app.get("/oauth/mail/.well-known/oauth-authorization-server")
+@app.get("/oauth/mail/.well-known/openid-configuration")
+async def mail_oauth_meta(request: Request):
+    _moauth_guard(request, "meta", 120, 60)
+    return _oauth_json(fmoauth.server_metadata(_portal_base(request)))
+
+
+@app.post("/oauth/mail/register")
+async def mail_oauth_register(request: Request):
+    ip = _moauth_guard(request, "register", 10, 3600)
+    try:
+        b = json.loads((await request.body())[:20000] or b"{}")
+        if not isinstance(b, dict):
+            raise ValueError
+        out = await asyncio.to_thread(fmoauth.register, ctx.db, b, ip)
+    except ValueError:
+        return _oauth_json({"error": "invalid_client_metadata", "error_description": "JSON expected"}, 400)
+    except foauth.OAuthError as e:
+        return _oauth_json(e.body(), e.status)
+    ctx.auth.audit("mail_oauth_client", out["client_name"], out["client_id"][:12], ip)
+    return _oauth_json(out, 201)
+
+
+def _moauth_page(request: Request, rid: str, error: str = "", need_code: bool = False, status: int = 200) -> Response:
+    p = _moauth_pending[rid]
+    u = user_of(request)
+    return _moauth_html(fmoauth.consent(p["req"], rid, p["csrf"], fmoauth.issuer(_portal_base(request)), u,
+                                        _mail_address(u) if u else "", error, need_code), status)
+
+
+@app.get("/oauth/mail/authorize")
+async def mail_oauth_authorize(request: Request):
+    _moauth_guard(request, "authorize", 30, 600)
+    iss = fmoauth.issuer(_portal_base(request))
+    q = {k: v for k, v in request.query_params.items()}
+    try:
+        req = await asyncio.to_thread(fmoauth.check_request, ctx.db, q)
+    except foauth.OAuthError as e:
+        if e.status == 302:
+            return RedirectResponse(fmoauth.error_redirect({"redirect_uri": q.get("redirect_uri", ""), "state": q.get("state", "")},
+                                                           e.error, e.desc, iss), 302)
+        return _moauth_html(fmoauth.message("Anmeldung nicht möglich", e.desc), 400)
+    now = time.time()
+    for k in [k for k, v in _moauth_pending.items() if now - v["ts"] > 600]:
+        _moauth_pending.pop(k, None)
+    if len(_moauth_pending) > 300:
+        _moauth_pending.clear()
+    rid = secrets.token_urlsafe(18)
+    _moauth_pending[rid] = {"req": req, "csrf": secrets.token_urlsafe(24), "ts": now}
+    return _moauth_page(request, rid)
+
+
+@app.post("/oauth/mail/authorize")
+async def mail_oauth_allow(request: Request):
+    ip = _moauth_guard(request, "allow", 30, 600)
+    iss = fmoauth.issuer(_portal_base(request))
+    from urllib.parse import parse_qs
+    f = parse_qs((await request.body())[:20000].decode("utf-8", "replace"), keep_blank_values=True)
+    one = lambda k: (f.get(k) or [""])[0]  # noqa: E731
+    rid = one("rid")
+    p = _moauth_pending.get(rid)
+    if not p or not secrets.compare_digest(p["csrf"], one("csrf")) or time.time() - p["ts"] > 600:
+        return _moauth_html(fmoauth.message("Abgelaufen", "Die Anfrage ist abgelaufen – bitte im Mailprogramm noch einmal anmelden."), 400)
+    req = p["req"]
+    if one("action") != "allow":
+        _moauth_pending.pop(rid, None)
+        return RedirectResponse(fmoauth.error_redirect(req, "access_denied", "The user did not allow it.", iss), 302)
+    u = user_of(request)
+    if not u:
+        name = one("username")[:64]
+        if not LOGIN_GUARD.allowed(ip, name):
+            return _moauth_page(request, rid, "Zu viele Fehlversuche – bitte 15 Minuten warten.", status=429)
+        try:
+            r = await asyncio.to_thread(ctx.auth.login, name, one("password"), ip, request.headers.get("user-agent", ""), 0.05,
+                                        one("code").strip() or None)
+        except AuthError as e:
+            LOGIN_GUARD.failed(ip, name)
+            await asyncio.sleep(0.6)
+            return _moauth_page(request, rid, str(e), need_code="code" in str(e).lower(), status=401)
+        if r.get("mfa"):
+            return _moauth_page(request, rid, "Bitte zusätzlich den Code deiner Authenticator-App eingeben (oder Passkey nutzen).",
+                                need_code=True, status=401)
+        LOGIN_GUARD.ok(ip, name)
+        ctx.auth.logout(r["token"])                       # only the check – no dashboard session from this page
+        u = r["user"]
+    try:
+        days = int(one("days") or 365)
+    except ValueError:
+        days = 365
+    _moauth_pending.pop(rid, None)
+    url = await asyncio.to_thread(fmoauth.issue_code, ctx.db, req, u["id"], days, iss)
+    ctx.auth.audit("mail_oauth_granted", u["username"], req["client_name"][:60], ip)
+    return RedirectResponse(url, 302)
+
+
+@app.post("/oauth/mail/token")
+async def mail_oauth_token(request: Request):
+    ip = _moauth_guard(request, "token", 60, 60)
+    from urllib.parse import parse_qs
+    f = {k: v[0] for k, v in parse_qs((await request.body())[:20000].decode("utf-8", "replace")).items()}
+    try:
+        out = await asyncio.to_thread(fmoauth.token, ctx.db, f)
+    except foauth.OAuthError as e:
+        ctx.auth.audit("mail_oauth_refused", f.get("grant_type", "")[:30], e.desc[:120], ip)
+        return _oauth_json(e.body(), 400 if e.status == 302 else e.status)
+    return _oauth_json(out)
+
+
+@app.post("/oauth/mail/revoke")
+async def mail_oauth_revoke(request: Request):
+    _moauth_guard(request, "revoke", 60, 60)
+    from urllib.parse import parse_qs
+    f = parse_qs((await request.body())[:20000].decode("utf-8", "replace"))
+    await asyncio.to_thread(fmoauth.revoke_token, ctx.db, (f.get("token") or [""])[0])
+    return _oauth_json({})
+
+
+def mail_introspect(token: str, user: str = "") -> Dict[str, Any]:
+    """RFC 7662 for Dovecot (XOAUTH2 / OAUTHBEARER): token → active + the mailbox address."""
+    a = fmoauth.access_user(ctx.db, token, "imap")
+    if not a or not ctx.settings.get("mail.oauth"):
+        return {"active": False}
+    rows = ctx.db.q("SELECT * FROM users WHERE id = ?", (a["uid"],))
+    addr = _mail_address(dict(rows[0])) if rows else ""
+    if not addr:
+        return {"active": False}
+    return {"active": True, "username": addr.lower(), "sub": a["username"], "scope": "mail", "client_id": a["client_id"],
+            "exp": a["exp"], "token_type": "Bearer"}
+
+
+def _build_mailauth_app():
+    """Only on 127.0.0.1 (FRNADN_MAILAUTH_PORT, default 8024): Dovecot checks OAuth tokens here."""
+    from starlette.applications import Starlette
+    from starlette.routing import Route
+
+    async def introspect(request: Request):
+        tok = ""
+        h = request.headers.get("authorization", "")
+        if h[:7].lower() == "bearer ":
+            tok = h[7:].strip()
+        if request.method == "POST":
+            from urllib.parse import parse_qs
+            f = parse_qs((await request.body())[:8000].decode("utf-8", "replace"))
+            tok = (f.get("token") or [tok])[0]
+        tok = tok or request.query_params.get("token", "")
+        return JSONResponse(await asyncio.to_thread(mail_introspect, tok), headers={"Cache-Control": "no-store"})
+    return Starlette(routes=[Route("/introspect", introspect, methods=["GET", "POST"])])
+
+
+mailauth_app = _build_mailauth_app()
 
 
 # ---------------------------------------------------------------- admin: settings
@@ -4888,7 +5364,9 @@ async def accounts_delete(email: str, request: Request):
 @app.get("/api/admin/users")
 async def users(request: Request):
     need_admin(request)
-    return {"users": ctx.auth.users()}
+    mfa = ctx.auth.mfa.overview()
+    return {"users": [{**u, "mfa": mfa.get(u["id"], {"active": False, "totp": False, "passkeys": 0, "mail_pw_off": False})}
+                      for u in ctx.auth.users()]}
 
 
 @app.post("/api/admin/users")
@@ -5720,7 +6198,8 @@ def cleanup() -> Dict[str, int]:
            "chat": ctx.db.purge("chat", "ts < ?", (now - s["data.chat_days"] * 86400,)),
            "samples": ctx.db.purge("samples", "ts < ?", (now - 400 * 86400,)),
            "sessions": ctx.db.purge("sessions", "expires_at < ?", (now,)),
-           "oauth": ctx.db.purge("mcp_oauth", "expires_at < ?", (now - 86400,))}
+           "oauth": ctx.db.purge("mcp_oauth", "expires_at < ?", (now - 86400,)),
+           "mail_oauth": fmoauth.cleanup(ctx.db)}
     ctx.db.x("PRAGMA optimize")
     return out
 
@@ -6058,6 +6537,11 @@ async def _serve(host: str, port: int) -> None:
     else:
         await start(_Server.make(app, host=host, port=port, lifespan="on"))
         log.info("Dashboard HTTP aktiv auf %s:%s", host, port)
+
+    # 🔐 2.57: Dovecot asks here whether an OAuth token is valid (XOAUTH2 / OAUTHBEARER) – only on 127.0.0.1
+    auth_srv = _Server.make(mailauth_app, host="127.0.0.1", port=mailcfg.mailauth_port(), lifespan="off", log_level="warning")
+    servers.append(auth_srv)
+    helpers.append(asyncio.create_task(serve_contained(auth_srv)))
 
     stop_wait = asyncio.create_task(stopping.wait())
     if server_tasks:

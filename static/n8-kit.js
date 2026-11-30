@@ -362,7 +362,8 @@
 
     // ------------------------------------------------------------ login window (1.6) – the same in every N8 system
     // opts: title, subtitle, logo, remember (text or false), closable (default true), setup (true → repeat password, minLength),
-    //       submit({username, password, password2, remember}) → Promise (throw Error(message) on failure), user (prefill)
+    //       submit({username, password, password2, remember}) → Promise (throw Error(message) on failure), user (prefill),
+    //       passkey({remember}) → Promise (2.57: shows „Mit Passkey anmelden“)
     function loginOpen(opts) {
         opts = opts || {};
         loginClose();
@@ -385,6 +386,7 @@
             ${opts.remember ? `<label class="n8-login-rem"><input type="checkbox" name="remember"><span class="n8-sw-ui" aria-hidden="true"></span><span>${esc(opts.remember === true ? 'Angemeldet bleiben' : opts.remember)}</span></label>` : ''}
             <div class="n8-login-err" role="alert" hidden></div>
             <button type="submit" class="n8-login-go"><span class="n8-spin" aria-hidden="true"></span><span>${esc(opts.button || (opts.setup ? 'Anlegen' : 'Anmelden'))}</span></button>
+            ${opts.passkey ? `<div class="n8-mfa-or"><span>${esc(t('oder'))}</span></div><button type="button" class="n8-login-pk"><span aria-hidden="true">🔑</span><span>${esc(t('Mit Passkey anmelden'))}</span></button>` : ''}
             <div class="n8-login-foot"><span class="n8-login-lock">🔒 ${esc(location.protocol === 'https:' ? 'Verschlüsselte Verbindung' : 'Unverschlüsselte Verbindung (HTTP)')}</span></div>
         </form>`;
         document.body.appendChild(ov);
@@ -422,6 +424,13 @@
                 fail(t((x && x.message) || 'Anmeldung fehlgeschlagen.'));
                 pw.select();
             } finally { go.disabled = false; f.classList.remove('busy'); }
+        });
+        const pk = f.querySelector('.n8-login-pk');          // 2.57: passkey instead of user name and password
+        if (pk) pk.addEventListener('click', async () => {
+            err.hidden = true; pk.disabled = true;
+            try { await opts.passkey({ remember: !!(f.remember && f.remember.checked) }); loginClose(); }
+            catch (x) { fail(t((x && x.message) || 'Anmeldung fehlgeschlagen.')); }
+            finally { pk.disabled = false; }
         });
         setTimeout(() => (opts.user ? pw : f.username).focus(), 30);
         return ov;

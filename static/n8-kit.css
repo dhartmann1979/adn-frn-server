@@ -404,3 +404,18 @@ html[data-theme-mode=light] :is(.n8-iform > input, .n8-iform > select, .n8-in) {
   .n8-tbl td.n8-num .n8-in { width: 90px; }
 }
 .n8-tbl select.n8-target { min-width: 180px; width: auto; }
+
+/* 2.57: second factor and passkey in the login window (n8-auth.js) */
+.n8-login-pk { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 14px; cursor: pointer;
+  font-weight: 700; font-size: 14.5px; border: 1px solid var(--glass-border, rgba(255, 255, 255, .16)); background: rgba(255, 255, 255, .05); color: var(--text, #fff); }
+.n8-login-pk:hover { background: rgba(255, 255, 255, .1); }
+.n8-login-pk:focus-visible { outline: 2px solid var(--accent, #5ac8fa); outline-offset: 2px; }
+.n8-login-pk:disabled { cursor: progress; opacity: .7; }
+.n8-mfa-or { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-dim, #aab); text-transform: uppercase; letter-spacing: .08em; }
+.n8-mfa-or::before, .n8-mfa-or::after { content: ""; flex: 1; height: 1px; background: var(--glass-border, rgba(255, 255, 255, .12)); }
+.n8-mfa-ic { align-self: center; width: 72px; height: 72px; display: grid; place-items: center; font-size: 40px; border-radius: 22px;
+  background: radial-gradient(circle at 30% 25%, rgba(90, 200, 250, .35), rgba(90, 200, 250, .06)); border: 1px solid rgba(90, 200, 250, .35); }
+.n8-mfa-hint { font-size: 12px; color: var(--text-dim, #aab); margin-top: -4px; }
+.n8-mfa-key { margin-top: 2px; }
+.n8-mfa-ov .n8-field input[name=code] { font-size: 22px; letter-spacing: .25em; font-variant-numeric: tabular-nums; }
+html[data-theme-mode=light] .n8-login-pk { background: rgba(20, 30, 60, .04); color: #1b2433; }

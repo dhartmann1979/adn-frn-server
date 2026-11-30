@@ -292,6 +292,7 @@ function renderUser() {
         onLogin: () => openLogin(), onLogout: logout,
         items: [
             { icon: '🔑', label: 'My account', onClick: openAccount },
+            { icon: '🛡️', label: 'Security & login', onClick: () => window.openSecurity && openSecurity() },
             { icon: '✉️', label: 'Webmail', onClick: () => showTab('mail'), hidden: !(S.info && S.info.mail) },
             { icon: '⚙️', label: 'Admin', onClick: () => showTab('admin'), hidden: !isAdmin(), sep: true },
         ],
@@ -342,14 +343,16 @@ function openLogin(locked) {
         logo: '/branding/logo', title: (S.info && S.info.title) || 'Auf der NachtSchicht',
         subtitle: locked ? 'This dashboard is private. Please log in.' : 'Log in to manage the FRN server.',
         remember: 'Stay logged in (30 days)', closable: !locked,
-        submit: async v => {
-            const r = await api('POST', '/api/auth/login', { username: v.username, password: v.password, remember: v.remember });
-            S.me = r.user; closeModal();
-            if (S.ws) { const w = S.ws; S.ws = null; try { w.close(); } catch (e) {} }
-            setTimeout(boot, 0);
-        },
+        submit: async v => afterLogin(await N8Auth.login(v, '/branding/logo')),     // 🛡️ 2.57: asks for the second factor itself
+        passkey: N8Auth.supported() ? async o => afterLogin(await N8Auth.passkeyLogin(o)) : null,
     });
 }
+function afterLogin(user) {
+    S.me = user; closeModal();
+    if (S.ws) { const w = S.ws; S.ws = null; try { w.close(); } catch (e) {} }
+    setTimeout(boot, 0);
+}
+
 async function logout() { await api('POST', '/api/auth/logout', {}); location.hash = ''; location.reload(); }
 function openAccount() {
     modal(`<h2>🔑 My account</h2>
@@ -939,7 +942,11 @@ function showAdmin(a) {
         const el = $('admin-sys'); el.className = 'tab-pane-inner';
         N8Kit.access.view(el, base, { req: api, me: S.me || {}, fields: ['display_name'], toast: (m, bad) => toast(m, bad),
             roles: [{ id: 'superadmin', label: 'Superadmin', assign: 'none' }, { id: 'admin', label: 'Admin', assign: 'superadmin' }, { id: 'user', label: 'Benutzer', assign: 'all' }],
-            note: 'Admins verwalten Räume, Listen, Benutzer und Einstellungen. Der Superadmin wird bei der Installation angelegt (python -m frnadn set-superadmin).' });
+            note: 'Admins verwalten Räume, Listen, Benutzer und Einstellungen. Der Superadmin wird bei der Installation angelegt (python -m frnadn set-superadmin).',
+            // 🛡️ 2.57: second factor of each user – and „2FA zurücksetzen“ when phone and keys are lost
+            columns: [{ label: '2FA', html: u => u.mfa && u.mfa.active ? `<span class="n8-role n8-role-user" title="${esc([u.mfa.totp ? 'Authenticator-App' : '', u.mfa.passkeys ? u.mfa.passkeys + ' Passkey(s)' : '', u.mfa.mail_pw_off ? 'Passwort für Mailprogramme gesperrt' : ''].filter(Boolean).join(' · '))}">🛡️ ${u.mfa.totp ? '📱' : ''}${u.mfa.passkeys ? '🔑' : ''}${u.mfa.mail_pw_off ? ' ✉️🔒' : ''}</span>` : '<span class="dim">–</span>' }],
+            actions: u => u.mfa && u.mfa.active && (u.role !== 'admin' || (S.me || {}).role === 'superadmin') && (u.role !== 'superadmin' || (S.me || {}).role === 'superadmin')
+                ? [{ label: '2FA zurücksetzen', run: (x, reload) => adminMfaReset(x.id, x.username).then(reload) }] : [] });
     } else if (KIT[base] === 'net') {      // 🌐 Netz, Ports & Domains – wie N8 Crosslink
         const el = $('admin-sys'); el.className = 'tab-pane-inner';
         N8Kit.net.view(el, base, { req: api, toast: (m, bad) => toast(m, bad) });
@@ -1478,7 +1485,7 @@ async function loadUsers() {
     $('admin-users').innerHTML = `<div class="grid users-grid">
         <div class="tile"><h3>👥 Users</h3><div class="subt">Superadmin: everything, also admins. Admins: everything except other admins. Users: see the dashboard also when it is private, and hidden rooms.</div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th class="hide-sm">Last login</th><th></th></tr></thead><tbody>
-        ${d.users.map(u => `<tr><td><b>${esc(u.username)}</b> ${u.disabled ? '<span class="pill bad">locked</span>' : ''}<br><span class="dim">${esc(u.display_name)}</span></td>
+        ${d.users.map(u => `<tr><td><b>${esc(u.username)}</b> ${u.disabled ? '<span class="pill bad">locked</span>' : ''} ${u.mfa && u.mfa.active ? `<span class="pill ok u-mfa" title="${[u.mfa.totp ? 'App' : '', u.mfa.passkeys ? u.mfa.passkeys + ' Passkey' : ''].filter(Boolean).join(' · ')}">🛡️ 2FA</span>` : ''}<br><span class="dim">${esc(u.display_name)}</span></td>
             <td><span class="pill ${u.role === 'superadmin' ? 'warn' : u.role === 'admin' ? 'ok' : ''}">${u.role}</span></td><td class="hide-sm">${u.last_login ? fmtDate(u.last_login) : '–'}</td>
             <td class="num">${u.role === 'superadmin' || (u.role === 'admin' && !sa) ? '' : `<button class="btn small" onclick='editUser(${JSON.stringify(u).replace(/'/g, '&#39;')})'>Edit</button>`}</td></tr>`).join('')}
         </tbody></table></div></div>
@@ -1502,6 +1509,8 @@ function editUser(u) {
         <div class="row"><label>Role</label><select name="role"><option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option>${sa ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>` : ''}</select></div>
         <div class="row"><label>New password (empty = keep)</label><input type="password" name="password" minlength="10" autocomplete="new-password"></div>
         <label style="display:flex;gap:8px;align-items:center" class="dim"><input type="checkbox" name="disabled" ${u.disabled ? 'checked' : ''}> Locked</label>
+        ${u.mfa && u.mfa.active ? `<div class="notice-box">🛡️ Two-factor login is on${u.mfa.totp ? ' · authenticator app' : ''}${u.mfa.passkeys ? ' · ' + u.mfa.passkeys + ' passkey(s)' : ''}${u.mfa.mail_pw_off ? ' · password locked for mail programs' : ''}.
+            <button type="button" class="btn small" onclick="adminMfaReset(${u.id}, '${esc(u.username)}')">Reset 2FA</button></div>` : ''}
         <div class="err" id="uErr"></div>
         <div class="actions"><button type="button" class="btn danger" onclick="delUser(${u.id}, '${esc(u.username)}')">Delete</button><span style="flex:1"></span>
         <button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">Save</button></div></form>`);

@@ -602,6 +602,75 @@ Master & Backup abgeglichen; der Sync-Stand der Programme (`ews_state`) bleibt �
 
 Im Webmailer zeigt **📱 Geräte** die EWS-Adresse des eigenen Postfachs.
 
+## 🔐 OAuth, App-Passwörter und 2FA für Mailprogramme (seit 2.57)
+
+Der Webmailer meldet sich wie das Dashboard an – mit **2FA** und **Passkeys** (siehe [Sicherheit](sicherheit.md)). Für Mailprogramme
+(IMAP, SMTP, ActiveSync, EWS, CalDAV/CardDAV, Autodiscover) gibt es drei Wege, die nebeneinander gelten:
+
+| Weg | Wofür | Anmeldung |
+|---|---|---|
+| **Passwort** | wie bisher | Mailadresse (oder Alias, Benutzername) + Dashboard-Passwort |
+| **🔑 App-Passwort** | Programme ohne OAuth, Handys, Drucker/Scanner | Mailadresse + `abcd-efgh-ijkl-mnop` |
+| **🔐 OAuth 2.0** | Programme und Werkzeuge mit OAuth | XOAUTH2 / OAUTHBEARER bei IMAP und SMTP, `Authorization: Bearer` bei ActiveSync, EWS, DAV |
+
+<img src="../images/sicherheit-app-passwort.png" alt="Neues App-Passwort" width="40%" align="right">
+
+### 🔑 App-Passwörter
+
+Unter **🛡️ Sicherheit & Anmeldung → App-Passwörter** mit einem Namen anlegen („Handy“, „Thunderbird“). Das Passwort wird **nur einmal**
+angezeigt, gespeichert werden SHA-256 (für ActiveSync/EWS/DAV) und ein SHA512-CRYPT-Hash für Dovecot. Bis zu **10** je Benutzer, jedes
+einzeln löschbar; die Liste zeigt, wann und mit welchem Protokoll es zuletzt benutzt wurde.
+
+**🔒 Passwort für Mailprogramme sperren:** Ist 2FA an, lässt sich das Dashboard-Passwort für Mailprogramme abschalten. Dann gehen
+dort nur noch App-Passwörter und OAuth – ein gestohlenes Passwort reicht nicht mehr für das Postfach. Dovecot bekommt dafür einen
+unbrauchbaren Hash, ActiveSync/EWS/DAV lehnen das Passwort ab.
+
+<br clear="right">
+
+### 🔐 OAuth 2.0 (XOAUTH2 / OAUTHBEARER)
+
+N8 Mail ist ein eigener OAuth-2.0-Server (gleicher Aufbau wie der MCP-Zugang für Claude):
+
+| | Adresse |
+|---|---|
+| Metadaten | `https://www.example.org/.well-known/oauth-authorization-server/oauth/mail` |
+| Aussteller (`issuer`) | `https://www.example.org/oauth/mail` |
+| Anmeldung | `/oauth/mail/authorize` |
+| Token | `/oauth/mail/token` |
+| Widerruf | `/oauth/mail/revoke` |
+| Client registrieren (DCR) | `/oauth/mail/register` |
+| Fester öffentlicher Client | `client_id=n8mail` |
+| Scope | `mail` |
+
+- **Authorization Code + PKCE (S256, Pflicht)**. Erlaubte Rücksprung-Adressen: Loopback (`http://127.0.0.1:<port>/…`, `http://localhost:…`),
+  eigene App-Schemata mit Punkt (`org.example.mail:/…`) und `https://`.
+- **Access-Token** (`n8mat_…`) gilt 1 Stunde, **Refresh-Token** (`n8mrt_…`) so lange wie die Freigabe (30, 90 oder 365 Tage) und wird bei jeder
+  Verwendung erneuert. Wird ein altes Refresh-Token noch einmal benutzt, endet die ganze Verbindung (Diebstahlschutz).
+- Die **Zustimmungsseite** zeigt Programm, Rücksprung-Adresse und Laufzeit. Wer nicht angemeldet ist, meldet sich dort an – mit Passwort
+  und 2FA-Code oder direkt mit **🔑 Passkey**.
+
+<p align="center"><img src="../images/oauth-anmelden.png" alt="OAuth-Anmeldung für ein Mailprogramm" width="45%"> <img src="../images/oauth-zustimmung.png" alt="OAuth-Zustimmung" width="45%"></p>
+
+- Jede Verbindung steht unter **🛡️ Sicherheit & Anmeldung → OAuth-Verbindungen** (zuletzt benutzt, Protokoll) und lässt sich dort beenden.
+  Dort stehen auch die Einstellungen für das Mailprogramm (Server, Ports, Mechanismus).
+
+<p align="center"><img src="../images/sicherheit-an-ganz.png" alt="Sicherheit & Anmeldung komplett" width="70%"></p>
+
+**Mailserver:** Dovecot prüft OAuth-Tokens über eine **Introspection-Adresse nur auf 127.0.0.1** (`FRNADN_MAILAUTH_PORT`, Standard
+`8024`, Pfad `/introspect`) – nie von außen erreichbar. Postfix nutzt die Dovecot-Anmeldung und kann damit XOAUTH2/OAUTHBEARER beim Senden.
+`mailctl` schreibt dafür:
+
+- `auth_mechanisms = plain login xoauth2 oauthbearer`
+- Dovecot 2.4: einen `oauth2 { … }`-Block mit `introspection_mode = post`; Dovecot 2.3: eine `passdb { driver = oauth2 }` mit
+  `/etc/dovecot/n8mail-oauth2.conf.ext`
+- App-Passwörter als eigene passdb-Dateien `/etc/dovecot/n8mail-app-1` … `-10` (eine je Position, Rechte 640)
+
+Abschaltbar unter Admin → ✉️ E-Mail → *OAuth für Mailprogramme (XOAUTH2 / OAUTHBEARER)* (Standard: an). App-Passwörter und 2FA
+bleiben davon unberührt.
+
+> **Hinweis:** Thunderbird, Apple Mail und Outlook kennen OAuth nur für fest eingebaute Anbieter (Google, Microsoft …). Für sie ist
+> das **App-Passwort** der Weg. OAuth ist für eigene Programme, Skripte und Werkzeuge gedacht, die einen OAuth-Server frei einstellen lassen.
+
 ## 📱 Mailprogramme
 
 | | Server | Port | Sicherheit |
@@ -611,7 +680,7 @@ Im Webmailer zeigt **📱 Geräte** die EWS-Adresse des eigenen Postfachs.
 | oder | `mail.<domain>` | 587 | STARTTLS |
 
 Benutzername: die E-Mail-Adresse – seit 2.55 auch jede weitere eigene Adresse (zweite Mail-Domain, eigener Alias) – oder nur der
-Dashboard-Benutzername, Passwort: das Dashboard-Passwort. Dank der SRV-Einträge finden
+Dashboard-Benutzername, Passwort: das Dashboard-Passwort oder ein **App-Passwort** (seit 2.57). Dank der SRV-Einträge finden
 Thunderbird & Co. die Einstellungen von selbst.
 
 ## Technik

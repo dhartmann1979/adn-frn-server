@@ -228,6 +228,9 @@ FIELDS: List[Field] = [
           "On: phones and Outlook sync mail, calendar and contacts over ActiveSync (Exchange account) at https://mail.<domain>/Microsoft-Server-ActiveSync – login with the dashboard user name or the address and the dashboard password"),
     Field("mail.ews", "mail", "Exchange Web Services (EWS)", "bool", True,
           "On: mail programs with an Exchange (EWS) account – e.g. Outlook for Mac, MailCraft, Thunderbird with an EWS add-on – work at https://mail.<domain>/EWS/Exchange.asmx: folders, mail, sending, drafts, automatic replies and rules"),
+    # 2.57: 🔐 OAuth for mail programs (mailoauth.py) – XOAUTH2 / OAUTHBEARER for IMAP and SMTP, Bearer for ActiveSync, EWS, DAV
+    Field("mail.oauth", "mail", "OAuth for mail programs (XOAUTH2 / OAUTHBEARER)", "bool", True,
+          "On: mail programs and apps can log in with OAuth 2.0 instead of the password – IMAP and SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV and the webmail API. Issuer https://<domain>/oauth/mail, built-in client id n8mail. Users with two-factor login can lock their password for mail programs – then only OAuth and app passwords work"),
     Field("mail.exchange_host", "mail", "Own Exchange host (subdomain)", "text", "",
           "Own name for Exchange – ActiveSync and Autodiscover answer there, e.g. exchange → https://exchange.<domain>/autodiscover/autodiscover.xml (or a full name like exchange.example.org). Empty = mail.<domain>. Comes onto the certificate as soon as its DNS points here",
           pattern=r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"),

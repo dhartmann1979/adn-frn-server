@@ -193,8 +193,8 @@ Im Kasten **🔁 Master & Backup** zeigt **📋 Was zum Backup geht** (aufklappe
 |---|---|
 | 📡 FRN | Räume (mit fester `netNN`-Nummer) und Raum-Einstellungen, Zugangs-, Admin-, Stumm- und Sperrlisten, ACL-Dateien, FRN-Konten (Passwortliste) |
 | 📰 Portal & Autorensystem | News, Bilder in News, Galerie, Downloads **mit den Dateien**, Widgets |
-| 👤 Benutzer | Dashboard-Benutzer mit Rollen und Postfach-Passwort – Anmeldung und Mail gehen auf dem Backup mit denselben Zugangsdaten |
-| ✉️ N8 Mail | Aliase, Signaturen, freigegebene Postfächer, Gruppen, Rechte (Senden als / im Auftrag), **Kalender und Kontakte**, Kalender-Feeds, Mail-Richtlinien (Kontingent, Signatur, ActiveSync, Autodiscover, **Exchange-Host**, Zeitzone, Spam, DMARC, MTA-STS, BIMI) |
+| 👤 Benutzer | Dashboard-Benutzer mit Rollen und Postfach-Passwort, **2FA** (Authenticator-App, Wiederherstellungscodes, Passkeys) – Anmeldung und Mail gehen auf dem Backup mit denselben Zugangsdaten |
+| ✉️ N8 Mail | **App-Passwörter**, **OAuth-Clients, -Freigaben und -Tokens**, Aliase, Signaturen, freigegebene Postfächer, Gruppen, Rechte (Senden als / im Auftrag), **Kalender und Kontakte**, Kalender-Feeds, Mail-Richtlinien (Kontingent, Signatur, ActiveSync, Autodiscover, **Exchange-Host**, Zeitzone, Spam, DMARC, MTA-STS, BIMI) |
 | 🤖 Claude & MCP | MCP-Zugänge, OAuth-Clients und -Tokens, Zuordnung der Release-News |
 | 🎨 Aussehen | Theme, Logo, Site-Icon, Link-Menü, Client-Logos |
 | ⚖️ Rechtliches | Impressum und Datenschutzerklärung |

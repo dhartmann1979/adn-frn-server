@@ -320,6 +320,7 @@ background:#0d1424;color:#e6edf3;font:inherit}}
 button{{font:inherit;font-weight:700;border-radius:999px;padding:10px 20px;border:1px solid rgba(255,255,255,.14);cursor:pointer;
 background:rgba(255,255,255,.06);color:#e6edf3}}button.go{{background:#5ac8fa;color:#06121f;border-color:#5ac8fa}}
 .foot{{color:#7d879b;font-size:12px;margin-top:18px}}
+button.pk{{padding:6px 14px;font-size:13px;margin-left:6px}}input[name=code]:not(:placeholder-shown){{letter-spacing:.12em}}
 </style></head><body><main class="card">{body}</main></body></html>"""
 
 
@@ -331,7 +332,8 @@ def consent(req: Dict[str, Any], rid: str, csrf: str, portal: str, user: Optiona
                      f'{e(LABELS.get(s, s))}</label>' for s in fmcp.SCOPES)
     login = (f'<div class="sub">Angemeldet als <b>{e(user)}</b>.</div>' if user else
              '<h2>Als Superadmin anmelden</h2><div class="row"><input type="text" name="username" autocomplete="username" placeholder="Benutzername" required>'
-             '<input type="password" name="password" autocomplete="current-password" placeholder="Passwort" required></div>')
+             '<input type="password" name="password" autocomplete="current-password" placeholder="Passwort" required>'
+             '<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA-Code (nur wenn eingerichtet)"></div>')
     body = f"""<div class="head"><img src="/static/n8logos/portal.svg" alt=""><div><h1>Claude mit dem Autorensystem verbinden</h1>
 <div class="sub">{e(portal)}</div></div></div>
 {f'<div class="err">{e(error)}</div>' if error else ''}

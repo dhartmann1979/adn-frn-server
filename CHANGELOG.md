@@ -2,6 +2,60 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.57.0 – 2026-11-30
+
+### 🛡️ Zwei-Faktor-Anmeldung und 🔑 Passkeys (FIDO2/WebAuthn)
+
+Neu im Benutzermenü: **🛡️ Sicherheit & Anmeldung**. Gilt für Dashboard, Portal, N8 Mail (Webmailer) und die OAuth-Anmeldeseiten.
+
+- **📱 Authenticator-App** (TOTP, RFC 6238): Einrichten per **QR-Code** – auf dem Server als SVG erzeugt (eigener QR-Encoder,
+  ohne fremden Dienst und ohne neue Abhängigkeit) – oder per Schlüssel zum Abtippen. ±30 s Uhrabweichung, jeder Code nur **einmal** gültig.
+- **🔑 Passkeys & Sicherheitsschlüssel** (WebAuthn, reines Python ohne neue Abhängigkeit): YubiKey, Nitrokey, Windows Hello, Touch ID,
+  Android, Passwort-Manager. Algorithmen ES256, EdDSA (Ed25519), RS256; Prüfung von Domain, Herkunft, Signatur, Benutzerprüfung und
+  Signaturzähler (geklonte Schlüssel). Mit PIN/Fingerabdruck reicht der Passkey **allein** – neuer Knopf **🔑 Mit Passkey anmelden** im
+  Anmeldefenster. Schlüssel ohne PIN gelten als zweiter Faktor. Benennen und löschen im Sicherheitsfenster.
+- **🧾 Wiederherstellungscodes:** 10 Stück `xxxxx-xxxxx`, einmal gültig, nur als SHA-256 gespeichert, jederzeit neu erzeugbar.
+- **Zweiter Schritt der Anmeldung** im gewohnten N8-Anmeldefenster: Code, Wiederherstellungscode oder Sicherheitsschlüssel. 5 Minuten,
+  5 Versuche, dann wieder Passwort. Zählt zur Sperre nach Fehlversuchen (N8 Guard) und steht im Protokoll („Anmeldung mit 2FA/Passkey“).
+- **Admin → 👥 Benutzer:** Spalte **2FA** (🛡️ 📱 🔑) und **2FA zurücksetzen** für verlorene Handys – setzt Faktoren, Passkeys,
+  App-Passwörter und OAuth-Verbindungen zurück. Admins nur durch den Superadmin.
+- Auch die **MCP-Anmeldung** für Claude (OAuth 2.1) fragt den 2FA-Code ab, wenn er eingeschaltet ist.
+
+### 🔐 N8 Mail mit OAuth 2.0 – XOAUTH2 / OAUTHBEARER
+
+- **Eigener OAuth-2.0-Server für Mailprogramme** unter `/oauth/mail` (Metadaten nach RFC 8414, Dynamic Client Registration, fester
+  öffentlicher Client `n8mail`), Authorization Code mit **PKCE S256 (Pflicht)**, Access-Token 1 h, Refresh-Token mit Rotation und
+  Diebstahlerkennung, Freigabe 30/90/365 Tage, Widerruf (RFC 7009).
+- **IMAP & SMTP:** Dovecot (und damit Postfix) kann `XOAUTH2` und `OAUTHBEARER`. Tokens prüft Dovecot über eine **Introspection-Adresse nur
+  auf 127.0.0.1** (`FRNADN_MAILAUTH_PORT`, Standard 8024). Passende Konfiguration für **Dovecot 2.4** (`oauth2 {}`) und **2.3** (`passdb oauth2`).
+- **ActiveSync, EWS, CalDAV/CardDAV, Autodiscover** und die Mail-API nehmen `Authorization: Bearer <token>`; 401-Antworten nennen
+  zusätzlich `WWW-Authenticate: Bearer`.
+- **Zustimmungsseite** mit Programmname, Rücksprung-Adresse und Laufzeit; Anmelden dort mit Passwort + 2FA oder direkt mit Passkey.
+- **OAuth-Verbindungen** im Sicherheitsfenster: zuletzt benutzt, Protokoll, beenden – dazu die Einstellungen für das Mailprogramm.
+- **Neue Einstellung** *OAuth für Mailprogramme (XOAUTH2 / OAUTHBEARER)* unter Admin → ✉️ E-Mail (Standard: an).
+
+### 🔑 App-Passwörter und Passwort-Sperre für Mailprogramme
+
+- **App-Passwörter** `abcd-efgh-ijkl-mnop` (bis 10 je Benutzer) für Programme ohne OAuth und Handys – gelten für IMAP, SMTP,
+  ActiveSync, EWS und DAV, einzeln löschbar, mit „zuletzt benutzt“. Dovecot bekommt sie als SHA512-CRYPT in eigenen passdb-Dateien
+  (`/etc/dovecot/n8mail-app-1` … `-10`), die App selbst prüft SHA-256.
+- **🔒 Passwort für Mailprogramme sperren** (nur mit aktiver 2FA): Das Dashboard-Passwort öffnet das Postfach dann nicht mehr in
+  Mailprogrammen, nur App-Passwörter und OAuth. Die bisherige Anmeldung mit Passwort bzw. Mailadresse bleibt sonst unverändert.
+
+### 🔁 Master & Backup
+
+- **Neue Tabellen** `auth_mfa`, `auth_recovery`, `auth_passkeys` (Gruppe Benutzer) sowie `mail_app_passwords`, `mail_oauth_clients`,
+  `mail_oauth_grants`, `mail_oauth_tokens` (Gruppe Mail) gehen zum Backup (*mirror*) – 2FA, Passkeys, App-Passwörter und OAuth-Verbindungen
+  funktionieren nach einer Übernahme weiter. Zähler wie „zuletzt benutzt“ oder der Signaturzähler lösen keinen Abgleich aus.
+
+### Doku & Tests
+
+- `docs/de/sicherheit.md` (2FA, Passkeys, Zurücksetzen), `docs/de/email.md` (OAuth, App-Passwörter, Dovecot), `docs/de/master-backup.md` –
+  mit neuen Bildschirmfotos (erfundene Demo-Daten).
+- Neue Tests `tests/test_mfa.py`: RFC-Testvektor TOTP, QR-Code gegen die Bibliothek `qrcode`, Signaturprüfung, Anmeldung mit Code und mit
+  Software-Passkey, App-Passwörter, Passwort-Sperre, OAuth-Ablauf mit Bearer und Introspection, Widerruf, Admin-Zurücksetzen, `mailctl`-Ausgabe.
+- **Hinweis:** Thunderbird, Apple Mail und Outlook nutzen OAuth nur für eingebaute Anbieter – dort App-Passwörter verwenden.
+
 ## 2.56.0 – 2026-11-30
 
 ### 🧭 Exchange Web Services (EWS) – MailCraft, Outlook für Mac & Co.

@@ -57,6 +57,8 @@ class Auth:
         self.db = db
         self._fails: Dict[str, List[float]] = {}
         self.on_mail_change = None          # set by the app: mailbox passwords changed → write the mail server's user list
+        from .mfa import MFA
+        self.mfa = MFA(db)                  # 2.57: 🛡️ second factor, passkeys, app passwords
         self.db.x("UPDATE users SET role='user' WHERE role='viewer'")
 
     def has_superadmin(self) -> bool:
@@ -121,7 +123,9 @@ class Auth:
         return len(recent) >= 5
 
     def login(self, username: str, password: str, ip: str = "", ua: str = "",
-              hours: float = 12) -> Dict[str, Any]:
+              hours: float = 12, code: Optional[str] = None) -> Dict[str, Any]:
+        """Password check. With two-factor login on (2.57) the answer is ``{"mfa": {"ticket", "methods"}}`` instead of a session –
+        unless ``code`` (authenticator or recovery code) is given right away (OAuth pages, CLI-like callers)."""
         key = f"{ip}|{(username or '').lower()}"
         if self._throttled(key):
             raise AuthError("Too many failed attempts. Please wait 15 minutes.")
@@ -135,17 +139,50 @@ class Auth:
             self._fails.setdefault(key, []).append(time.time())
             self.audit("login_failed", (username or "")[:64], "", ip)
             raise AuthError("Wrong username or password.")
-        self._fails.pop(key, None)
         from .mailpw import verify as mail_ok
         if not row["mail_hash"] or not mail_ok(password, row["mail_hash"]):
             self._set_mail(row["id"], password)          # users from before 2.25 get their mailbox at the next login
+        if self.mfa.active(row["id"]):                   # 🛡️ 2.57: second factor
+            if code is None:
+                self._fails.pop(key, None)
+                return {"mfa": {"ticket": self.mfa.ticket(row["id"], hours=hours, ip=ip),
+                                "methods": self.mfa.methods(row["id"])}, "user": None}
+            how = self.mfa.check_code(row["id"], code)
+            if not how:
+                self._fails.setdefault(key, []).append(time.time())
+                self.audit("login_2fa_failed", row["username"], "", ip)
+                raise AuthError("Wrong code of the authenticator app.")
+            self._fails.pop(key, None)
+            return self.start_session(row["id"], ip, ua, hours, how)
+        self._fails.pop(key, None)
+        return self.start_session(row["id"], ip, ua, hours)
+
+    def second_factor(self, ticket: str, code: str, ip: str = "", ua: str = "") -> Dict[str, Any]:
+        """2.57: second step of the login with the code of the authenticator app or a recovery code."""
+        t = self.mfa.ticket_get(ticket)
+        if not t:
+            raise AuthError("The login has expired – please enter the password again.")
+        how = self.mfa.check_code(t["uid"], code)
+        if not how:
+            self.mfa.ticket_fail(ticket)
+            row = self._get(t["uid"])
+            self.audit("login_2fa_failed", row["username"], "", ip)
+            raise AuthError("Wrong code.")
+        self.mfa.ticket_done(ticket)
+        return self.start_session(t["uid"], ip, ua, t.get("hours") or 12, how)
+
+    def start_session(self, uid: int, ip: str = "", ua: str = "", hours: float = 12, how: str = "") -> Dict[str, Any]:
+        row = self._get(uid)
+        if row["disabled"]:
+            raise AuthError("This account is locked.")
         token = secrets.token_urlsafe(32)
         now = time.time()
         self.db.x("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ip, user_agent) VALUES (?,?,?,?,?,?)",
                   (_th(token), row["id"], now, now + hours * 3600, ip, ua[:200]))
         self.db.x("UPDATE users SET last_login = ? WHERE id = ?", (now, row["id"]))
         self.db.x("DELETE FROM sessions WHERE expires_at < ?", (now,))
-        self.audit("login", row["username"], "", ip)
+        self.audit("login", row["username"], {"totp": "with authenticator app", "recovery": "with recovery code",
+                                              "passkey": "with security key", "passkey_only": "with passkey"}.get(how, ""), ip)
         return {"token": token, "user": self.public(row), "max_age": int(hours * 3600)}
 
     def session_user(self, token: Optional[str]) -> Optional[Dict[str, Any]]:

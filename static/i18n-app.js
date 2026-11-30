@@ -3,6 +3,11 @@
 N8Kit.i18n.add({
     base: 'en',
     de: {
+        // 2.57: 🛡️ two-factor login, passkeys (account-security.js, admin users)
+        'Security & login': 'Sicherheit & Anmeldung', 'Two-factor login is on': 'Zwei-Faktor-Anmeldung ist an', 'authenticator app': 'Authenticator-App',
+        'passkey(s)': 'Passkey(s)', 'password locked for mail programs': 'Passwort für Mailprogramme gesperrt', 'Reset 2FA': '2FA zurücksetzen',
+        'OAuth for mail programs (XOAUTH2 / OAUTHBEARER)': 'OAuth für Mailprogramme (XOAUTH2 / OAUTHBEARER)',
+        'On: mail programs and apps can log in with OAuth 2.0 instead of the password – IMAP and SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV and the webmail API. Issuer https://<domain>/oauth/mail, built-in client id n8mail. Users with two-factor login can lock their password for mail programs – then only OAuth and app passwords work': 'An: Mailprogramme und Apps melden sich mit OAuth 2.0 statt mit dem Passwort an – IMAP und SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV und die Webmail-API. Aussteller https://<domain>/oauth/mail, eingebaute Client-ID n8mail. Wer die Zwei-Faktor-Anmeldung nutzt, kann sein Passwort für Mailprogramme sperren – dann gehen nur noch OAuth und App-Passwörter',
         // 2.46: roles and N8-Client in the station list, station window and directory
         'Room owner': 'Raum-Owner', 'Owner': 'Owner',
         // 2.14.0: admin menu tree

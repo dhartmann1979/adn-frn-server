@@ -52,6 +52,43 @@ Passwort oder eine Sperre wird direkt im Fenster gemeldet. Angemeldet zeigt die 
 Rolle, Konto bzw. Passwort, den Adminbereich und **Abmelden**.
 
 
+### 🛡️ Zwei-Faktor-Anmeldung und Passkeys (seit 2.57)
+
+Jeder Benutzer schaltet im Benutzermenü unter **🛡️ Sicherheit & Anmeldung** selbst einen zweiten Faktor ein. Das gilt für das
+Dashboard, das Portal, N8 Mail (Webmailer) und die OAuth-Anmeldeseiten (MCP und Mailprogramme).
+
+<img src="../images/sicherheit-an.png" alt="Sicherheit & Anmeldung mit aktiver 2FA" width="48%" align="right">
+
+- **📱 Authenticator-App** (TOTP nach RFC 6238: 6 Ziffern, 30 s, SHA-1 – Google/Microsoft Authenticator, Aegis, 2FAS, Bitwarden …).
+  Einrichten mit **QR-Code** (wird auf dem Server als SVG erzeugt, kein fremder Dienst) oder geheimem Schlüssel zum Abtippen,
+  danach einmal einen Code eingeben. Ein Code gilt nur **einmal** (Schutz vor Wiederholung), ±30 s Uhrabweichung sind erlaubt.
+- **🔑 Passkeys & Sicherheitsschlüssel** (FIDO2/WebAuthn): YubiKey, Nitrokey, Windows Hello, Touch ID/Face ID, Android, Passwort-Manager.
+  Ein Passkey mit PIN/Fingerabdruck (*User Verification*) reicht **allein** zur Anmeldung – ohne Name und Passwort. Ein Schlüssel ohne PIN
+  zählt nur als **zweiter Faktor**. Geprüft werden Domain (Relying Party = Basis-Domain, also `example.org` gilt auch für `www.` und `mail.`),
+  Herkunft, Signatur (ES256, EdDSA, RS256) und der Signaturzähler (geklonte Schlüssel fallen auf). Gespeichert wird nur der öffentliche Schlüssel.
+- **🧾 Wiederherstellungscodes:** 10 Codes `xxxxx-xxxxx`, jeder einmal gültig, gespeichert nur als SHA-256. Sie erscheinen beim Einschalten
+  des ersten Faktors; neue Codes machen die alten ungültig.
+- Ändern oder Ausschalten verlangt das **Passwort**. Wird der letzte Faktor entfernt, ist 2FA aus.
+
+<br clear="right">
+
+<p align="center"><img src="../images/sicherheit-aus.png" alt="Sicherheit vor dem Einschalten" width="31%"> <img src="../images/sicherheit-totp-qr.png" alt="Authenticator-App mit QR-Code einrichten" width="31%"> <img src="../images/sicherheit-wiederherstellung.png" alt="Wiederherstellungscodes" width="31%"></p>
+
+**Anmelden mit 2FA:** Nach dem richtigen Passwort erscheint im selben Fenster der zweite Schritt – Code der App, Wiederherstellungscode
+oder **🔑 Mit Sicherheitsschlüssel / Passkey**. Der zweite Schritt gilt 5 Minuten und erlaubt 5 Versuche; danach muss das Passwort
+erneut eingegeben werden. Das Anmeldefenster hat zusätzlich **🔑 Mit Passkey anmelden** (nur über HTTPS, WebAuthn braucht einen sicheren Kontext).
+
+<p align="center"><img src="../images/login-passkey-knopf.png" alt="Anmeldefenster mit Passkey-Knopf" width="45%"> <img src="../images/login-zweiter-schritt.png" alt="Zweiter Schritt der Anmeldung" width="45%"></p>
+
+**Handy verloren, kein Code mehr?** Ein Admin setzt unter *Admin → 👥 Benutzer* mit **2FA zurücksetzen** alle Faktoren, Passkeys,
+App-Passwörter und OAuth-Verbindungen des Benutzers zurück (Admins nur durch den Superadmin; steht im Protokoll). Die Spalte
+**2FA** zeigt je Benutzer 🛡️ (aktiv), 📱 (App), 🔑 (Passkeys).
+
+<p align="center"><img src="../images/admin-benutzer-2fa.png" alt="Benutzerliste mit 2FA-Spalte" width="85%"></p>
+
+Mailprogramme und Handys können keinen zweiten Faktor abfragen – dafür gibt es **App-Passwörter** und **OAuth**, siehe
+[E-Mail → 🔐 OAuth, App-Passwörter und 2FA](email.md#-oauth-app-passwörter-und-2fa-für-mailprogramme-seit-257).
+
 ### 🔐 Verschlüsselte Datenbank (N8 DB-Crypt, seit 2.34)
 
 Die SQLite-Datenbank `frnadn.db` enthält alles – Einstellungen, Benutzer mit Passwort-Hashes, FRN-Konten und -Passwörter, Zugriffslisten,

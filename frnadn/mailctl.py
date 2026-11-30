@@ -38,6 +38,10 @@ DOVE_CONF = DOVE / "conf.d" / "99-n8mail.conf"
 DOVE_USERS = DOVE / "n8mail-users"
 DOVE_MASTER = DOVE / "n8mail-master"
 DOVE_SIEVE = DOVE / "n8mail-spam.sieve"
+DOVE_APP = DOVE / "n8mail-app"                     # 2.57: n8mail-app-1 … -10 – the n-th app password of every mailbox
+DOVE_OAUTH = DOVE / "n8mail-oauth2.conf.ext"       # 2.57: Dovecot 2.3 – OAuth introspection at the dashboard
+MAX_APP = 10
+OAUTH_URL_RE = re.compile(r"^http://127\.0\.0\.1:\d{2,5}/introspect$")
 RSPAMD_LOCAL = Path("/etc/rspamd/local.d")
 DKIM_DIR = Path("/var/lib/rspamd/dkim")
 VMAIL_USER = "n8vmail"
@@ -226,8 +230,20 @@ def check_spec(spec: Dict[str, Any], data: Path) -> Dict[str, Any]:
     owner = {b: b for b in box_set}
     owner.update({src: dst for src, dst in aliases + logins})
     filters = check_filters(spec.get("filters") or [], addr, owner, names)
+    apps = []                                              # 2.57: app passwords per mailbox
+    for a in spec.get("app_passwords") or []:
+        ad = addr(a.get("address"))
+        hs = [str(h) for h in a.get("hashes") or []]
+        if ad not in box_set or not hs or len(hs) > MAX_APP or not all(HASH_RE.fullmatch(h) for h in hs):
+            raise Fail(f"Invalid app passwords of {ad}")
+        apps.append({"address": ad, "hashes": hs})
+    oauth = spec.get("oauth") or None
+    if oauth:
+        if not OAUTH_URL_RE.fullmatch(str(oauth.get("introspect", ""))):
+            raise Fail("Invalid OAuth address")
+        oauth = {"introspect": str(oauth["introspect"])}
     return {"domains": doms, "hostname": doms[0]["host"], "mailboxes": boxes, "aliases": aliases, "senders": senders, "logins": logins,
-            "filters": filters,
+            "filters": filters, "app_passwords": apps, "oauth": oauth,
             "relay": relay, "outbound": out, "direct_ip": dip, "inbound_tls": bool(spec.get("inbound_tls")), "quota_mb": quota, "max_size_mb": size,
             "selector": sel, "spam": {"junk": junk, "reject": reject}, "cert": cert, "webmail_hash": wm["hash"],
             "postmaster": pm or (boxes[0]["address"] if boxes else f"postmaster@{doms[0]['name']}")}
@@ -319,6 +335,26 @@ def dovecot_users(sp: Dict[str, Any]) -> str:
     hashes = {b["address"]: b["hash"] for b in sp["mailboxes"]}
     out = "".join(f"{b['address']}:{b['hash']}::::::\n" for b in sp["mailboxes"])
     return out + "".join(f"{src}:{hashes[dst]}::::::user={dst}\n" for src, dst in sp.get("logins") or [] if dst in hashes)
+
+
+def app_files(sp: Dict[str, Any]) -> List[str]:
+    """2.57: n8mail-app-<n> holds the n-th app password of every mailbox (plus its other login addresses) – Dovecot tries
+    one passdb after the other, so every app password of a mailbox works for IMAP and SMTP."""
+    apps = {a["address"]: a["hashes"] for a in sp.get("app_passwords") or []}
+    n = max((len(h) for h in apps.values()), default=0)
+    out = []
+    for i in range(n):
+        txt = "".join(f"{a}:{h[i]}::::::\n" for a, h in apps.items() if i < len(h))
+        txt += "".join(f"{src}:{apps[dst][i]}::::::user={dst}\n" for src, dst in sp.get("logins") or [] if i < len(apps.get(dst, [])))
+        out.append(txt)
+    return out
+
+
+def oauth_ext(sp: Dict[str, Any]) -> str:
+    """Dovecot 2.3: settings file of the oauth2 passdb (2.4 has an oauth2 { } block in the configuration)."""
+    o = sp.get("oauth") or {}
+    return (f"introspection_mode = post\nintrospection_url = {o.get('introspect', '')}\nusername_attribute = username\n"
+            "username_format = %Lu\nactive_attribute = active\nactive_value = true\nforce_introspection = yes\ntimeout_msecs = 5000\n")
 
 
 # ---------------------------------------------------------------- 2.55: 🏖️ automatic replies and 📋 rules (Sieve)
@@ -558,13 +594,31 @@ service imap-login {
   }
 }
 """
+    napp = len(app_files(sp))
+    oauth = sp.get("oauth")
+    mechs = "plain login" + (" xoauth2 oauthbearer" if oauth else "")
     if ver >= (2, 4):
+        apps24 = "".join(f"""passdb n8app{i + 1} {{
+  driver = passwd-file
+  passwd_file_path = {DOVE_APP}-{i + 1}
+  default_password_scheme = SHA512-CRYPT
+}}
+""" for i in range(napp))
+        oauth24 = f"""oauth2 {{
+  introspection_mode = post
+  introspection_url = {oauth['introspect']}
+  username_attribute = username
+  active_attribute = active
+  active_value = true
+  force_introspection = yes
+}}
+""" if oauth else ""
         return head + f"""ssl = required
 ssl_server_cert_file = {SSL}/fullchain.pem
 ssl_server_key_file = {SSL}/privkey.pem
 ssl_min_protocol = TLSv1.2
 auth_allow_cleartext = no
-auth_mechanisms = plain login
+auth_mechanisms = {mechs}
 auth_failure_delay = 2s
 auth_username_format = %{{user | lower}}
 auth_default_domain = {main}
@@ -586,7 +640,7 @@ passdb n8users {{
   passwd_file_path = {DOVE_USERS}
   default_password_scheme = SHA512-CRYPT
 }}
-userdb n8users {{
+{apps24}{oauth24}userdb n8users {{
   driver = passwd-file
   passwd_file_path = {DOVE_USERS}
 }}
@@ -629,6 +683,17 @@ namespace inbox {{
   }}
 }}
 """
+    apps23 = "".join(f"""passdb {{
+  driver = passwd-file
+  args = scheme=SHA512-CRYPT username_format=%u {DOVE_APP}-{i + 1}
+}}
+""" for i in range(napp))
+    oauth23 = f"""passdb {{
+  driver = oauth2
+  mechanisms = xoauth2 oauthbearer
+  args = {DOVE_OAUTH}
+}}
+""" if oauth else ""
     return head + f"""protocols = imap lmtp
 ssl = required
 ssl_cert = <{SSL}/fullchain.pem
@@ -636,7 +701,7 @@ ssl_key = <{SSL}/privkey.pem
 ssl_min_protocol = TLSv1.2
 ssl_prefer_server_ciphers = yes
 disable_plaintext_auth = yes
-auth_mechanisms = plain login
+auth_mechanisms = {mechs}
 auth_failure_delay = 2 secs
 auth_username_format = %Lu
 auth_default_realm = {main}
@@ -655,7 +720,7 @@ passdb {{
   driver = passwd-file
   args = scheme=SHA512-CRYPT username_format=%u {DOVE_USERS}
 }}
-userdb {{
+{apps23}{oauth23}userdb {{
   driver = passwd-file
   args = username_format=%u {DOVE_USERS}
   default_fields = uid={VMAIL_USER} gid={VMAIL_USER} home={VMAIL_HOME}/%d/%n
@@ -761,7 +826,7 @@ def restore(d: Path) -> None:
         src = d / str(f).lstrip("/").replace("/", "__")
         if src.exists():
             shutil.copy2(src, f)
-        elif f.exists() and str(f).startswith((str(PF_MAPS), str(DOVE_CONF), str(RSPAMD_LOCAL), str(DOVE_USERS), str(DOVE_MASTER), str(F2B_JAIL))):
+        elif f.exists() and str(f).startswith((str(PF_MAPS), str(DOVE_CONF), str(RSPAMD_LOCAL), str(DOVE_USERS), str(DOVE_MASTER), str(F2B_JAIL), str(DOVE_APP), str(DOVE_OAUTH))):
             f.unlink()
 
 
@@ -970,7 +1035,8 @@ def apply(data: Path, certs_only: bool = False) -> Dict[str, Any]:
         return {"ok": not notes, "message": "Certificate taken over" + (": " + "; ".join(notes) if notes else ".")}
     stamp = time.strftime("%Y%m%d-%H%M%S")
     sieve_note = ""
-    files = [PF / "main.cf", PF / "master.cf", DOVE_CONF, F2B_JAIL, DOVE_USERS, DOVE_MASTER, DOVE / "conf.d" / "10-auth.conf", DOVE_SIEVE,
+    files = [PF / "main.cf", PF / "master.cf", DOVE_CONF, F2B_JAIL, DOVE_USERS, DOVE_MASTER, DOVE_OAUTH,
+             *[Path(f"{DOVE_APP}-{i + 1}") for i in range(MAX_APP)], DOVE / "conf.d" / "10-auth.conf", DOVE_SIEVE,
              *[PF_MAPS / n for n in ("domains", "mailboxes", "aliases", "senders", "relay_passwd")],
              *[RSPAMD_LOCAL / n for n in RSPAMD_FILES]]
     first = not (BACKUPS / "original").exists()
@@ -994,6 +1060,15 @@ def apply(data: Path, certs_only: bool = False) -> Dict[str, Any]:
             run(["postconf", "-e", kv])
         master_cf(sp)
         write(DOVE_USERS, dovecot_users(sp), 0o640, "root", "dovecot")
+        apps = app_files(sp)                               # 2.57: app passwords – one file per position, old ones removed
+        for i in range(MAX_APP):
+            f = Path(f"{DOVE_APP}-{i + 1}")
+            if i < len(apps):
+                write(f, apps[i], 0o640, "root", "dovecot")
+            elif f.exists():
+                f.unlink()
+        if sp.get("oauth"):
+            write(DOVE_OAUTH, oauth_ext(sp), 0o640, "root", "dovecot")
         # the default domain is appended to every login name – the master user is listed with and without it
         write(DOVE_MASTER, f"n8webmail:{sp['webmail_hash']}::::::\nn8webmail@{sp['domains'][0]['name']}:{sp['webmail_hash']}::::::\n",
               0o640, "root", "dovecot")
@@ -1076,7 +1151,7 @@ def disable(data: Path) -> Dict[str, Any]:
         run(["systemctl", "disable", "--now", u], check=False)
     if orig.exists():
         restore(orig)
-    for f in [DOVE_CONF, DOVE_USERS, DOVE_MASTER]:
+    for f in [DOVE_CONF, DOVE_USERS, DOVE_MASTER, DOVE_OAUTH] + [Path(f"{DOVE_APP}-{i + 1}") for i in range(MAX_APP)]:
         if f.exists():
             f.unlink()
     dovecot_auth_system(False)

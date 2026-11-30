@@ -79,6 +79,10 @@ TABLE_SYNC: Dict[str, tuple] = {
     "mail_aliases": (MIRROR, "mail"), "mail_signatures": (MIRROR, "mail"), "mail_shared": (MIRROR, "mail"),
     "mail_oof": (MIRROR, "mail"), "mail_rules": (MIRROR, "mail"),
     "mail_groups": (MIRROR, "mail"), "mail_group_members": (MIRROR, "mail"), "mail_perms": (MIRROR, "mail"),
+    # 🛡️ 2.57: second factor, passkeys, app passwords and OAuth of N8 Mail – the backup lets the same users in the same way
+    "auth_mfa": (MIRROR, "users"), "auth_recovery": (MIRROR, "users"), "auth_passkeys": (MIRROR, "users"),
+    "mail_app_passwords": (MIRROR, "mail"),
+    "mail_oauth_clients": (MIRROR, "mail"), "mail_oauth_grants": (MIRROR, "mail"), "mail_oauth_tokens": (MIRROR, "mail"),
     # 🤖 Claude & MCP
     "mcp_tokens": (MIRROR, "mcp"), "mcp_clients": (MIRROR, "mcp"), "mcp_oauth": (MIRROR, "mcp"),
     # 🎨 look
@@ -103,7 +107,8 @@ TABLES = ("rooms", "room_access", "frn_lists", "frn_accounts")          # the FR
 MIRROR_TABLES = tuple(t for t, (m, _) in TABLE_SYNC.items() if m == MIRROR)
 MERGE_TABLES = tuple(t for t, (m, _) in TABLE_SYNC.items() if m == MERGE)
 OPTIONAL_TABLES = tuple(t for t in MIRROR_TABLES if t not in TABLES)    # an older partner may not have them
-USER_TABLES = ("users", "mail_aliases", "mail_signatures", "mail_group_members", "mail_oof", "mail_rules")   # refer to users(id)
+USER_TABLES = ("users", "mail_aliases", "mail_signatures", "mail_group_members", "mail_oof", "mail_rules",
+               "auth_mfa", "auth_recovery", "auth_passkeys", "mail_app_passwords", "mail_oauth_grants")   # refer to users(id)
 # merge: column that limits what is sent (only the last days), column that decides who is newer (None = the master)
 MERGE_SPEC = {"portal_visits": ("day", "last_ts"), "site_visits": ("day", "last_ts"), "site_areas": ("day", None),
               "portal_reads": ("day", None), "stations": ("last_ts", "last_ts")}
@@ -111,6 +116,9 @@ VOLATILE = {"frn_accounts": {"last_login"},     # changes with every login – n
             "users": {"last_login"},
             "downloads": {"hits"},
             "mcp_tokens": {"last_used", "last_ip", "uses"}, "mcp_clients": {"last_used"},
+            "auth_mfa": {"totp_step", "updated_at"}, "auth_passkeys": {"sign_count", "last_used"},
+            "mail_app_passwords": {"last_used", "last_proto"}, "mail_oauth_grants": {"last_used", "last_proto"},
+            "mail_oauth_clients": {"last_used"},
             "portal_widgets": {"data", "fetched_at", "ok_at", "error"}}   # the cached live data of the widgets
 
 # settings: shared unless listed here – a new setting goes to the backup by itself
