@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/static/n8-header.css?v={{V}}">
     <link rel="stylesheet" href="/static/n8-kit.css?v={{V}}">
     <script src="/static/n8-kit.js?v={{V}}"></script>
+    <script src="/static/n8-legal.js?v={{V}}"></script>
     <script src="/static/i18n-app.js?v={{V}}"></script>
 </head>
 <body>
@@ -64,6 +65,8 @@
     </div>
     <!-- 🔐 N8 DB-Crypt: admins, as long as the database is not encrypted (after the update to 2.34) -->
     <div class="banner warn hidden" id="dbcryptBanner"></div>
+    <!-- ⚖️ N8 Legal: admins, as long as Impressum & Datenschutz are unconfirmed or incomplete (2.53) -->
+    <div id="legalBanner" hidden></div>
     <div class="banner info hidden" id="restartBanner">
         <span>⚙️ <b>Server settings or ACLs saved.</b> Restart the FRN server to apply the changes (connected stations reconnect by themselves).</span>
         <button class="btn primary" onclick="restartServer(this)">Restart now</button>
@@ -191,6 +194,7 @@
         <div id="admin-maildns" class="hidden"></div>
         <div id="admin-maildomains" class="hidden"></div>
         <div id="admin-dbcrypt" class="hidden"></div>
+        <div id="admin-legal" class="hidden"></div>
         </div></div>
     </section>
 

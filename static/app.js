@@ -226,6 +226,7 @@ function renderFooter(info) {
     const b = (info && info.build) || {};
     const d = b.date ? new Date(b.date) : new Date();
     $('footerYear').textContent = d.getFullYear();
+    if (window.N8Legal) N8Legal.footer($('siteFooter'));   // ⚖️ Impressum · Datenschutz (2.53)
     $('ver').textContent = `ADN FRN Server v${(info && info.version) || '?'}${b.commit ? ' (' + b.commit + ')' : ''}`;
     $('footerDate').textContent = b.date ? d.toLocaleDateString(N8Kit.locale(), { day: '2-digit', month: 'short', year: 'numeric' }) : '';
 }
@@ -282,7 +283,7 @@ async function checkCrashes(force) {
 }
 function renderUser() {
     const el = $('userArea');
-    if (isAdmin() && !S.crashChecked) { S.crashChecked = true; setTimeout(() => checkCrashes(), 900); setTimeout(() => window.checkDbcrypt && checkDbcrypt(), 1200); }
+    if (isAdmin() && !S.crashChecked) { S.crashChecked = true; setTimeout(() => checkCrashes(), 900); setTimeout(() => window.checkDbcrypt && checkDbcrypt(), 1200); setTimeout(checkLegal, 1500); }
     if (!S.me) S.crashChecked = false;
     // N8 Kit 1.6: 🔐 Login, or avatar + name ▾ (my account, admin, mail, log out) – the same in every N8 system
     const ROLE = { superadmin: 'Superadmin', admin: 'Admin', user: 'User' };
@@ -896,7 +897,7 @@ $('chatFilter').addEventListener('click', e => { const b = e.target.closest('but
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'mailshared', 'maileas', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt'];
+const ADMIN_PANES = ['settings', 'rooms', 'lists', 'accounts', 'users', 'system', 'theme', 'links', 'import', 'logs', 'audit', 'sys', 'news', 'gallery', 'portalcfg', 'widgets', 'mcp', 'author', 'downloads', 'mailsrv', 'mailboxes', 'mailshared', 'maileas', 'maildmarc', 'maildns', 'maildomains', 'dbcrypt', 'legal'];
 // ✍️ 2.41: the authoring system – its own menu item for admins (a hub: overview with visitors, news, gallery, downloads …),
 // the same branch also in the admin menu
 const AUTHOR_GROUP = () => ({ id: 'portal', label: '✍️ Authoring system', items: [{ id: 'author', label: '📊 Overview' }, { id: 'news', label: '📝 News' },
@@ -912,7 +913,8 @@ function adminGroups() {
         // 📰 Portal: news (only admins are authors) and the portal page with its own domain
         AUTHOR_GROUP(),
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'audit', label: '📜 Protokoll' }] },
-        { id: 'darstellung', label: G.darstellung, items: [{ id: 'theme', label: '🎨 Theme' }, { id: 'links', label: '🔗 Links' }] },
+        { id: 'darstellung', label: G.darstellung, items: [{ id: 'theme', label: '🎨 Theme' }, { id: 'links', label: '🔗 Links' },
+            { id: 'legal', label: '⚖️ Impressum & Datenschutz', ...(S.legalWarn ? { badge: '!', badgeClass: 'warn' } : {}) }] },
         // ✉️ N8 Mail: Postfix, Dovecot, Rspamd – every dashboard user has a mailbox
         { id: 'email', label: '✉️ E-Mail', items: [{ id: 'mailsrv', label: '📮 Mail server' }, { id: 'mailboxes', label: '📬 Mailboxes' }, { id: 'mailshared', label: '👥 Shared mailboxes' },
             { id: 'maileas', label: '📱 ActiveSync & Autodiscover' },
@@ -945,7 +947,7 @@ function showAdmin(a) {
     else ({ settings: loadSettings, rooms: loadRoomsAdmin, lists: loadLists, accounts: loadAccounts, users: loadUsers,
        system: loadSystem, theme: loadThemeAdmin, links: loadLinksAdmin, import: loadImportAdmin, logs: loadLogs, audit: loadAudit,
        news: loadNewsAdmin, gallery: loadGalleryAdmin, mcp: loadMcpAdmin, author: loadAuthorHub, downloads: loadDownloadsAdmin, portalcfg: loadPortalAdmin, widgets: loadWidgetsAdmin, mailsrv: loadMailSrv, mailboxes: loadMailboxes, mailshared: loadMailShared, maileas: loadMailEas, maildmarc: loadMailDmarc,
-       maildns: loadMailDns, maildomains: loadMailDomains, dbcrypt: loadDbcryptAdmin })[pane]()
+       maildns: loadMailDns, maildomains: loadMailDomains, dbcrypt: loadDbcryptAdmin, legal: loadLegalAdmin })[pane]()
        .then(() => {
            if (pane === 'system') {             // 💾 Backup has its own entry like in the other N8 systems
                [...$('admin-system').children].forEach(c => { c.hidden = base === 'backup' ? c.id !== 'backupTiles' : c.id === 'backupTiles'; });
@@ -1911,3 +1913,16 @@ boot();
     setTimeout(fit, 300);
 })();
 
+
+// ---------------------------------------------------------------- ⚖️ Impressum & Datenschutz (N8 Legal, 2.53)
+async function loadLegalAdmin() {
+    const el = $('admin-legal'); el.className = 'tab-pane-inner';
+    await N8Legal.view(el, { req: api, toast: (m, bad) => toast(m, bad), onChange: checkLegal });
+}
+async function checkLegal() {
+    if (!isAdmin() || !window.N8Legal) return;
+    let d; try { d = await api('GET', '/api/admin/legal'); } catch (e) { return; }
+    const warn = !!(d.warnings || []).length;
+    if (warn !== !!S.legalWarn) { S.legalWarn = warn; if (S.tab === 'admin') showAdmin(S.admin.tab); }
+    N8Legal.banner($('legalBanner'), { req: api, onOpen: () => { if (typeof showTab === 'function') showTab('admin'); showAdmin('legal'); } });
+}

@@ -2,6 +2,42 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.53.0 – 2026-11-30
+
+### ⚖️ Impressum und Datenschutzerklärung – auf jeder Seite, im Adminpanel pflegbar (N8 Legal, gleich in allen N8-Systemen)
+
+**📄 Öffentliche Seiten**
+- **`/impressum`** – Angaben nach § 5 DDG (Name, Anschrift, Kontakt), Verantwortlicher nach § 18 Abs. 2 MStV (das Portal hat News),
+  Haftung für Inhalte und Links, Hinweis zur Verbraucherschlichtung.
+- **`/datenschutz`** – Datenschutzerklärung mit Verantwortlichem, Server-Protokollen, Cookies (nur technisch notwendige: Sitzung, Sprache,
+  Anzeige), Benutzerkonten, Funkbetrieb und Live-Anzeige, **News und Besucherstatistik** (ohne Cookies, ohne gespeicherte IP),
+  **E-Mail-Postfächer**, Statistiken, Hosting/TLS und den Rechten nach Art. 15–21 und 77 DSGVO.
+- Beide Seiten werden **auf dem Server erzeugt** – lesbar ohne Anmeldung und ohne JavaScript, im Theme des Dashboards, auf jeder Domain
+  (www…, frn…, mail…).
+- In der **Fußzeile** von Live-Dashboard, Portal, News, Downloads und N8 Mail stehen jetzt **„Impressum · Datenschutz“**.
+
+**⚙️ Adminpanel: 🎨 Darstellung → ⚖️ Impressum & Datenschutz**
+- Betreiber & Anschrift (Name, Verein/Club/Firma, Straße, PLZ/Ort, Land, Rufzeichen), Kontakt & Verantwortung (E-Mail, Telefon,
+  Verantwortlicher nach MStV, Register/USt-IdNr., Hosting-Anbieter), Zusatztext fürs Impressum.
+- E-Mail wahlweise **verschleiert** (`info(at)…`, Vorgabe) oder als Mail-Link.
+- Datenschutzerklärung als **Vorlage** (aus den Angaben und den Funktionen des ADN FRN Servers erzeugt, mit Ergänzung) oder als
+  **eigener Text**; „📋 Vorlage übernehmen“ kopiert die Vorlage zum Anpassen. Texte in Markdown light, sicher umgewandelt (kein HTML/Script).
+- **💾 Speichern & bestätigen**, **⟲ Standard**, Vorschau-Knöpfe; jede Änderung steht im Admin-Protokoll (`legal_changed`).
+- Gespeichert als ein Wert in der SQLite-Datenbank (`kv` → `n8.legal`) – mit eingeschalteter Datenbank-Verschlüsselung verschlüsselt.
+
+**🔔 Vorbelegung und Hinweisbalken**
+- Vorbelegt mit **Dennis Prohl · info(at)auf-der-nachtschicht.de** (Die N8schicht). Wer den Server selbst betreibt, trägt seine eigenen
+  Angaben ein.
+- Bis die Angaben **bestätigt** sind und Name, E-Mail und **Postanschrift** vorliegen, sehen Admins nach der Anmeldung einen
+  **Hinweisbalken** („Jetzt prüfen“) und im Menü ein **!** – auch bestehende Installationen nach diesem Update.
+
+**🧩 Technik**
+- Neuer gemeinsamer Baustein **N8 Legal 1.0** (`frnadn/n8_legal.py`, `static/n8-legal.js`) – dieselben Dateien in adn-frn-server,
+  HBlink4-FreeRadioID, N8 Crosslink, N8-HotSpot und N8-Gateway.
+- Neue Routen: `GET /impressum`, `GET /datenschutz`, `GET /api/legal`, `GET|POST /api/admin/legal`, `POST /api/admin/legal/reset`.
+- Neue Tests `tests/test_legal.py`; neue Anleitung [docs/de/impressum-datenschutz.md](docs/de/impressum-datenschutz.md) mit Screenshots;
+  `IMPRESSUM.md` im Repository.
+
 ## 2.52.0 – 2026-11-30
 
 ### 📱 N8 Mail spricht Exchange: ActiveSync für Mail, Kalender und Kontakte – und Autodiscover für Outlook, Handys und Thunderbird

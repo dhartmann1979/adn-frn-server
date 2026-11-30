@@ -213,6 +213,10 @@ Eigener Admin-Tab **📥 Import**. Hier kann nach der frischen Installation eine
 
 **Wichtig:** Vor einem Import zusätzlich das Datenverzeichnis sichern. Nicht unterstützte Properties werden nicht übernommen. Nach dem Import den Java-FRN-Server neu starten.
 
+### ⚖️ Impressum & Datenschutz
+
+Name, Anschrift und Kontakt des Betreibers sowie die Datenschutzerklärung (Vorlage oder eigener Text) – öffentlich unter `/impressum` und `/datenschutz`, in jeder Fußzeile verlinkt. Einzelheiten: [Impressum & Datenschutz](impressum-datenschutz.md).
+
 ### 🎨 Theme
 
 <p align="center"><img src="../images/admin-theme.png" alt="Theme-Tab: Farben, Logo, Site-Icon und Client-Logos" width="90%"></p>

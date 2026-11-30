@@ -424,6 +424,62 @@ async def portal_downloads_page():
     return _page("portal.html")
 
 
+# ⚖️ 2.53: Impressum und Datenschutzerklärung (N8 Legal, gleich in allen N8-Systemen) – gepflegt unter 🎨 Darstellung
+from . import n8_legal as _n8legal  # noqa: E402
+
+LEGAL = _n8legal.N8Legal(lambda: json.loads(ctx.db.kv_get("n8.legal") or "null"),
+                         lambda d: ctx.db.kv_set("n8.legal", json.dumps(d, ensure_ascii=False)),
+                         system="ADN FRN Server · N8-Portal", features={"accounts", "radio", "news", "mail", "stats"})
+LEGAL_CSS = [f"/static/{x}?v={__version__}" for x in ("app.css", "n8-theme.css", "n8-light.css", "n8-kit.css")]
+
+
+def _legal_page(kind: str) -> Response:
+    html = LEGAL.page(kind, css=LEGAL_CSS, js=[f"/static/n8-theme.js?v={__version__}"],
+                      title=ctx.settings.get("dashboard.title") or "Auf der NachtSchicht", icon=f"/branding/site-icon?v={__version__}")
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/impressum")
+async def impressum_page():
+    return _legal_page("impressum")
+
+
+@app.get("/datenschutz")
+async def datenschutz_page():
+    return _legal_page("datenschutz")
+
+
+@app.get("/api/legal")
+async def legal_public():
+    return LEGAL.public()
+
+
+@app.get("/api/admin/legal")
+async def admin_legal_get(request: Request):
+    need_admin(request)
+    return LEGAL.admin_get()
+
+
+@app.post("/api/admin/legal")
+async def admin_legal_set(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        r = LEGAL.admin_set(b.get("data") or {})
+    except _n8legal.LegalError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("legal_changed", u["username"], "Impressum & Datenschutz gespeichert", ip_of(request))
+    return r
+
+
+@app.post("/api/admin/legal/reset")
+async def admin_legal_reset(request: Request):
+    u = need_admin(request)
+    r = LEGAL.admin_reset()
+    ctx.auth.audit("legal_changed", u["username"], "Impressum & Datenschutz auf Vorgaben zurückgesetzt", ip_of(request))
+    return r
+
+
 @app.get("/news/{nid}")
 async def portal_news_page(nid: int):
     if not ctx.settings.get("portal.enabled"):

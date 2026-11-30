@@ -62,6 +62,7 @@ function renderHeader(i) {
     });
     $('ver').textContent = `ADN FRN Server v${i.version}`;
     $('footerYear').textContent = new Date().getFullYear();
+    if (window.N8Legal) N8Legal.footer(document.querySelector('footer.site-footer'));   // ⚖️ Impressum · Datenschutz (2.53)
 }
 // 2.36: log in right here on the portal (the same window as in the dashboard) – the session then holds for /dashboard too
 function portalLogin() {
