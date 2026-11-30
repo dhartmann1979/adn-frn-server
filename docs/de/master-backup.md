@@ -240,7 +240,8 @@ abgeglichene Tabelle, dass sie wirklich auf dem Backup ankommt.
 **🛠️ An das Backup übergeben** (nur auf dem Master):
 
 1. Die Konfiguration wird zum Backup abgeglichen. Klappt das nicht, wird **nichts** umgeschaltet.
-2. Läuft der FRN-Server auf dem Backup? Wenn nicht, wird **nichts** umgeschaltet.
+2. Ist das Backup im **💤 Standby** (seit 2.55), wird es zuerst geweckt: FRN- und Mailserver starten dort.
+   Läuft der FRN-Server auf dem Backup dann nicht, wird **nichts** umgeschaltet.
 3. Der FRN-Server auf dem Master stoppt. Die Stationen wechseln von selbst zum Backup (FRN-Ausweichadresse). Der Keep-Alive
    startet ihn nicht wieder; das Dashboard des Masters läuft weiter.
 
@@ -250,6 +251,38 @@ starten.
 **↩️ Vom Backup zurückholen:** Der FRN-Server auf dem Master startet. Sobald er läuft, stoppt das Backup seinen FRN-Server für
 die eingestellte Pause und startet ihn dann wieder, damit seine Stationen zum Master zurückkommen (für sie ist der Master die
 Ausweichadresse).
+
+## 💤 Standby: FRN- und Mailserver des Backups bleiben aus (seit 2.55)
+
+<p align="center"><img src="../images/admin-cluster-standby.png" alt="Standby des Backups" width="90%"></p>
+
+Fällt der Master aus, muss erst die **IP bzw. der DNS** der Namen auf den Backup umgestellt werden – vorher erreicht ihn niemand. Deshalb
+hält der Backup seine Dienste im **Standby**, solange der Master läuft:
+
+| Master | Backup |
+|---|---|
+| FRN-Server läuft, Mailserver (wenn eingeschaltet) antwortet | **💤 Standby:** FRN-Server und Mailserver (Postfix, Dovecot, rspamd) **aus**, Web-Anfragen gehen zum Master |
+| 3 Prüfungen (3 Minuten) nicht erreichbar oder Dienst aus | **🔥 aktiv:** FRN- und Mailserver starten – jetzt IP/DNS umstellen |
+| in Wartung (🛠️ An das Backup übergeben) | sofort **aktiv** |
+| wieder da, FRN-Server 2 Minuten stabil | wieder **Standby** (nie mitten in einer Durchsage) |
+
+- Der Backup prüft **jede Minute** (verschlüsselt, `/api/cluster/hello`). Der **stündliche Abgleich läuft immer weiter** – auch im
+  Standby ist der Backup höchstens eine Stunde hinter dem Master.
+- Der Mailserver im Standby bekommt beim Abgleich trotzdem die neue Konfiguration (Postfächer, Aliase, Regeln) – sie wird geschrieben, aber
+  nicht gestartet.
+- **Einstellungen** (nur auf dem Backup wirksam, nicht abgeglichen): *Standby: FRN- und Mailserver aus, solange der Master läuft*
+  (Standard: an – aus = wie bis 2.54, beide Server laufen) und *Standby: Web-Anfragen an den Master umleiten* (Standard: an).
+- Der Kasten zeigt Zustand, Grund, letzte Prüfung und Fehlversuche; **🔍 Jetzt prüfen** prüft sofort.
+
+### ↪️ Anfragen an den Backup gehen zum Master
+
+Im Standby beantwortet der Backup keine Seiten selbst, sondern leitet weiter – Pfad und Parameter bleiben:
+`https://frn-backup.auf-der-nachtschicht.de/portal?x=1` → `https://frn.auf-der-nachtschicht.de/portal?x=1` (Ziel ist die Adresse unter
+*Dashboard des Partners*). GET mit **302**, POST & Co. mit **307** (Formulare und Mailprogramme behalten ihren Inhalt).
+
+**Ausgenommen:** der Abgleich (`/api/cluster/…`), Let's Encrypt (`/.well-known/…`) und Anfragen der Maschine selbst (Keep-Alive).
+**Auf dem Backup arbeiten:** einmal **`https://<backup>/standby-bypass`** öffnen – dieser Browser bleibt dann 7 Tage auf dem Backup
+(`/standby-bypass?off=1` hebt es auf). Sobald der Backup **aktiv** wird, antwortet er wieder selbst.
 
 ## 📧 FRN-Passwort für Master und Backup
 

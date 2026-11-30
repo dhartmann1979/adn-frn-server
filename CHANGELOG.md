@@ -2,6 +2,75 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.55.0 – 2026-11-30
+
+### 💤 Backup im Standby: FRN- und Mailserver aus, solange der Master läuft
+
+Der Backup prüft **jede Minute** den Master (verschlüsselt, über den Abgleich-Schlüssel). Solange dessen **FRN-Server** läuft und – wenn
+dort eingeschaltet – der **Mailserver** antwortet (SMTP 25 und IMAPS 993), bleiben **FRN-Server und Mailserver auf dem Backup aus**.
+Der **stündliche Abgleich läuft unverändert weiter** – im Ernstfall ist der Backup also höchstens eine Stunde hinterher.
+
+- **Master 3 Minuten nicht erreichbar** (oder FRN-Server/Mailserver dort aus): der Backup startet seinen FRN- und Mailserver von selbst.
+  Danach nur noch **IP bzw. DNS der Namen auf den Backup umstellen**.
+- **🛠️ Wartung am Master:** „An das Backup übergeben“ weckt den Backup zuerst (FRN- und Mailserver starten), erst dann stoppt der Master.
+- **Master wieder da** (FRN-Server 2 Minuten stabil): der Backup geht von selbst wieder in den Standby. Nie mitten in einer Durchsage –
+  wer gerade sendet, wird nicht abgeschnitten, die nächste Prüfung erledigt es.
+- **Mailserver im Standby:** neuer Root-Befehl `mailctl standby|wake` (Postfix, Dovecot, rspamd aus/an; fail2ban bleibt an).
+  Die Konfiguration bleibt beim Abgleich trotzdem aktuell – „Anwenden“ schreibt sie, startet aber nichts, solange Standby gilt.
+  Die sudo-Freigabe wird beim Update von selbst ergänzt.
+- **Neuer Kasten** *💤 Standby des Backups* unter Admin → Master & Backup: Zustand, Grund, letzte Prüfung, Fehlversuche, Mailserver,
+  Knopf **🔍 Jetzt prüfen**. Zwei neue Einstellungen (nur auf dem jeweiligen Server, nicht abgeglichen):
+  *Standby: FRN- und Mailserver aus, solange der Master läuft* (Standard: an) und *Standby: Web-Anfragen an den Master umleiten* (an).
+
+### ↪️ Anfragen an den Backup gehen im Standby zum Master
+
+Im Standby leitet der Backup **jede Web-Anfrage** auf den Master um – z. B. `https://frn-backup.auf-der-nachtschicht.de/portal` →
+`https://frn.auf-der-nachtschicht.de/portal` (Pfad und Parameter bleiben; GET mit 302, alles andere mit 307, damit Formulare und
+Mailprogramme ihren Inhalt behalten). **Ausgenommen:** der Abgleich (`/api/cluster/…`), Let's Encrypt (`/.well-known/…`) und Anfragen der
+Maschine selbst (Keep-Alive). **Admins des Backups** öffnen einmal **`/standby-bypass`** – dann arbeitet dieser Browser 7 Tage lang auf dem
+Backup (`/standby-bypass?off=1` hebt das auf). Wird der Backup aktiv, antwortet er sofort wieder selbst.
+
+### 🔑 Anmeldung mit der Mailadresse
+
+- **ActiveSync, CalDAV/CardDAV, Autodiscover und das Dashboard** nehmen als Benutzer jetzt auch die **Mailadresse**, eine Adresse der
+  **weiteren Mail-Domains** oder einen **eigenen Alias** – und die Windows-Form `DOMÄNE\name`, die Outlook gern schickt.
+- **IMAP und SMTP** ebenso: jede weitere eigene Adresse steht mit demselben Passwort in der Benutzerliste von Dovecot und öffnet das
+  richtige Postfach (`user=`). mailctl prüft jede dieser Zeilen (nur eigene Domains, Ziel muss ein Postfach sein).
+
+### 🏖️ Automatische Antworten wie bei Exchange
+
+- **Im Webmailer** neuer Knopf **🏖️ Abwesend**: aus · an · *nur in diesem Zeitraum* (Beginn/Ende), Betreff, eigener Text **innerhalb der
+  Organisation** (Absender der eigenen Mail-Domains) und **außerhalb** – an niemanden, **nur an meine Kontakte** (aus den eigenen
+  Adressbüchern) oder an alle. Eine Leiste über den Ordnern zeigt „Automatische Antworten sind an“ mit **Ausschalten**.
+- **ActiveSync (Handy, Outlook):** `Settings/Oof` liest und setzt jetzt dieselbe Einstellung – Zustand, Zeitraum, intern/bekannt/unbekannt,
+  Text oder HTML (HTML wird zu Text). Bisher meldete der Server immer „aus“.
+- **Der Mailserver antwortet selbst** (Sieve `vacation`): jedem Absender höchstens **einmal am Tag**, nicht auf Spam, Mailinglisten und
+  automatische Mails – auch wenn kein Programm offen ist.
+
+### 📋 E-Mail-Regeln wie in Outlook – vom Server ausgeführt
+
+- **Im Webmailer** neuer Knopf **📋 Regeln**: Liste von oben nach unten, je Regel Name, an/aus, *alle* oder *eine* der Bedingungen,
+  ⬆️⬇️ Reihenfolge und **„Keine weiteren Regeln verarbeiten“**.
+- **Bedingungen:** Von, An, Cc, An oder Cc, Betreff, beliebige Kopfzeile, Nachrichtentext (enthält / enthält nicht / ist / beginnt mit /
+  endet auf) und Größe über X KB.
+- **Aktionen:** in Ordner verschieben, in Ordner kopieren, als gelesen markieren, mit Stern markieren, weiterleiten (Kopie bleibt),
+  umleiten, löschen (Papierkorb), endgültig löschen. Bis zu 50 Regeln, je 10 Bedingungen und 6 Aktionen.
+- **Ausführung auf dem Server:** mailctl prüft jeden Wert noch einmal und schreibt **ein Sieve-Skript**, das Dovecot für jede ankommende
+  Mail ausführt – nach dem Spamfilter, also auch ohne offenes Outlook/Handy. Kompiliert das Skript nicht, bleibt der Spamfilter allein
+  aktiv und die Meldung erscheint beim Anwenden. Bis zu 4 Weiterleitungen je Mail (`sieve_max_redirects`).
+- **API:** `GET/POST /api/mail/oof`, `GET/PUT /api/mail/rules` (Liste als Ganzes).
+
+### 🔁 Master & Backup
+
+- Die neuen Tabellen `mail_oof` und `mail_rules` gehen mit dem Abgleich zum Backup (Gruppe ✉️ N8 Mail). Der Standby-Zustand und die
+  zwei Standby-Einstellungen bleiben auf jedem Server eigen.
+
+### 🧪 Tests
+
+- Neue Tests `tests/test_mailrules.py` (Anmeldung mit Adresse, Dovecot-Zeilen, Speichern/Prüfen von Abwesenheit und Regeln, erzeugtes
+  Sieve-Skript – mit dem echten `sievec`, wenn installiert –, Abwehr böser Vorgaben, API, Standby-Entscheidung, Umleitung und Bypass)
+  und `test_oof_get_and_set` in `tests/test_eas.py`.
+
 ## 2.54.0 – 2026-11-30
 
 ### 🔁 Master & Backup übernimmt jetzt alles – auch jede künftige Funktion

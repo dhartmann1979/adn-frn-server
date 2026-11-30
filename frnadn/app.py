@@ -43,7 +43,7 @@ from .n8_admin import N8Admin, own_unit
 from . import backup as fbackup
 from . import sysman as fsysman
 from . import portal as fportal
-from . import mailcfg
+from . import mailcfg, mailrules
 from . import webmail as fwebmail
 from . import cluster, n8feed, widgets as fwidgets
 from . import frn_errorlog
@@ -91,6 +91,7 @@ class Ctx:
         # 🔐 N8 DB-Crypt: with a key file (.dbkey) the database is a SQLCipher file (encrypted); new installations start so
         self.db = DB(DATA / "frnadn.db", n8_dbcrypt.load_key(DATA))
         self.auth = Auth(self.db)
+        self.auth.resolve = lambda n: mailcfg.login_user(self.db, self.settings.all(), n)   # 2.54.1: login with the mail address
         self.settings = Settings(self.db)
         self.store = Store(self.db, self.settings)
         self.acls = ACLStore(self.db, self.store, FRN_HOME)
@@ -166,8 +167,27 @@ async def _settings_error(request: Request, exc: SettingsError):
     return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+# 💤 2.55: backup in standby – what the watchdog (cluster_standby_watch) found; read for every request, so kept in memory
+_STANDBY: Dict[str, Any] = {"redirect": "", "mode": ""}
+STANDBY_BYPASS = "n8_standby_bypass"
+STANDBY_FREE = ("/api/cluster/", "/.well-known/", "/standby-bypass")
+
+
+def _standby_target(request: Request) -> str:
+    """Where a request to the backup in standby goes – or "" (served here)."""
+    base = _STANDBY.get("redirect") or ""
+    if not base or request.url.path.startswith(STANDBY_FREE) or request.cookies.get(STANDBY_BYPASS) == "1":
+        return ""
+    if request.client and request.client.host in ("127.0.0.1", "::1", "localhost"):    # own checks (keep-alive, n8-admin)
+        return ""
+    return base + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+
+
 @app.middleware("http")
 async def _mw(request: Request, call_next):
+    target = _standby_target(request)
+    if target:
+        return RedirectResponse(target, status_code=302 if request.method in ("GET", "HEAD") else 307)
     low = request.url.path.lower()
     if low == "/microsoft-server-activesync" or low.startswith("/autodiscover/"):   # 2.52: clients write these paths in any case
         request.scope["path"] = low if low.startswith("/microsoft") else "/autodiscover/" + request.url.path[len("/autodiscover/"):].split("/", 1)[0].lower() + \
@@ -1028,6 +1048,49 @@ async def mail_sig_delete(sid: int, request: Request):
     return {"ok": True}
 
 
+# 🏖️ 📋 2.55: automatic replies and rules – stored here, run by the mail server (Sieve, mailrules.py → mailctl.py)
+def _filters_live() -> bool:
+    return bool(ctx.settings.get("mail.enabled")) and bool(mailcfg.read_state(DATA).get("configured"))
+
+
+@app.get("/api/mail/oof")
+async def mail_oof_get(request: Request):
+    u, _ = _need_mail(request)
+    o = await asyncio.to_thread(mailrules.oof_get, ctx.db, u["id"])
+    return {**o, "active": mailrules.oof_active(o), "live": _filters_live()}
+
+
+@app.post("/api/mail/oof")
+async def mail_oof_set(request: Request):
+    u, _ = _need_mail(request)
+    b = await body(request)
+    try:
+        o = await asyncio.to_thread(mailrules.oof_set, ctx.db, u["id"], b)
+    except mailrules.RuleError as e:
+        raise HTTPError(400, str(e))
+    _mail_users_changed()                       # the mail server gets the new Sieve script (debounced apply)
+    return {"ok": True, **o, "active": mailrules.oof_active(o), "live": _filters_live()}
+
+
+@app.get("/api/mail/rules")
+async def mail_rules_get(request: Request):
+    u, _ = _need_mail(request)
+    return {"items": await asyncio.to_thread(mailrules.rules_get, ctx.db, u["id"]), "live": _filters_live(),
+            "fields": list(mailrules.FIELDS), "ops": list(mailrules.OPS), "actions": list(mailrules.ACTIONS)}
+
+
+@app.put("/api/mail/rules")
+async def mail_rules_set(request: Request):
+    u, _ = _need_mail(request)
+    b = await body(request)
+    try:
+        items = await asyncio.to_thread(mailrules.rules_set, ctx.db, u["id"], list(b.get("items") or []))
+    except (mailrules.RuleError, AttributeError, TypeError) as e:
+        raise HTTPError(400, str(e) if isinstance(e, mailrules.RuleError) else "Invalid rule")
+    _mail_users_changed()
+    return {"ok": True, "items": items, "live": _filters_live()}
+
+
 @app.get("/api/mail/list")
 async def mail_list(request: Request, folder: str = "INBOX", page: int = 0, q: str = "", box: str = ""):
     _, _, baddr, _ = _box_access(request, box, "read")
@@ -1209,11 +1272,9 @@ def _dav_login(header: str, ip: str) -> Optional[str]:
         return None
     from .auth import verify_password
     name = name.strip()
-    row = None
-    for r in ctx.db.q("SELECT * FROM users WHERE disabled = 0"):
-        if r["username"].lower() == name.lower() or ("@" in name and _mail_address(dict(r)).lower() == name.lower()):
-            row = r
-            break
+    who = mailcfg.login_user(ctx.db, ctx.settings.all(), name)     # 2.54.1: user name, any own mail address, DOMAIN\name
+    rows = ctx.db.q("SELECT * FROM users WHERE disabled = 0 AND username = ?", (who,)) if who else []
+    row = rows[0] if rows else None
     if not row or not verify_password(pw, row["password_hash"]):
         _DAV_FAILS[ip] = fails + [now]
         ctx.auth.audit("dav_login_failed", name[:64], "", ip)
@@ -1472,6 +1533,8 @@ async def eas_gate(request: Request):
     acct = await asyncio.to_thread(_eas_account, user)
     if acct is None:
         return Response("No mailbox for this user.", status_code=403)
+    loop = asyncio.get_running_loop()               # 2.55: Oof set on the phone → the mail server gets the new Sieve script
+    acct.extra["filters_changed"] = lambda: loop.call_soon_threadsafe(_mail_users_changed)
     params = feas.parse_query(request.url.query)
     cmd, dev_id = params.get("Cmd", ""), params.get("DeviceId", "")
     if cmd not in feas.COMMANDS.split(",") or not feas.DEVICE_RE.fullmatch(dev_id):
@@ -3375,7 +3438,8 @@ async def cluster_hello(request: Request):
     return _cluster_answer(msg, {"ok": True, "role": ctx.settings.get("cluster.role"), "version": __version__,
             "title": ctx.settings.get("dashboard.title"), "frn": _frn_state(), "time": time.time(),
             "maintenance": bool(_cluster_get("cluster.maintenance")), "last": _cluster_get("cluster.last"),
-            "callsigns": _online_callsigns(), **_me()})
+            "callsigns": _online_callsigns(), "mail": await asyncio.to_thread(_mail_alive),
+            "standby": _cluster_get("cluster.standby_state"), **_me()})
 
 
 def _online_callsigns() -> List[str]:
@@ -3556,7 +3620,9 @@ async def cluster_status(request: Request):
                            "frn": _frn_state(), "backup_addr": s["frn.backup_host"] or cluster.peer_host(s["cluster.peer_url"]), "pushed": pushed_backup(),
                            "peer": None, "last_return": _cluster_get("cluster.last_return"),
                            "return_pending": _cluster_get("cluster.return_pending"), "auto_return": s["cluster.auto_return"],
-                           "return_pause": s["cluster.return_pause"], "scope": cluster.scope()}
+                           "return_pause": s["cluster.return_pause"], "scope": cluster.scope(),
+                           "standby": {"on": bool(s["cluster.standby"]), "redirect": bool(s["cluster.standby_redirect"]),
+                                       "state": _cluster_get("cluster.standby_state"), "mail": await asyncio.to_thread(_mail_alive)}}
     if s["cluster.role"] != "off" and s["cluster.peer_url"] and s["cluster.key"]:
         try:
             out["peer"] = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/hello", s["cluster.key"], "POST", _me(), 8)
@@ -3626,6 +3692,13 @@ async def cluster_maintenance(request: Request):
             _cluster_set("cluster.last", {**r, "via": "backup"})
             if not r.get("ok"):
                 raise HTTPError(409, f"Sync failed – nothing switched: {r.get('error', '')}")
+            try:                                     # 2.55: a backup in standby starts its FRN and mail server first
+                w = await call("/api/cluster/standby_wake", 60)
+                if w.get("woken"):
+                    steps.append({"step": "Backup woken from standby (FRN and mail server started)", "ok": bool(w.get("ok")),
+                                  "detail": w.get("detail", "")})
+            except cluster.ClusterError:
+                pass                                 # older backup without standby
             hello = await call("/api/cluster/hello", 10)
         except cluster.ClusterError as e:
             raise HTTPError(409, f"Backup not reachable – nothing switched: {e}")
@@ -3663,6 +3736,191 @@ async def cluster_maintenance(request: Request):
         ctx.auth.audit("cluster_maintenance", u["username"], "taken back from the backup", ip_of(request))
     await ctx.server.poll_service()
     return {"ok": all(x["ok"] for x in steps), "steps": steps, "maintenance": bool(b.get("on"))}
+
+
+# ---------------------------------------------------------------- 💤 2.55: standby of the backup
+STANDBY_FAILS = 3                 # checks (one a minute) without a working master before the backup starts its services
+STANDBY_STABLE = 120              # the FRN server of the master runs at least so long before the backup goes to standby again
+
+
+def _mail_alive() -> Dict[str, Any]:
+    """Is the mail server of this machine switched on – and does it answer (SMTP 25, IMAPS 993)?"""
+    s = ctx.settings.all()
+    st = mailcfg.read_state(DATA)
+    on = bool(s.get("mail.enabled") and st.get("configured"))
+    if not on:
+        return {"enabled": False, "running": False}
+    if DEMO:
+        return {"enabled": True, "running": not st.get("standby")}
+    ok = True
+    for port in (25, 993):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=2):
+                pass
+        except OSError:
+            ok = False
+    return {"enabled": True, "running": ok, "standby": bool(st.get("standby"))}
+
+
+def _standby_off() -> bool:
+    """Backup in standby right now (master fine): FRN and mail server stay off here."""
+    s = ctx.settings.all()
+    return s.get("cluster.role") == "backup" and bool(s.get("cluster.standby")) and \
+        _cluster_get("cluster.standby_state").get("mode") == "standby"
+
+
+def _standby_cache() -> None:
+    s = ctx.settings.all()
+    on = _standby_off() and bool(s.get("cluster.standby_redirect")) and bool(s.get("cluster.peer_url"))
+    _STANDBY["mode"] = _cluster_get("cluster.standby_state").get("mode", "")
+    _STANDBY["redirect"] = cluster.origin(s["cluster.peer_url"]) if on else ""
+
+
+async def _standby_services(on: bool, why: str) -> List[str]:
+    """Start (on) or stop the FRN server and the mail server of the backup. Returns what was done."""
+    done: List[str] = []
+    if on:
+        if not _frn_running() and not _cluster_get("cluster.guard"):
+            ctx.n8._hold("frn-server.service", "start")
+            r = await ctx.java.control("start")
+            done.append("FRN server started" if r["rc"] == 0 else f"FRN server does not start: {r['out'].strip()[:200]}")
+        if mailcfg.read_state(DATA).get("standby"):
+            r = await _mailctl("wake")
+            if DEMO:
+                _demo_mail_standby(False)
+            done.append("mail server started" if r.get("ok") else f"mail server: {r.get('message', '')[:200]}")
+    else:
+        if _frn_running() and not _on_air():         # never in the middle of a transmission – the next check does it
+            ctx.n8._hold("frn-server.service", "stop")
+            r = await ctx.java.control("stop")
+            done.append("FRN server stopped" if r["rc"] == 0 else f"FRN server does not stop: {r['out'].strip()[:200]}")
+        ms = mailcfg.read_state(DATA)
+        if ctx.settings.get("mail.enabled") and ms.get("configured") and not ms.get("standby"):
+            r = await _mailctl("standby")
+            if DEMO:
+                _demo_mail_standby(True)
+            done.append("mail server stopped" if r.get("ok") else f"mail server: {r.get('message', '')[:200]}")
+    if done:
+        log.info("Master & Backup standby (%s): %s", why, "; ".join(done))
+        ctx.auth.audit("cluster_standby", "system", f"{why}: " + "; ".join(done))
+    await ctx.server.poll_service()
+    return done
+
+
+def _demo_mail_standby(on: bool) -> None:
+    st = mailcfg.read_state(DATA)
+    st["standby"] = on
+    try:
+        (DATA / "mail").mkdir(parents=True, exist_ok=True)
+        (DATA / "mail" / "state.json").write_text(json.dumps(st))
+    except OSError:
+        pass
+
+
+def standby_decide(hello: Dict[str, Any], fails: int, need_since: float = STANDBY_STABLE) -> Tuple[str, int, str]:
+    """Pure decision of the watchdog: (mode, fails, reason). mode = standby | active | "" (keep as it is)."""
+    why = None
+    if hello.get("ok") is False:
+        why = f"master not reachable: {hello.get('error', '')}"
+    elif hello.get("maintenance"):
+        return "active", 0, "the master is in maintenance (handed over to the backup)"
+    else:
+        f = hello.get("frn") or {}
+        m = hello.get("mail") or {}
+        if not f.get("running"):
+            why = "the FRN server on the master is not running"
+        elif m.get("enabled") and not m.get("running"):
+            why = "the mail server on the master does not answer"
+        elif need_since and f.get("since") and time.time() - float(f["since"]) < need_since:
+            return "", 0, "the FRN server on the master runs only for a short time"
+    if why is None:
+        return "standby", 0, "master runs (FRN server" + (" and mail server" if (hello.get("mail") or {}).get("enabled") else "") + ")"
+    fails += 1
+    return ("active" if fails >= STANDBY_FAILS else ""), fails, why
+
+
+async def standby_check(who: str = "watch") -> Dict[str, Any]:
+    s = ctx.settings.all()
+    old = _cluster_get("cluster.standby_state")
+    if not (s["cluster.role"] == "backup" and s["cluster.peer_url"] and s["cluster.key"]):
+        if old.get("mode") == "standby":              # no longer a backup: start what standby stopped
+            await _standby_services(True, "no longer a backup")
+        if old:
+            ctx.db.x("DELETE FROM kv WHERE key='cluster.standby_state'")
+        _standby_cache()
+        return {}
+    if not s["cluster.standby"]:
+        if old.get("mode") == "standby":
+            await _standby_services(True, "standby switched off")
+        st = {"mode": "off", "since": old.get("since") if old.get("mode") == "off" else time.time(), "checked": time.time(),
+              "reason": "standby switched off – FRN and mail server run here as before", "fails": 0}
+        _cluster_set("cluster.standby_state", st)
+        _standby_cache()
+        return st
+    try:
+        hello = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/hello", s["cluster.key"], "POST", _me(), 10)
+        _remember_peer(hello)
+    except cluster.ClusterError as e:
+        hello = {"ok": False, "error": str(e)}
+    mode, fails, why = standby_decide(hello, int(old.get("fails") or 0))
+    cur = old.get("mode") or ""
+    if not mode:                                       # undecided: stay as it is (first check: services run – the safe side)
+        mode = cur if cur in ("standby", "active") else "active"
+    done = await _standby_services(mode == "active", why)
+    st = {"mode": mode, "since": old.get("since") if cur == mode else time.time(), "checked": time.time(), "reason": why,
+          "fails": fails, "done": done or old.get("done", []), "by": who}
+    _cluster_set("cluster.standby_state", st)
+    _standby_cache()
+    return st
+
+
+async def cluster_standby_watch() -> None:
+    """Backup: every minute – master fine → FRN and mail server off here (standby); master away 3 minutes or in maintenance
+    → start them here. The hourly sync is not touched."""
+    await asyncio.sleep(20)
+    while True:
+        try:
+            await standby_check()
+        except Exception:  # noqa: BLE001 – never stop the dashboard
+            log.exception("cluster standby")
+        await asyncio.sleep(60)
+
+
+@app.post("/api/cluster/standby_wake")
+async def cluster_standby_wake(request: Request):
+    """The master hands over for maintenance: start FRN and mail server here now (before the master stops its own)."""
+    msg = await _cluster_peer(request, ("backup",))
+    old = _cluster_get("cluster.standby_state")
+    if old.get("mode") != "standby":
+        return _cluster_answer(msg, {"ok": True, "woken": False})
+    done = await _standby_services(True, "maintenance of the master")
+    for _ in range(30):
+        if _frn_running():
+            break
+        await asyncio.sleep(1)
+        await ctx.server.poll_service()
+    _cluster_set("cluster.standby_state", {"mode": "active", "since": time.time(), "checked": time.time(), "fails": 0,
+                                           "reason": "the master is in maintenance (handed over to the backup)", "done": done, "by": "master"})
+    _standby_cache()
+    return _cluster_answer(msg, {"ok": _frn_running(), "woken": True, "detail": "; ".join(done)})
+
+
+@app.post("/api/admin/cluster/standby")
+async def cluster_standby_now(request: Request):
+    """Box Master & Backup: check now."""
+    need_admin(request)
+    return {"ok": True, "state": await standby_check("admin")}
+
+
+@app.get("/standby-bypass")
+async def standby_bypass(request: Request, off: int = 0):
+    """Admins of the backup: work here although the backup sends everything to the master (cookie for this browser)."""
+    r = RedirectResponse("/dashboard#admin/cluster", status_code=302)
+    if off:
+        r.delete_cookie(STANDBY_BYPASS, path="/")
+    else:
+        r.set_cookie(STANDBY_BYPASS, "1", max_age=7 * 86400, path="/", httponly=True, samesite="lax", secure=_sec.is_https(request))
+    return r
 
 
 # ---------------------------------------------------------------- Master & Backup: stray stations back to the master
@@ -3704,7 +3962,7 @@ async def _return_restart(start_at: float) -> None:
     """Start the FRN server of the backup again after the pause (also called at startup if it was interrupted)."""
     await asyncio.sleep(max(0.0, start_at - time.time()))
     try:
-        if not _cluster_get("cluster.guard"):
+        if not _cluster_get("cluster.guard") and not _standby_off():     # 2.55: in standby the FRN server stays off
             ctx.n8._hold("frn-server.service", "start")
             r = await ctx.java.control("start")
             if r["rc"] != 0:
@@ -5528,6 +5786,8 @@ async def _startup() -> None:
     ctx.tasks.append(asyncio.ensure_future(midnight_site_icon_refresh()))
     ctx.tasks.append(asyncio.ensure_future(cluster_hourly()))
     ctx.tasks.append(asyncio.ensure_future(cluster_auto_return()))
+    ctx.tasks.append(asyncio.ensure_future(cluster_standby_watch()))    # 💤 2.55: backup in standby while the master runs
+    _standby_cache()
     ctx.tasks.append(asyncio.ensure_future(widget_loop()))
     ctx.tasks.append(asyncio.ensure_future(author_daily()))
     pend = _cluster_get("cluster.return_pending")

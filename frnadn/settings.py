@@ -139,6 +139,13 @@ FIELDS: List[Field] = [
           "nobody transmitting here), they are sent back to the master"),
     Field("cluster.return_pause", "cluster", "Pause when sending back (seconds)", "int", 20,
           "So long the FRN server of the backup stays stopped – time for the stations to reach the master", min=5, max=120),
+    # 2.55: 💤 standby – the backup keeps its FRN and mail server off while the master runs
+    Field("cluster.standby", "cluster", "Standby: FRN and mail server off while the master runs", "bool", True,
+          "Backup: every minute it checks the master. While its FRN server (and mail server) answer, they stay off here – the hourly "
+          "sync goes on. Master away for 3 minutes or in maintenance: they start here (then switch the IP / DNS to the backup)"),
+    Field("cluster.standby_redirect", "cluster", "Standby: send web requests to the master", "bool", True,
+          "Backup in standby: every page and the mail programs are sent to the dashboard of the master. Admins of the backup "
+          "open /standby-bypass once to work here"),
     # Portal page (portal.py) – own menu group "📰 Portal" in the admin area, not under Settings
     Field("portal.enabled", "portal", "Portal page on", "bool", True,
           "Public page with the news of the operators at /portal (and on the portal domain)"),

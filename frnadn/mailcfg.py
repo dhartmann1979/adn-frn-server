@@ -153,6 +153,26 @@ def mailboxes(db, s: Dict[str, Any]) -> Dict[str, Any]:
 MAX_ALIASES = 50
 
 
+def login_user(db, s: Dict[str, Any], name: str) -> Optional[str]:
+    """2.54.1: who logs in – dashboard user name, the mail address or any own address (other mail domains, aliases),
+    also in the Windows form DOMAIN\\name that Outlook and some phones send. Returns the user name or None."""
+    n = str(name or "").strip()
+    if "\\" in n:
+        n = n.rsplit("\\", 1)[1].strip()
+    n = n.lower()
+    if not n:
+        return None
+    rows = db.q("SELECT username FROM users WHERE disabled = 0 AND username = ? COLLATE NOCASE", (n,))
+    if rows:
+        return rows[0]["username"]
+    if "@" not in n:
+        return None
+    for b in mailboxes(db, s)["boxes"]:
+        if not b["disabled"] and (n == b["address"] or n in b["aliases"]):
+            return b["username"]
+    return None
+
+
 def alias_add(db, s: Dict[str, Any], user_id: int, address: str, actor: str) -> str:
     """2.38: an own alias for a user – any local part at one of the mail domains, not taken by a mailbox, a role or another alias."""
     a = str(address or "").strip().lower()
@@ -262,6 +282,8 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         "format": "n8mail-1", "generated": time.time(),
         "hostname": host_of(doms[0]), "domains": [{"name": d, "host": host_of(d)} for d in doms],
         "mailboxes": [{"address": b["address"], "hash": b["hash"]} for b in boxes] + [{"address": b["address"], "hash": b["hash"]} for b in shared],
+        # 2.54.1: log in to IMAP/SMTP with every own address (other mail domains, aliases) – Dovecot maps it to the mailbox
+        "logins": [[a, b["address"]] for b in boxes for a in b["aliases"]],
         "aliases": aliases,
         "senders": [[b["address"], b["address"]] for b in boxes] + [[a, b["address"]] for b in boxes for a in b["aliases"]] + extra_senders,
         "postmaster": pm["address"] if pm else "",
@@ -273,7 +295,17 @@ def build_spec(db, s: Dict[str, Any], cert: Optional[Tuple[str, str]], data: Pat
         "spam": {"junk": int(s.get("mail.spam_junk") or 6), "reject": int(s.get("mail.spam_reject") or 15)},
         "cert": {"fullchain": cert[0], "privkey": cert[1]} if cert else None,
         "webmail": {"master": WEBMAIL_MASTER, "hash": mail_hash(ws)},
+        # 2.55: 🏖️ automatic replies and 📋 rules – mailctl turns them into one Sieve script
+        "filters": _filters(db, s, boxes, data),
     }
+
+
+def _filters(db, s: Dict[str, Any], boxes: List[Dict[str, Any]], data: Path) -> List[Dict[str, Any]]:
+    from . import mailrules                      # late: mailrules uses this module
+    try:
+        return mailrules.spec_filters(db, s, boxes, data)
+    except Exception:  # noqa: BLE001 – older database without the tables: no filters, the mail server still works
+        return []
 
 
 def outbound(s: Dict[str, Any]) -> str:
@@ -292,7 +324,7 @@ def write_spec(data: Path, spec: Dict[str, Any]) -> Path:
 
 # ---------------------------------------------------------------- the root helper
 def mailctl_cmd(app_dir: Path, action: str) -> List[str]:
-    if action not in ("status", "apply", "install", "disable", "certs"):
+    if action not in ("status", "apply", "install", "disable", "certs", "standby", "wake"):
         raise MailError("unknown action")
     return ["sudo", "-n", "/usr/bin/python3", "-I", str(Path(app_dir) / "frnadn" / "mailctl.py"), action]
 

@@ -1310,6 +1310,21 @@ def _key() -> int:
     return secrets.randbelow(2 ** 31 - 2) + 1
 
 
+def _eas_time(ts: float) -> str:
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def _eas_parse_time(v: str) -> float:
+    """2026-11-30T11:00:00.000Z (ActiveSync) → unix time."""
+    v = (v or "").strip()
+    if not v:
+        return 0.0
+    t = dt.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt.timezone.utc)
+    return t.timestamp()
+
+
 # ---------------------------------------------------------------- the engine
 class Engine:
     """One ActiveSync request of one device."""
@@ -1507,13 +1522,7 @@ class Engine:
                     for a in self.acct.addresses[:20] or [self.acct.address]:
                         em.add("SmtpAddress", a)
             elif c.name == "Oof":
-                o = out.add("Oof")
-                if c.find("Get") is not None:
-                    o.add("Status", 1)
-                    o.add("Get").add("OofState", 0)
-                else:
-                    st = c.path("Set", "OofState")
-                    o.add("Status", 1 if st is not None and st.text == "0" else 2)
+                self._oof(c, out.add("Oof"))
             elif c.name == "DevicePassword":
                 out.add("DevicePassword").add("Status", 1)
             elif c.name == "RightsManagementInformation":
@@ -1521,6 +1530,83 @@ class Engine:
                 r.add("Status", 1)
                 r.add("Get")
         return out
+
+    # ------------------------------------------------------------ 🏖️ automatic replies (2.55, mailrules.py → Sieve)
+    def _oof_user(self) -> Optional[int]:
+        r = self.db.q("SELECT id FROM users WHERE username = ? AND disabled = 0", (self.acct.username,))
+        return r[0]["id"] if r else None
+
+    def _oof(self, c: Node, o: Node) -> None:
+        from . import mailrules
+        uid = self._oof_user()
+        if uid is None:
+            o.add("Status", 2)
+            return
+        g = c.find("Get")
+        if g is not None:
+            cur = mailrules.oof_get(self.db, uid)
+            html = g.get("BodyType").upper() == "HTML"
+            o.add("Status", 1)
+            r = o.add("Get")
+            r.add("OofState", cur["state"])
+            if cur["state"] == 2:
+                r.add("StartTime", _eas_time(cur["start"]))
+                r.add("EndTime", _eas_time(cur["end"]))
+            ext = cur["external"]
+            for tag, on, text in (("AppliesToInternal", bool(cur["internal"].strip()), cur["internal"]),
+                                  ("AppliesToExternalKnown", cur["external_mode"] >= 1 and bool(ext.strip()), ext),
+                                  ("AppliesToExternalUnknown", cur["external_mode"] == 2 and bool(ext.strip()), ext)):
+                m = r.add("OofMessage")
+                m.add(tag)
+                m.add("Enabled", 1 if on else 0)
+                if text:
+                    m.add("ReplyMessage", _html.escape(text).replace("\n", "<br>") if html else text)
+                    m.add("BodyType", "HTML" if html else "TEXT")
+            return
+        st = c.find("Set")
+        if st is None:
+            o.add("Status", 2)
+            return
+        d: Dict[str, Any] = {}
+        try:
+            if st.find("OofState") is not None:
+                d["state"] = int(st.get("OofState") or 0)
+            if st.find("StartTime") is not None:
+                d["start"] = _eas_parse_time(st.get("StartTime"))
+            if st.find("EndTime") is not None:
+                d["end"] = _eas_parse_time(st.get("EndTime"))
+            msgs = {}
+            for m in st.findall("OofMessage"):
+                kind = next((k for k in ("AppliesToInternal", "AppliesToExternalKnown", "AppliesToExternalUnknown") if m.find(k) is not None), "")
+                if not kind:
+                    continue
+                text = m.get("ReplyMessage")
+                if m.get("BodyType").upper() == "HTML" or re.search(r"(?i)<(br|p|div|html|body)\b", text):
+                    text = mailrules.html_to_text(text)
+                msgs[kind] = (m.get("Enabled") == "1", text)
+            if "AppliesToInternal" in msgs:
+                on, text = msgs["AppliesToInternal"]
+                d["internal"] = text if on else ""
+            known, unknown = msgs.get("AppliesToExternalKnown"), msgs.get("AppliesToExternalUnknown")
+            if known or unknown:
+                if unknown and unknown[0]:
+                    d["external_mode"], d["external"] = 2, unknown[1] or (known[1] if known else "")
+                elif known and known[0]:
+                    d["external_mode"], d["external"] = 1, known[1]
+                else:
+                    d["external_mode"] = 0
+            mailrules.oof_set(self.db, uid, d)
+        except (ValueError, mailrules.RuleError) as e:
+            log.info("EAS Oof Set of %s refused: %s", self.acct.username, e)
+            o.add("Status", 2)
+            return
+        changed = self.acct.extra.get("filters_changed")
+        if callable(changed):
+            try:
+                changed()
+            except Exception:  # noqa: BLE001
+                log.exception("EAS: mail apply after Oof failed")
+        o.add("Status", 1)
 
     # ------------------------------------------------------------ FolderSync & co.
     def _fstate_now(self) -> Dict[str, List[Any]]:

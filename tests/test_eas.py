@@ -635,3 +635,59 @@ def test_settings_and_devices_api(phone):
     assert c.get("/api/mail/devices").json()["items"] == []
     c.A.ctx.settings.update({"mail.activesync": False}, "t")
     assert c.options("/Microsoft-Server-ActiveSync", headers={"Authorization": AUTH}).status_code == 404
+
+
+def test_oof_get_and_set(phone):
+    """2.55: 🏖️ automatic replies like Exchange – the phone shows and changes what the webmail stores (mail_oof → Sieve)."""
+    c = phone
+    provision(c)
+    s = Node("Settings:Settings")
+    s.add("Oof").add("Get").add("BodyType", "Text")
+    r, d = call(c, "Settings", s)
+    assert d.path("Oof", "Status").text == "1" and d.path("Oof", "Get").get("OofState") == "0"
+    s = Node("Settings:Settings")
+    st = s.add("Oof").add("Set")
+    st.add("OofState", 2)
+    st.add("StartTime", "2026-12-20T08:00:00.000Z")
+    st.add("EndTime", "2027-01-06T08:00:00.000Z")
+    m = st.add("OofMessage")
+    m.add("AppliesToInternal")
+    m.add("Enabled", 1)
+    m.add("ReplyMessage", "<p>Bin im Urlaub.<br>Gruß</p>")
+    m.add("BodyType", "HTML")
+    for tag in ("AppliesToExternalKnown", "AppliesToExternalUnknown"):
+        m = st.add("OofMessage")
+        m.add(tag)
+        m.add("Enabled", 1 if tag.endswith("Known") else 0)
+        m.add("ReplyMessage", "Out of office")
+        m.add("BodyType", "Text")
+    r, d = call(c, "Settings", s)
+    assert d.path("Oof", "Status").text == "1"
+    uid = c.A.ctx.db.q("SELECT id FROM users WHERE username='chef'")[0]["id"]
+    from frnadn import mailrules
+    o = mailrules.oof_get(c.A.ctx.db, uid)
+    assert o["state"] == 2 and o["internal"] == "Bin im Urlaub.\nGruß" and o["external"] == "Out of office" and o["external_mode"] == 1
+    assert time.strftime("%Y-%m-%d %H:%M", time.gmtime(o["start"])) == "2026-12-20 08:00"
+    s = Node("Settings:Settings")
+    s.add("Oof").add("Get").add("BodyType", "HTML")
+    r, d = call(c, "Settings", s)
+    g = d.path("Oof", "Get")
+    assert g.get("OofState") == "2" and g.get("EndTime") == "2027-01-06T08:00:00.000Z"
+    msgs = {next(x.name for x in mm.children if x.name.startswith("AppliesTo")): mm for mm in g.findall("OofMessage")}
+    assert msgs["AppliesToInternal"].get("ReplyMessage") == "Bin im Urlaub.<br>Gruß" and msgs["AppliesToExternalKnown"].get("Enabled") == "1"
+    assert msgs["AppliesToExternalUnknown"].get("Enabled") == "0"
+    s = Node("Settings:Settings")                       # switched on without any text → refused
+    st = s.add("Oof").add("Set")
+    st.add("OofState", 1)
+    m = st.add("OofMessage")
+    m.add("AppliesToInternal")
+    m.add("Enabled", 0)
+    m = st.add("OofMessage")
+    m.add("AppliesToExternalUnknown")
+    m.add("Enabled", 0)
+    r, d = call(c, "Settings", s)
+    assert d.path("Oof", "Status").text == "2"
+    s = Node("Settings:Settings")
+    s.add("Oof").add("Set").add("OofState", 0)
+    r, d = call(c, "Settings", s)
+    assert d.path("Oof", "Status").text == "1" and mailrules.oof_get(c.A.ctx.db, uid)["state"] == 0

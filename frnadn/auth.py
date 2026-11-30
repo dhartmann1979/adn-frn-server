@@ -126,6 +126,10 @@ class Auth:
         if self._throttled(key):
             raise AuthError("Too many failed attempts. Please wait 15 minutes.")
         rows = self.db.q("SELECT * FROM users WHERE username = ?", ((username or "").strip(),))
+        resolve = getattr(self, "resolve", None)         # 2.54.1: also with the mail address (app.py sets it)
+        if not rows and resolve and ("@" in (username or "") or "\\" in (username or "")):
+            who = resolve(username)
+            rows = self.db.q("SELECT * FROM users WHERE username = ?", (who,)) if who else []
         row = rows[0] if rows else None
         if not row or row["disabled"] or not verify_password(password or "", row["password_hash"]):
             self._fails.setdefault(key, []).append(time.time())

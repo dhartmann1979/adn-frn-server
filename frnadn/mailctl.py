@@ -4,7 +4,7 @@
 The dashboard runs as an unprivileged user. It writes a specification (``<data>/mail/spec.json``) and calls, through one fixed
 sudo rule each::
 
-    sudo -n /usr/bin/python3 -I /opt/adn-frn-server/frnadn/mailctl.py status|apply|install|certs|disable
+    sudo -n /usr/bin/python3 -I /opt/adn-frn-server/frnadn/mailctl.py status|apply|install|certs|disable|standby|wake
 
 This file is stdlib only and never imports the dashboard. Everything read from the specification is checked against strict
 patterns before it reaches a configuration file, so a compromised dashboard cannot smuggle settings into Postfix or Dovecot.
@@ -170,6 +170,12 @@ def check_spec(spec: Dict[str, Any], data: Path) -> Dict[str, Any]:
         if dst not in box_set or src in box_set:
             raise Fail(f"Invalid alias {src} → {dst}")
         aliases.append((src, dst))
+    logins = []                                            # 2.54.1: other own addresses log in to the same mailbox
+    for a in spec.get("logins") or []:
+        src, dst = addr(a[0]), addr(a[1])
+        if dst not in box_set or src in box_set:
+            raise Fail(f"Invalid login {src} → {dst}")
+        logins.append((src, dst))
     senders = []
     for a in spec.get("senders") or []:
         src, dst = addr(a[0]), addr(a[1])
@@ -217,7 +223,11 @@ def check_spec(spec: Dict[str, Any], data: Path) -> Dict[str, Any]:
     pm = str(spec.get("postmaster") or "")
     if pm:
         addr(pm)
-    return {"domains": doms, "hostname": doms[0]["host"], "mailboxes": boxes, "aliases": aliases, "senders": senders,
+    owner = {b: b for b in box_set}
+    owner.update({src: dst for src, dst in aliases + logins})
+    filters = check_filters(spec.get("filters") or [], addr, owner, names)
+    return {"domains": doms, "hostname": doms[0]["host"], "mailboxes": boxes, "aliases": aliases, "senders": senders, "logins": logins,
+            "filters": filters,
             "relay": relay, "outbound": out, "direct_ip": dip, "inbound_tls": bool(spec.get("inbound_tls")), "quota_mb": quota, "max_size_mb": size,
             "selector": sel, "spam": {"junk": junk, "reject": reject}, "cert": cert, "webmail_hash": wm["hash"],
             "postmaster": pm or (boxes[0]["address"] if boxes else f"postmaster@{doms[0]['name']}")}
@@ -305,12 +315,215 @@ def postfix_maps(sp: Dict[str, Any]) -> Dict[str, Tuple[str, int]]:
 
 
 def dovecot_users(sp: Dict[str, Any]) -> str:
-    return "".join(f"{b['address']}:{b['hash']}::::::\n" for b in sp["mailboxes"])
+    """Mailboxes, then every other own address of a mailbox (2.54.1): same password, `user=` makes Dovecot open the mailbox."""
+    hashes = {b["address"]: b["hash"] for b in sp["mailboxes"]}
+    out = "".join(f"{b['address']}:{b['hash']}::::::\n" for b in sp["mailboxes"])
+    return out + "".join(f"{src}:{hashes[dst]}::::::user={dst}\n" for src, dst in sp.get("logins") or [] if dst in hashes)
 
 
-def sieve_script() -> str:
-    return ('# N8 Mail – spam goes to Junk (written by mailctl)\nrequire ["fileinto"];\n'
+# ---------------------------------------------------------------- 2.55: 🏖️ automatic replies and 📋 rules (Sieve)
+F_FIELDS = ("from", "to", "cc", "tocc", "subject", "header", "body", "size")
+F_OPS = ("contains", "not_contains", "is", "starts", "ends", "over")
+F_ACTS = ("move", "copy", "read", "flag", "forward", "redirect", "delete", "discard")
+F_HEADER_RE = re.compile(r"^[A-Za-z0-9-]{1,60}$")
+F_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$")
+F_FOLDER_BAD = re.compile(r"[\x00-\x1f\x7f\"\\*%]")
+F_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
+F_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _ftext(v: Any, n: int, nl: bool = False) -> str:
+    t = str(v if v is not None else "")
+    if len(t) > n or F_CTRL.search(t) or (not nl and re.search(r"[\r\n]", t)):
+        raise Fail("Invalid text in a rule or automatic reply")
+    return t
+
+
+def check_filters(items: Any, addr, owner: Dict[str, str], names: set) -> List[Dict[str, Any]]:
+    """Automatic replies and rules per mailbox – every value checked again (the dashboard did it, too)."""
+    if not isinstance(items, list) or len(items) > 5000:
+        raise Fail("Invalid filters")
+    out, seen = [], set()
+    for f in items:
+        box = addr(f.get("address"))
+        if box not in owner or owner[box] != box or box in seen:
+            raise Fail(f"Filter for an unknown mailbox {box!r}")
+        seen.add(box)
+        adrs = []
+        for a in (f.get("addresses") or [])[:200]:
+            a = addr(a)
+            if owner.get(a) != box:
+                raise Fail(f"{a} is not an address of {box}")
+            adrs.append(a)
+        if box not in adrs:
+            adrs.insert(0, box)
+        rules = []
+        for r in (f.get("rules") or [])[:50]:
+            match = r.get("match")
+            if match not in ("all", "any"):
+                raise Fail("Invalid rule")
+            conds = []
+            for c in (r.get("conditions") or [])[:10]:
+                fld, op = c.get("field"), c.get("op")
+                if fld not in F_FIELDS or op not in F_OPS or (fld == "size") != (op == "over"):
+                    raise Fail("Invalid rule condition")
+                val = _ftext(c.get("value"), 300)
+                if fld == "size" and not (val.isdigit() and 1 <= int(val) <= 10 ** 7):
+                    raise Fail("Invalid size")
+                if not val:
+                    raise Fail("Invalid rule condition")
+                hdr = str(c.get("header") or "")
+                if fld == "header" and not F_HEADER_RE.fullmatch(hdr):
+                    raise Fail("Invalid header name")
+                conds.append({"field": fld, "op": op, "value": val, "header": hdr if fld == "header" else ""})
+            acts = []
+            for a in (r.get("actions") or [])[:6]:
+                t, arg = a.get("type"), str(a.get("arg") or "")
+                if t not in F_ACTS:
+                    raise Fail("Invalid rule action")
+                if t in ("move", "copy") and (not arg or len(arg) > 200 or F_FOLDER_BAD.search(arg)):
+                    raise Fail("Invalid folder in a rule")
+                if t in ("forward", "redirect") and not F_EMAIL_RE.fullmatch(arg):
+                    raise Fail("Invalid forward address in a rule")
+                acts.append({"type": t, "arg": arg if t in ("move", "copy", "forward", "redirect") else ""})
+            if not acts:
+                raise Fail("Rule without action")
+            rules.append({"name": _ftext(r.get("name"), 80), "match": match, "conditions": conds, "actions": acts, "stop": bool(r.get("stop"))})
+        oof = None
+        o = f.get("oof")
+        if o:
+            st, mode = o.get("state"), o.get("external_mode")
+            if st not in (1, 2) or mode not in (0, 1, 2):
+                raise Fail("Invalid automatic reply")
+            start, end = str(o.get("start") or ""), str(o.get("end") or "")
+            if st == 2 and not (F_ISO_RE.fullmatch(start) and F_ISO_RE.fullmatch(end) and start < end):
+                raise Fail("Invalid time span of the automatic reply")
+            doms = [d for d in (o.get("domains") or []) if d in names]
+            contacts = [c.lower() for c in (o.get("contacts") or [])[:2000] if F_EMAIL_RE.fullmatch(str(c))]
+            oof = {"state": st, "start": start if st == 2 else "", "end": end if st == 2 else "",
+                   "subject": _ftext(o.get("subject"), 200) or "Automatische Antwort", "internal": _ftext(o.get("internal"), 4000, True),
+                   "external": _ftext(o.get("external"), 4000, True), "external_mode": mode, "domains": doms, "contacts": contacts}
+        if rules or oof:
+            out.append({"address": box, "addresses": adrs, "rules": rules, "oof": oof})
+    return out
+
+
+def _sq(v: str) -> str:
+    """A Sieve quoted string."""
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\r\n", "\n").replace("\n", "\r\n") + '"'
+
+
+def _sl(vs: List[str]) -> str:
+    return "[" + ", ".join(_sq(v) for v in vs) + "]"
+
+
+def _glob(v: str) -> str:
+    """Literal text inside a :matches pattern."""
+    return v.replace("\\", "\\\\").replace("*", "\\*").replace("?", "\\?")
+
+
+def _sieve_cond(c: Dict[str, Any], req: set) -> str:
+    f, op, v = c["field"], c["op"], c["value"]
+    if f == "size":
+        return f"size :over {int(v)}K"
+    if op in ("starts", "ends"):
+        m, pat = ":matches", (_glob(v) + "*" if op == "starts" else "*" + _glob(v))
+    else:
+        m, pat = (":is" if op == "is" else ":contains"), v
+    if f in ("from", "to", "cc", "tocc"):
+        hdrs = ["to", "cc"] if f == "tocc" else [f]
+        t = f"address :all {m} {_sl(hdrs)} {_sq(pat)}"
+    elif f == "body":
+        req.add("body")
+        t = f"body :text {m} {_sq(pat)}"
+    else:
+        t = f"header {m} {_sq(c['header'] if f == 'header' else 'subject')} {_sq(pat)}"
+    return f"not {t}" if op == "not_contains" else t
+
+
+def _sieve_rule(r: Dict[str, Any], req: set, ind: str) -> List[str]:
+    conds = [_sieve_cond(c, req) for c in r["conditions"]]
+    test = "true" if not conds else conds[0] if len(conds) == 1 else ("allof" if r["match"] == "all" else "anyof") + " (" + ", ".join(conds) + ")"
+    lines = [f"{ind}# 📋 {r['name'].replace(chr(10), ' ')}", f"{ind}if {test} {{"]
+    order = sorted(r["actions"], key=lambda a: 0 if a["type"] in ("read", "flag") else 1)    # flags first: they go with fileinto
+    for a in order:
+        t, arg = a["type"], a["arg"]
+        if t == "read":
+            req.add("imap4flags")
+            lines.append(f'{ind}  addflag "\\\\Seen";')
+        elif t == "flag":
+            req.add("imap4flags")
+            lines.append(f'{ind}  addflag "\\\\Flagged";')
+        elif t == "move":
+            req.update({"fileinto", "mailbox"})
+            lines.append(f"{ind}  fileinto :create {_sq(arg)};")
+        elif t == "copy":
+            req.update({"fileinto", "mailbox", "copy"})
+            lines.append(f"{ind}  fileinto :copy :create {_sq(arg)};")
+        elif t == "forward":
+            req.add("copy")
+            lines.append(f"{ind}  redirect :copy {_sq(arg)};")
+        elif t == "redirect":
+            lines.append(f"{ind}  redirect {_sq(arg)};")
+        elif t == "delete":
+            req.add("fileinto")
+            lines.append(f'{ind}  fileinto "Trash";')
+        elif t == "discard":
+            lines.append(f"{ind}  discard;")
+    if r["stop"]:
+        lines.append(f"{ind}  stop;")
+    lines.append(f"{ind}}}")
+    return lines
+
+
+def _sieve_oof(f: Dict[str, Any], req: set, ind: str) -> List[str]:
+    o = f["oof"]
+    req.add("vacation")
+    vac = lambda text, h: (f"vacation :days 1 :handle {_sq(h)} :from {_sq(f['address'])} :addresses {_sl(f['addresses'])} "  # noqa: E731
+                           f":subject {_sq(o['subject'])} {_sq(text)};")
+    branches: List[Tuple[str, str]] = []
+    if o["internal"].strip() and o["domains"]:
+        branches.append((f"address :domain :is \"from\" {_sl(o['domains'])}", vac(o["internal"], "n8-oof-int")))
+    if o["external"].strip() and (o["external_mode"] == 2 or (o["external_mode"] == 1 and o["contacts"])):
+        inner = "true" if o["external_mode"] == 2 else f"address :all :is \"from\" {_sl(o['contacts'])}"
+        if branches:
+            branches.append((inner, vac(o["external"], "n8-oof-ext")))
+        else:          # no internal text: own domains get nothing
+            dom = f"not address :domain :is \"from\" {_sl(o['domains'])}" if o["domains"] else "true"
+            branches.append((dom if inner == "true" else f"allof ({dom}, {inner})", vac(o["external"], "n8-oof-ext")))
+    if not branches:
+        return []
+    lines = [f"{ind}# 🏖️ automatic reply"]
+    pre = ind
+    if o["state"] == 2:
+        req.update({"date", "relational"})
+        lines.append(f"{ind}if allof (currentdate :zone \"+0000\" :value \"ge\" \"iso8601\" {_sq(o['start'])}, "
+                     f"currentdate :zone \"+0000\" :value \"lt\" \"iso8601\" {_sq(o['end'])}) {{")
+        pre = ind + "  "
+    for i, (test, act) in enumerate(branches):
+        lines.append(f"{pre}{'if' if i == 0 else 'elsif'} {test} {{")
+        lines.append(f"{pre}  {act}")
+        lines.append(f"{pre}}}")
+    if o["state"] == 2:
+        lines.append(f"{ind}}}")
+    return lines
+
+
+def sieve_script(sp: Optional[Dict[str, Any]] = None) -> str:
+    """One global script (after the user scripts): spam → Junk, then per mailbox its automatic reply and its rules."""
+    req = {"fileinto"}
+    body: List[str] = []
+    for f in (sp or {}).get("filters") or []:
+        req.add("envelope")
+        inner = (_sieve_oof(f, req, "  ") if f.get("oof") else [])
+        for r in f["rules"]:
+            inner += _sieve_rule(r, req, "  ")
+        if inner:
+            body += [f"# ✉️ {f['address']}", f"if envelope :all :is \"to\" {_sl(f['addresses'])} {{", *inner, "}"]
+    head = (f"# N8 Mail – spam goes to Junk, automatic replies and rules (written by mailctl, do not edit)\n"
+            f"require {_sl(sorted(req))};\n"
             'if anyof (header :contains "X-Spam" "Yes", header :contains "X-Spam-Status" "Yes") {\n  fileinto "Junk";\n  stop;\n}\n')
+    return head + "".join(line + "\n" for line in body)
 
 
 def ipv6() -> bool:
@@ -395,6 +608,7 @@ protocol lmtp {{
     sieve = yes
   }}
 }}
+sieve_max_redirects = 4
 sieve_script n8spam {{
   type = after
   driver = file
@@ -458,6 +672,7 @@ plugin {{
   quota_rule = *:storage={sp['quota_mb']}M
   quota_grace = 10%%
   sieve_after = {DOVE_SIEVE}
+  sieve_max_redirects = 4
 }}
 namespace inbox {{
   mailbox Drafts {{
@@ -709,6 +924,7 @@ def status(data: Path) -> Dict[str, Any]:
         st["versions"]["rspamd"] = (re.findall(r"[\d.]+", run(["rspamd", "--version"], check=False)[1]) or [""])[0]
     st["cert"] = cert_info()
     st["configured"] = DOVE_CONF.exists()
+    st["standby"] = standby_file(data).exists()
     try:
         old = json.loads((data / "mail" / "state.json").read_text())
         st["dkim"] = old.get("dkim", {})
@@ -753,6 +969,7 @@ def apply(data: Path, certs_only: bool = False) -> Dict[str, Any]:
         notes = reload_units(start=False)
         return {"ok": not notes, "message": "Certificate taken over" + (": " + "; ".join(notes) if notes else ".")}
     stamp = time.strftime("%Y%m%d-%H%M%S")
+    sieve_note = ""
     files = [PF / "main.cf", PF / "master.cf", DOVE_CONF, F2B_JAIL, DOVE_USERS, DOVE_MASTER, DOVE / "conf.d" / "10-auth.conf", DOVE_SIEVE,
              *[PF_MAPS / n for n in ("domains", "mailboxes", "aliases", "senders", "relay_passwd")],
              *[RSPAMD_LOCAL / n for n in RSPAMD_FILES]]
@@ -780,8 +997,13 @@ def apply(data: Path, certs_only: bool = False) -> Dict[str, Any]:
         # the default domain is appended to every login name – the master user is listed with and without it
         write(DOVE_MASTER, f"n8webmail:{sp['webmail_hash']}::::::\nn8webmail@{sp['domains'][0]['name']}:{sp['webmail_hash']}::::::\n",
               0o640, "root", "dovecot")
-        write(DOVE_SIEVE, sieve_script())
-        run(["sievec", str(DOVE_SIEVE)], check=False)
+        write(DOVE_SIEVE, sieve_script(sp))
+        rc, out = run(["sievec", str(DOVE_SIEVE)], check=False)
+        if rc not in (0, 127) and sp.get("filters"):      # 2.55: a script that does not compile must not cost the spam filter
+            say(f"Sieve rules do not compile – only the spam filter stays: {out.strip()[-500:]}")
+            sieve_note = "Rules/automatic replies could not be compiled: " + out.strip()[-300:]
+            write(DOVE_SIEVE, sieve_script())
+            run(["sievec", str(DOVE_SIEVE)], check=False)
         dovecot_auth_system(True)
         write(DOVE_CONF, dovecot_conf(sp, ver))
         RSPAMD_LOCAL.mkdir(parents=True, exist_ok=True)
@@ -798,7 +1020,14 @@ def apply(data: Path, certs_only: bool = False) -> Dict[str, Any]:
             if (PF_MAPS / name).exists():
                 run(["postmap", f"hash:{PF_MAPS / name}"], check=False)
         raise Fail(str(e))
-    notes = reload_units(start=True)
+    if standby_file(data).exists():               # 2.55: backup in standby – configuration written, services stay off
+        notes = []
+        for u in STANDBY_UNITS:
+            run(["systemctl", "stop", u], check=False)
+    else:
+        notes = reload_units(start=True)
+    if sieve_note:
+        notes.append(sieve_note)
     st = status(data)
     st["dkim"] = dkim
     st["last_apply"] = {"time": time.time(), "ok": not notes, "mailboxes": len(sp["mailboxes"]), "domains": [d["name"] for d in sp["domains"]],
@@ -858,9 +1087,45 @@ def disable(data: Path) -> Dict[str, Any]:
                                    f"{VMAIL_HOME}, DKIM keys in {DKIM_DIR}."}
 
 
+# ---------------------------------------------------------------- 2.55: 💤 standby of the backup
+STANDBY_UNITS = ["postfix", "dovecot", "rspamd"]
+
+
+def standby_file(data: Path) -> Path:
+    return data / "mail" / "standby"
+
+
+def standby(data: Path, on: bool) -> Dict[str, Any]:
+    """Backup: the mail server stays off while the master runs (``standby``) – and starts when it takes over (``wake``).
+    The configuration stays up to date: „apply“ writes it, but does not start the services while the flag is set."""
+    f = standby_file(data)
+    notes = []
+    if on:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        write(f, json.dumps({"since": time.time()}), 0o644)
+        for u in STANDBY_UNITS:
+            rc, out = run(["systemctl", "disable", "--now", u], check=False)
+            if rc != 0 and "not loaded" not in out and "does not exist" not in out:
+                notes.append(f"{u}: {out.strip()[-200:]}")
+        msg = "Mail server in standby (stopped) – the master serves the mail."
+    else:
+        if f.exists():
+            f.unlink()
+        if DOVE_CONF.exists():
+            for u in STANDBY_UNITS:
+                rc, out = run(["systemctl", "enable", "--now", u], check=False)
+                if rc != 0:
+                    notes.append(f"{u}: {out.strip()[-200:]}")
+        msg = "Mail server started (standby over)."
+    st = status(data)
+    st["standby"] = on
+    save_state(data, st)
+    return {"ok": not notes, "message": msg + (" " + "; ".join(notes) if notes else ""), "standby": on}
+
+
 def main(argv: List[str]) -> int:
-    if len(argv) != 2 or argv[1] not in ("status", "apply", "install", "certs", "disable"):
-        print(json.dumps({"ok": False, "message": "usage: mailctl.py status|apply|install|certs|disable"}))
+    if len(argv) != 2 or argv[1] not in ("status", "apply", "install", "certs", "disable", "standby", "wake"):
+        print(json.dumps({"ok": False, "message": "usage: mailctl.py status|apply|install|certs|disable|standby|wake"}))
         return 2
     if os.geteuid() != 0:
         print(json.dumps({"ok": False, "message": "mailctl must run as root (sudo)"}))
@@ -879,6 +1144,8 @@ def main(argv: List[str]) -> int:
             res = apply(data, certs_only=True)
         elif act == "install":
             res = install(data)
+        elif act in ("standby", "wake"):
+            res = standby(data, act == "standby")
         else:
             res = disable(data)
     except Fail as e:

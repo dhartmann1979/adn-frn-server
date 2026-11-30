@@ -86,10 +86,13 @@ function renderWmShell() {
         <button class="wm-app" data-v="book" title="${esc(wmT('Contacts'))}"><span>👤</span><small>${esc(wmT('Contacts'))}</small></button>` : ''}
         <span class="grow"></span>
         <button class="wm-app" id="wmDevBtn" title="${esc(wmT('Phone & Outlook'))}"><span>📱</span><small>${esc(wmT('Devices'))}</small></button>
+        <button class="wm-app" id="wmOofBtn" title="${esc(wmT('Automatic replies'))}"><span>🏖️</span><small>${esc(wmT('Away'))}</small></button>
+        <button class="wm-app" id="wmRulesBtn" title="${esc(wmT('Rules'))}"><span>📋</span><small>${esc(wmT('Rules'))}</small></button>
         <button class="wm-app" id="wmSigBtn" title="${esc(wmT('Signatures'))}"><span>✍️</span><small>${esc(wmT('Signatures'))}</small></button>
     </nav>
     <div class="wm-ribbon" id="wmRibbon"></div>
     <aside class="wm-side" id="wmSide">
+        <div class="wm-oofbar" id="wmOofBar" hidden></div>
         <nav id="wmFolders" class="wm-tree"></nav>
         <div class="wm-quota" id="wmQuota"></div>
         <details class="wm-help"><summary>📱 ${esc(wmT('Mail program'))}</summary>
@@ -106,6 +109,9 @@ function renderWmShell() {
     <section class="wm-pim" id="wmPim" hidden></section>`;
     $('wm').querySelectorAll('.wm-app[data-v]').forEach(b => b.onclick = () => wmView(b.dataset.v));
     $('wmSigBtn').onclick = () => wmSigManager();
+    $('wmOofBtn').onclick = () => wmOof();
+    $('wmRulesBtn').onclick = () => wmRules();
+    wmOofBar();
     $('wmDevBtn').onclick = () => wmDevices();
     $('wm').querySelectorAll('.wm-lfilter [data-f]').forEach(b => b.onclick = () => { WM.filter = b.dataset.f; renderWmList(); });
     renderWmFolders();
@@ -472,6 +478,108 @@ async function wmSigManager() {
                 await wmSigs(); cur = WM.sigs.items.find(x => x.id === r.item.id); toast('💾'); draw(); } catch (e) { toast(e.message, true); }
         };
         if ($('sgDel')) $('sgDel').onclick = async () => { try { await api('DELETE', `/api/mail/signatures/${cur.id}`); await wmSigs(); cur = null; draw(); } catch (e) { toast(e.message, true); } };
+    };
+    draw();
+}
+// 🏖️ 2.55: automatic replies like Exchange – the mail server answers (Sieve), also when no program is open
+const wmDt = ts => { if (!ts) return ''; const d = new Date(ts * 1000), z = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+async function wmOofBar() {
+    const bar = $('wmOofBar'); if (!bar) return;
+    let o; try { o = await api('GET', '/api/mail/oof'); } catch (e) { return; }
+    bar.hidden = !o.active;
+    bar.innerHTML = o.active ? `🏖️ <b>${esc(wmT('Automatic replies are on'))}</b>${o.state === 2 ? ` <span class="dim">${esc(wmT('until'))} ${esc(new Date(o.end * 1000).toLocaleString())}</span>` : ''}
+        <button class="btn small" id="wmOofOff">${esc(wmT('Switch off'))}</button>` : '';
+    if (o.active) $('wmOofOff').onclick = async () => { try { await api('POST', '/api/mail/oof', { state: 0 }); toast('🏖️ ' + wmT('Automatic replies are off')); wmOofBar(); } catch (e) { toast(e.message, true); } };
+}
+async function wmOof() {
+    let o; try { o = await api('GET', '/api/mail/oof'); } catch (e) { return toast(e.message, true); }
+    const now = Date.now() / 1000;
+    modal(`<h3>🏖️ ${esc(wmT('Automatic replies'))}</h3>
+        <p class="dim">${esc(wmT('Like Exchange: the mail server answers every sender once a day – also when Outlook, phone and webmail are closed. Phones and Outlook (ActiveSync) show and change the same setting.'))}</p>
+        ${o.live ? '' : `<div class="notice-box">⚠️ ${esc(wmT('The mail server of this machine is not switched on – the setting is kept and works as soon as it runs'))}</div>`}
+        <div class="wm-oof">
+            <label class="switch-row"><input type="radio" name="oofSt" value="0" ${o.state === 0 ? 'checked' : ''}> ${esc(wmT('Do not send automatic replies'))}</label>
+            <label class="switch-row"><input type="radio" name="oofSt" value="1" ${o.state === 1 ? 'checked' : ''}> ${esc(wmT('Send automatic replies'))}</label>
+            <label class="switch-row"><input type="radio" name="oofSt" value="2" ${o.state === 2 ? 'checked' : ''}> ${esc(wmT('Only send during this time range'))}</label>
+            <div class="row wm-oof-span"><label>${esc(wmT('Start time'))}</label><input type="datetime-local" id="oofStart" value="${esc(wmDt(o.start || now))}">
+                <label>${esc(wmT('End time'))}</label><input type="datetime-local" id="oofEnd" value="${esc(wmDt(o.end || now + 7 * 86400))}"></div>
+            <div class="row"><label for="oofSubj">${esc(wmT('Subject'))}</label><input type="text" id="oofSubj" maxlength="200" placeholder="${esc(wmT('Automatic reply'))}" value="${esc(o.subject || '')}"></div>
+            <h4>🏢 ${esc(wmT('Inside my organization'))}</h4>
+            <textarea id="oofInt" rows="5" maxlength="4000" placeholder="${esc(wmT('Reply to senders of our own mail domains'))}">${esc(o.internal || '')}</textarea>
+            <h4>🌍 ${esc(wmT('Outside my organization'))}</h4>
+            <select id="oofMode"><option value="0">${esc(wmT('No automatic replies outside'))}</option><option value="1">${esc(wmT('Only to my contacts'))}</option><option value="2">${esc(wmT('To everybody outside'))}</option></select>
+            <textarea id="oofExt" rows="5" maxlength="4000" placeholder="${esc(wmT('Reply to everybody else'))}">${esc(o.external || '')}</textarea>
+        </div>
+        <div class="actions"><button class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button class="btn primary" id="oofSave">💾 ${esc(wmT('Save'))}</button></div>`, false, true);
+    $('oofMode').value = String(o.external_mode);
+    const sync = () => { const st = document.querySelector('input[name=oofSt]:checked').value;
+        document.querySelector('.wm-oof-span').classList.toggle('off', st !== '2'); $('oofExt').disabled = $('oofMode').value === '0'; };
+    document.querySelectorAll('input[name=oofSt]').forEach(r => r.onchange = sync); $('oofMode').onchange = sync; sync();
+    $('oofSave').onclick = async () => {
+        const ts = id => $(id).value ? new Date($(id).value).getTime() / 1000 : 0;
+        try { await api('POST', '/api/mail/oof', { state: +document.querySelector('input[name=oofSt]:checked').value, start: ts('oofStart'), end: ts('oofEnd'),
+                subject: $('oofSubj').value, internal: $('oofInt').value, external: $('oofExt').value, external_mode: +$('oofMode').value });
+            closeModal(); toast('🏖️ ' + wmT('Saved')); wmOofBar(); } catch (e) { toast(e.message, true); }
+    };
+}
+// 📋 2.55: rules like Outlook – run by the mail server for every mail that arrives
+const WM_RF = { from: 'From', to: 'To', cc: 'Cc', tocc: 'To or Cc', subject: 'Subject', header: 'Header', body: 'Message text', size: 'Size over (KB)' };
+const WM_RO = { contains: 'contains', not_contains: 'does not contain', is: 'is', starts: 'starts with', ends: 'ends with' };
+const WM_RA = { move: 'Move to folder', copy: 'Copy to folder', read: 'Mark as read', flag: 'Star', forward: 'Forward to', redirect: 'Redirect to',
+    delete: 'Delete (to Trash)', discard: 'Delete for good' };
+async function wmRules() {
+    let d; try { d = await api('GET', '/api/mail/rules'); } catch (e) { return toast(e.message, true); }
+    let L = d.items.map(r => JSON.parse(JSON.stringify(r))), cur = L.length ? 0 : -1;
+    const folders = wmFolders().map(f => f.name);
+    const fopts = v => [...new Set([...folders, ...(v ? [v] : [])])].map(n => `<option ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const opts = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(wmT(t))}</option>`).join('');
+    const cond = (c, i) => `<div class="wm-rc" data-i="${i}"><select class="rcF">${opts(WM_RF, c.field)}</select>
+        <input type="text" class="rcH" placeholder="X-Header" value="${esc(c.header || '')}" ${c.field === 'header' ? '' : 'hidden'}>
+        <select class="rcO" ${c.field === 'size' ? 'hidden' : ''}>${opts(WM_RO, c.op)}</select>
+        <input type="text" class="rcV" value="${esc(c.value || '')}" placeholder="${esc(wmT('Value'))}"><button class="btn small rcX" title="${esc(wmT('Remove'))}">✕</button></div>`;
+    const act = (a, i) => `<div class="wm-ra" data-i="${i}"><select class="raT">${opts(WM_RA, a.type)}</select>
+        ${a.type === 'move' || a.type === 'copy' ? `<select class="raA">${fopts(a.arg)}</select>`
+          : a.type === 'forward' || a.type === 'redirect' ? `<input type="email" class="raA" placeholder="name@example.org" value="${esc(a.arg || '')}">` : ''}
+        <button class="btn small raX" title="${esc(wmT('Remove'))}">✕</button></div>`;
+    const read = () => { if (cur < 0) return; const r = L[cur];
+        r.name = $('rlName').value; r.enabled = $('rlOn').checked; r.stop = $('rlStop').checked; r.match = $('rlMatch').value;
+        r.conditions = [...document.querySelectorAll('.wm-rc')].map(x => ({ field: x.querySelector('.rcF').value, header: x.querySelector('.rcH').value,
+            op: x.querySelector('.rcF').value === 'size' ? 'over' : x.querySelector('.rcO').value, value: x.querySelector('.rcV').value }));
+        r.actions = [...document.querySelectorAll('.wm-ra')].map(x => ({ type: x.querySelector('.raT').value, arg: x.querySelector('.raA') ? x.querySelector('.raA').value : '' })); };
+    const draw = () => {
+        const r = L[cur];
+        modal(`<h3>📋 ${esc(wmT('Rules'))}</h3>
+            <p class="dim">${esc(wmT('Like Outlook – but the mail server runs them for every mail that arrives, also when no program is open. From top to bottom; „Stop“ ends the list for this mail.'))}</p>
+            ${d.live ? '' : `<div class="notice-box">⚠️ ${esc(wmT('The mail server of this machine is not switched on – the rules are kept and work as soon as it runs'))}</div>`}
+            <div class="wm-sigm wm-rules"><div class="wm-sigl">${L.map((x, i) => `<button class="wm-sigi ${i === cur ? 'on' : ''} ${x.enabled ? '' : 'dim'}" data-i="${i}"><b>${esc(x.name || wmT('Rule'))}</b>
+                    <small>${x.enabled ? '' : esc(wmT('off'))}</small></button>`).join('')}
+                <button class="btn small" id="rlNew">＋ ${esc(wmT('New rule'))}</button></div>
+            <div class="wm-sige">${r ? `<div class="row"><label for="rlName">${esc(wmT('Name'))}</label><input type="text" id="rlName" maxlength="80" value="${esc(r.name || '')}"></div>
+                <h4>${esc(wmT('When a mail arrives and'))} <select id="rlMatch"><option value="all" ${r.match !== 'any' ? 'selected' : ''}>${esc(wmT('all conditions'))}</option><option value="any" ${r.match === 'any' ? 'selected' : ''}>${esc(wmT('one of the conditions'))}</option></select> ${esc(wmT('apply'))}</h4>
+                <div id="rlConds">${r.conditions.map(cond).join('') || `<div class="dim">${esc(wmT('No condition: the rule applies to every mail'))}</div>`}</div>
+                <button class="btn small" id="rlAddC">＋ ${esc(wmT('Condition'))}</button>
+                <h4>${esc(wmT('Do the following'))}</h4>
+                <div id="rlActs">${r.actions.map(act).join('')}</div>
+                <button class="btn small" id="rlAddA">＋ ${esc(wmT('Action'))}</button>
+                <div class="news-flags"><label class="switch-row"><label class="switch"><input type="checkbox" id="rlOn" ${r.enabled ? 'checked' : ''}><span></span></label> ${esc(wmT('Rule switched on'))}</label>
+                    <label class="switch-row"><label class="switch"><input type="checkbox" id="rlStop" ${r.stop ? 'checked' : ''}><span></span></label> ${esc(wmT('Stop processing more rules'))}</label></div>
+                <div class="actions"><button class="btn danger" id="rlDel">🗑</button><button class="btn" id="rlUp" ${cur ? '' : 'disabled'}>⬆️</button><button class="btn" id="rlDown" ${cur < L.length - 1 ? '' : 'disabled'}>⬇️</button></div>`
+                : `<div class="dim" style="padding:20px">${esc(wmT('No rules yet – „New rule“ creates one.'))}</div>`}</div></div>
+            <div class="actions"><button class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button class="btn primary" id="rlSave">💾 ${esc(wmT('Save'))}</button></div>`, false, true);
+        document.querySelectorAll('.wm-rules .wm-sigi').forEach(b => b.onclick = () => { read(); cur = +b.dataset.i; draw(); });
+        $('rlNew').onclick = () => { read(); L.push({ name: wmT('New rule'), enabled: true, match: 'all', stop: false, conditions: [{ field: 'from', op: 'contains', value: '' }], actions: [{ type: 'move', arg: folders.find(n => n !== 'INBOX') || 'INBOX' }] }); cur = L.length - 1; draw(); };
+        $('rlSave').onclick = async () => { read();
+            try { const r2 = await api('PUT', '/api/mail/rules', { items: L }); L = r2.items; closeModal(); toast('📋 ' + wmT('Saved')); } catch (e) { toast(e.message, true); } };
+        if (!r) return;
+        $('rlAddC').onclick = () => { read(); r.conditions.push({ field: 'subject', op: 'contains', value: '' }); draw(); };
+        $('rlAddA').onclick = () => { read(); r.actions.push({ type: 'read' }); draw(); };
+        document.querySelectorAll('.rcX').forEach(b => b.onclick = () => { read(); r.conditions.splice(+b.parentNode.dataset.i, 1); draw(); });
+        document.querySelectorAll('.raX').forEach(b => b.onclick = () => { read(); r.actions.splice(+b.parentNode.dataset.i, 1); draw(); });
+        document.querySelectorAll('.rcF, .raT').forEach(x => x.onchange = () => { read(); draw(); });
+        $('rlDel').onclick = () => { L.splice(cur, 1); cur = Math.min(cur, L.length - 1); draw(); };
+        $('rlUp').onclick = () => { read(); [L[cur - 1], L[cur]] = [L[cur], L[cur - 1]]; cur--; draw(); };
+        $('rlDown').onclick = () => { read(); [L[cur + 1], L[cur]] = [L[cur], L[cur + 1]]; cur++; draw(); };
     };
     draw();
 }

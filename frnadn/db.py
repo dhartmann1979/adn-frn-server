@@ -378,6 +378,30 @@ CREATE TABLE IF NOT EXISTS mail_signatures (    -- 2.38: signatures of the webma
     def_reply  INTEGER NOT NULL DEFAULT 0,
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mail_oof (           -- 2.55: 🏖️ automatic replies like Exchange (mailrules.py, Sieve vacation)
+    user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    state         INTEGER NOT NULL DEFAULT 0,          -- 0 off, 1 on, 2 only between start_ts and end_ts
+    start_ts      REAL NOT NULL DEFAULT 0,
+    end_ts        REAL NOT NULL DEFAULT 0,
+    subject       TEXT NOT NULL DEFAULT '',
+    internal      TEXT NOT NULL DEFAULT '',            -- reply to senders of the own mail domains
+    external      TEXT NOT NULL DEFAULT '',            -- reply to everybody else
+    external_mode INTEGER NOT NULL DEFAULT 2,          -- 0 nobody outside, 1 only own contacts, 2 everybody
+    updated_at    REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mail_rules (         -- 2.55: 📋 rules like Outlook, run by the mail server (mailrules.py, Sieve)
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    position   INTEGER NOT NULL DEFAULT 0,
+    name       TEXT NOT NULL DEFAULT '',
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    match      TEXT NOT NULL DEFAULT 'all',          -- all | any
+    conditions TEXT NOT NULL DEFAULT '[]',           -- JSON
+    actions    TEXT NOT NULL DEFAULT '[]',           -- JSON
+    stop       INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS mail_shared (         -- 2.49: 👥 virtual shared mailboxes of N8 Mail (mailshare.py) – no login of their own
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     local        TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- local part, the address is local@<first mail domain>

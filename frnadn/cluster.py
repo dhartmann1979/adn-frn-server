@@ -77,6 +77,7 @@ TABLE_SYNC: Dict[str, tuple] = {
     # 👤 users of the dashboard (and their mailboxes) and ✉️ N8 Mail
     "users": (MIRROR, "users"),
     "mail_aliases": (MIRROR, "mail"), "mail_signatures": (MIRROR, "mail"), "mail_shared": (MIRROR, "mail"),
+    "mail_oof": (MIRROR, "mail"), "mail_rules": (MIRROR, "mail"),
     "mail_groups": (MIRROR, "mail"), "mail_group_members": (MIRROR, "mail"), "mail_perms": (MIRROR, "mail"),
     # 🤖 Claude & MCP
     "mcp_tokens": (MIRROR, "mcp"), "mcp_clients": (MIRROR, "mcp"), "mcp_oauth": (MIRROR, "mcp"),
@@ -101,7 +102,7 @@ TABLES = ("rooms", "room_access", "frn_lists", "frn_accounts")          # the FR
 MIRROR_TABLES = tuple(t for t, (m, _) in TABLE_SYNC.items() if m == MIRROR)
 MERGE_TABLES = tuple(t for t, (m, _) in TABLE_SYNC.items() if m == MERGE)
 OPTIONAL_TABLES = tuple(t for t in MIRROR_TABLES if t not in TABLES)    # an older partner may not have them
-USER_TABLES = ("users", "mail_aliases", "mail_signatures", "mail_group_members")   # refer to users(id)
+USER_TABLES = ("users", "mail_aliases", "mail_signatures", "mail_group_members", "mail_oof", "mail_rules")   # refer to users(id)
 # merge: column that limits what is sent (only the last days), column that decides who is newer (None = the master)
 MERGE_SPEC = {"portal_visits": ("day", "last_ts"), "site_visits": ("day", "last_ts"), "site_areas": ("day", None),
               "portal_reads": ("day", None), "stations": ("last_ts", "last_ts")}
@@ -254,6 +255,17 @@ def peer_host(url: str) -> str:
         return urlparse(url or "").hostname or ""
     except ValueError:
         return ""
+
+
+def origin(url: str) -> str:
+    """https://frn.example.org/dashboard → https://frn.example.org (2.55: where the backup in standby sends requests)."""
+    try:
+        u = urlparse(url or "")
+    except ValueError:
+        return ""
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return ""
+    return f"{u.scheme}://{u.netloc}"
 
 
 # ---------------------------------------------------------------- export (master) and content hash

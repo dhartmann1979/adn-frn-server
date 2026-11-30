@@ -1096,6 +1096,21 @@ async function loadCluster() {
         <div class="actions" style="justify-content:flex-start">${m ? '<span class="dim">Maintenance is on – “Take back from the backup” brings the stations back.</span>'
             : `<button type="button" class="btn small primary" onclick="clusterReturn(this)">🧲 Force stations back to the master</button>
                <span class="dim" style="font-size:12.5px">The FRN server of the backup stops for a short time – its stations switch to the master.</span>`}</div></div>`;
+    // 💤 2.55: standby of the backup – FRN and mail server off while the master runs
+    const sb = d.standby || {}, sbs = sb.state || {}, pst = p && p.standby ? p.standby : {};
+    const sbState = d.role === 'backup' ? sbs : pst;
+    const sbMode = !sb.on && d.role === 'backup' ? '<span class="dim">off – FRN and mail server run here as before</span>'
+        : sbState.mode === 'standby' ? '<span class="cl-ok">💤 <span>standby – FRN and mail server of the backup are off, the master serves</span></span>'
+        : sbState.mode === 'active' ? '<span class="cl-warn">🔥 <span>backup active – FRN and mail server run on the backup</span></span>'
+        : '<span class="dim">not checked yet</span>';
+    const standby = d.role === 'off' ? '' : `<div class="cl-acc"><div class="cl-acc-h">💤 <b>Standby of the backup</b> <span class="dim">– the hourly sync goes on</span></div>
+        <div class="cl-grid"><span>State</span><div>${sbMode}${sbState.since ? ` <span class="dim">· <span>since</span> ${fmtDate(sbState.since)}</span>` : ''}</div>
+            ${sbState.reason ? `<span>Reason</span><div>${esc(sbState.reason)}${sbState.fails ? ` <span class="dim">· ${esc(sbState.fails)}/3 <span>checks failed</span></span>` : ''}</div>` : ''}
+            ${sbState.checked ? `<span>Last check</span><div>${fmtDate(sbState.checked)} <span class="dim">· <span>every minute</span></span></div>` : ''}
+            ${d.role === 'backup' ? `<span>Web requests</span><div>${sb.redirect && sbState.mode === 'standby' ? `↪️ <span>go to the master</span> <span class="dim mono">${esc(d.peer_url || '')}</span> <span class="dim">· <a href="/standby-bypass">/standby-bypass</a> <span>lets this browser work here</span></span>` : '<span class="dim">served here</span>'}</div>` : ''}
+            <span>Mail server here</span><div>${!sb.mail || !sb.mail.enabled ? '<span class="dim">not switched on</span>' : sb.mail.running ? '<span class="cl-ok">✓ <span>running</span></span>' : sb.mail.standby ? '💤 <span>standby</span>' : '<span class="cl-bad">✕ <span>does not answer</span></span>'}</div></div>
+        <div class="dim" style="font-size:12.5px;margin-top:6px">Master away for 3 minutes or in maintenance → the backup starts its FRN and mail server. Then switch the IP / DNS of the names to the backup. Master back (FRN server up for 2 minutes) → standby again</div>
+        ${d.role === 'backup' ? '<div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" onclick="clusterStandby(this)">🔍 Check now</button></div>' : ''}</div>`;
     // ⬆️ updates of both servers – each with check and update now
     const card = (w, label) => `<div class="cl-upd-card" id="clUpd-${w}"><h4>${w === 'master' ? '👑' : '🛟'} <span>${label}</span>${w === d.role ? ' <span class="dim">(<span>this server</span>)</span>' : ''}</h4>
         <div class="cl-upd-body"><span class="dim">…</span></div>
@@ -1103,7 +1118,7 @@ async function loadCluster() {
             <button type="button" class="btn small primary" onclick="clusterUpd('${w}', 'run', this)">⬆️ Update now</button></div></div>`;
     const updates = d.role === 'off' ? '' : `<div class="cl-acc"><div class="cl-acc-h">⬆️ <b>Updates of both servers</b> <span class="dim">– dashboard from GitHub and Java FRN server, the partner over the encrypted connection</span></div>
         <div class="cl-upd">${card('master', 'Master')}${card('backup', 'Backup')}</div></div>`;
-    box.innerHTML = same + rows + clusterScope(d) + stations + updates + accounts + `<div class="actions" style="justify-content:flex-start">
+    box.innerHTML = same + rows + clusterScope(d) + standby + stations + updates + accounts + `<div class="actions" style="justify-content:flex-start">
         <span class="dim" style="font-size:12.5px">Every server needs its own FRN account:</span>
         <button type="button" class="btn small" onclick="openFrnPassword('master')">📧 FRN password Master</button>
         <button type="button" class="btn small" onclick="openFrnPassword('backup')">📧 FRN password Backup</button></div>`;
@@ -1115,7 +1130,7 @@ const CL_GROUPS = { frn: '📡 FRN', portal: '📰 Portal & authoring system', u
 const CL_ITEMS = { rooms: 'Rooms', room_access: 'Access lists', frn_lists: 'Admin, mute and block lists', frn_accounts: 'FRN accounts',
     stations: 'Station directory', news: 'News', news_images: 'Pictures in news', media: 'Gallery', downloads: 'Downloads',
     download_files: 'Download files', portal_widgets: 'Widgets', users: 'Dashboard users and their mailboxes', mail_aliases: 'Aliases',
-    mail_signatures: 'Signatures', mail_shared: 'Shared mailboxes', mail_groups: 'Groups', mail_group_members: 'Group members',
+    mail_signatures: 'Signatures', mail_oof: 'Automatic replies', mail_rules: 'Mail rules', mail_shared: 'Shared mailboxes', mail_groups: 'Groups', mail_group_members: 'Group members',
     mail_perms: 'Permissions (shares, send as)', mcp_tokens: 'MCP access', mcp_clients: 'OAuth clients', mcp_oauth: 'OAuth tokens',
     client_logos: 'Client logos', portal_visits: 'Portal visitors', site_visits: 'Visitors per domain', site_areas: 'Visited areas',
     portal_reads: 'Read articles', 'branding/': 'Logo, site icon, link menu', 'dav/': 'Calendars and contacts', settings: 'Settings' };
@@ -1129,6 +1144,11 @@ function clusterScope(d) {
         <div class="cl-grid">${syn}</div>
         <div class="cl-acc-h" style="margin-top:10px">🏠 <b>Stays on each server</b></div><ul class="cl-local">${loc}
         <li><span>Settings of this machine</span> <span class="dim mono">${sc.local_settings.map(esc).join(', ')}</span></li></ul></details></div>`;
+}
+async function clusterStandby(btn) {
+    btn.disabled = true;
+    try { const r = await api('POST', '/api/admin/cluster/standby', {}); toast((r.state && r.state.reason) || 'Checked'); loadCluster(); }
+    catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
 }
 async function clusterReturn(btn) {
     if (!await confirmBox({ title: 'Force the stations back to the master?', body: 'The FRN server of the backup stops for a short time (pause set below) and starts again. Its stations lose the connection for a moment and switch to the master – their backup address. Whoever is transmitting there right now is cut off.' }, 'Send back', 'danger')) return;

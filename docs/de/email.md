@@ -268,6 +268,57 @@ Der Webmailer sieht aus und bedient sich wie Outlook – unter der gewohnten **A
   angeboten („Mit der Server-Signatur beginnen“). Mit **Server-Signatur unter jede Webmail-Mail setzen** hängt der Server sie an jede
   Mail aus dem Webmail an (z. B. Impressum) – die Benutzer können sie nicht entfernen.
 
+### 🏖️ Automatische Antworten (seit 2.55)
+
+<p align="center"><img src="../images/webmail-abwesenheit.png" alt="Automatische Antworten im Webmailer" width="60%"></p>
+
+Wie bei Exchange: **der Mailserver antwortet selbst** – auch wenn Outlook, Handy und Webmailer zu sind. Knopf **🏖️ Abwesend** in der
+linken Leiste:
+
+| Einstellung | Was passiert |
+|---|---|
+| **Keine automatischen Antworten senden** | aus |
+| **Automatische Antworten senden** | an, bis man sie ausschaltet |
+| **Nur in diesem Zeitraum senden** | nur zwischen *Beginn* und *Ende* (Ortszeit des Browsers) – danach von selbst aus |
+| **Innerhalb meiner Organisation** | Text für Absender der **eigenen Mail-Domains** |
+| **Außerhalb meiner Organisation** | *keine Antwort* · **nur an meine Kontakte** (Adressen aus den eigenen Adressbüchern) · *an alle* – mit eigenem Text |
+
+<p align="center"><img src="../images/webmail-abwesend-leiste.png" alt="Leiste „Automatische Antworten sind an“" width="85%"></p>
+
+- Solange sie an sind, steht über den Ordnern **„Automatische Antworten sind an“** mit **Ausschalten**.
+- Jeder Absender bekommt die Antwort **höchstens einmal am Tag**. Keine Antwort auf Spam, Mailinglisten, Mails ohne Absender und
+  automatische Mails (`Auto-Submitted`, `Precedence: bulk`) und nur, wenn die eigene Adresse (oder ein Alias) in An/Cc steht.
+- **Handy und Outlook (ActiveSync)** zeigen und ändern **dieselbe** Einstellung (Einstellungen → Automatische Antworten / Abwesenheit).
+  Kommt der Text als HTML, macht der Server Text daraus.
+
+### 📋 Regeln (seit 2.55)
+
+<p align="center"><img src="../images/webmail-regeln.png" alt="E-Mail-Regeln im Webmailer" width="60%"></p>
+
+Wie die Regeln in Outlook – nur **führt sie der Mailserver aus**, für jede ankommende Mail, auch ohne offenes Programm. Knopf
+**📋 Regeln** in der linken Leiste. Die Regeln laufen **von oben nach unten** (⬆️⬇️ ändert die Reihenfolge); **„Keine weiteren Regeln
+verarbeiten“** beendet die Liste für diese Mail.
+
+| Bedingungen (*alle* oder *eine davon*) | Aktionen |
+|---|---|
+| **Von**, **An**, **Cc**, **An oder Cc** – enthält / enthält nicht / ist / beginnt mit / endet auf | **In Ordner verschieben** (Ordner wird bei Bedarf angelegt) |
+| **Betreff** | **In Ordner kopieren** |
+| **Kopfzeile** (z. B. `List-Id`, `X-Mailer`) | **Als gelesen markieren**, **Mit Stern markieren** |
+| **Nachrichtentext** | **Weiterleiten an** (Kopie bleibt hier), **Umleiten an** (Kopie bleibt nicht) |
+| **Größer als … KB** | **Löschen** (Papierkorb), **Endgültig löschen** |
+
+- Ohne Bedingung gilt eine Regel für **jede** Mail. Bis zu **50 Regeln**, je 10 Bedingungen und 6 Aktionen; ausgeschaltete Regeln bleiben
+  gespeichert.
+- **Spam** wird vorher in den Spam-Ordner gelegt – Regeln und automatische Antworten sehen ihn nicht.
+- Höchstens **4 Weiterleitungen/Umleitungen** je Mail.
+
+**Technik:** gespeichert in `mail_oof` und `mail_rules` (Master & Backup gleichen sie ab). Beim Anwenden steht alles in der Vorgabe
+(`filters`); `mailctl` prüft jeden Wert noch einmal (nur eigene Postfächer und Adressen, keine Steuerzeichen, gültige Ordner, Adressen und
+Kopfzeilen-Namen) und schreibt **ein Sieve-Skript** (`/etc/dovecot/n8mail-spam.sieve`): erst der Spamfilter, dann je Postfach
+(`envelope "to"` = Postfach und seine Aliase) die automatische Antwort (`vacation`, `currentdate` für den Zeitraum) und die Regeln.
+Kompiliert das Skript nicht (`sievec`), bleibt nur der Spamfilter aktiv und die Meldung steht beim Anwenden. Jede Änderung im Webmailer
+oder am Handy wendet die Mail-Konfiguration nach 3 Sekunden von selbst neu an.
+
 ### 🖱️ Rechtsklickmenü (seit 2.38)
 
 - **In der Nachrichtenliste:** Öffnen, Antworten, Allen antworten, Weiterleiten, gelesen/ungelesen, Stern, Verschieben nach …,
@@ -465,7 +516,8 @@ Wer Exchange unter einem **eigenen Namen** anbieten will (z. B. `exchange.<domai
 
 ### 📱 Exchange ActiveSync
 
-Adresse: `https://mail.<domain>/Microsoft-Server-ActiveSync` · Benutzer: Mailadresse **oder** Dashboard-Benutzername ·
+Adresse: `https://mail.<domain>/Microsoft-Server-ActiveSync` · Benutzer: Mailadresse (auch eine Adresse der weiteren Mail-Domains oder
+ein eigener Alias, auch `DOMÄNE\name`) **oder** Dashboard-Benutzername ·
 Passwort: Dashboard-Passwort. Protokollversionen **12.1, 14.0, 14.1** (alles, was iOS, Android, Samsung, Nine, Outlook mobil und
 Windows Mail sprechen).
 
@@ -476,6 +528,7 @@ Windows Mail sprechen).
 | 📅 **Kalender** | Beidseitig mit dem N8-Kalender (CalDAV): Termine, ganztägige Termine, Serien (auch gelöschte Einzeltermine), Erinnerungen, Teilnehmer; **Einladungen annehmen/ablehnen** direkt im Handy |
 | 👤 **Kontakte** | Beidseitig mit dem N8-Adressbuch (CardDAV): Namen, Telefon, Mail, Adressen, Firma, Geburtstag, Notizen. Felder, die das Handy nicht kennt, bleiben erhalten |
 | 🔎 **Adressbuch** | Suche in der Benutzerliste des Servers (GAL) und Auflösen von Empfängern |
+| 🏖️ **Automatische Antworten** | Lesen und Setzen (seit 2.55): an/aus/Zeitraum, intern, extern bekannt/unbekannt – dieselbe Einstellung wie im Webmailer |
 
 ### 🔐 Sicherheit
 
@@ -503,7 +556,6 @@ mit 🗑). Für **iPhone/iPad/Mac** gibt es fertige **Profile** zum Herunterlade
 ### Grenzen
 
 - **Freigegebene Postfächer** (2.49) erscheinen noch nicht als eigene Ordner im Handy; *Senden als* geht.
-- **Abwesenheitsnotiz** (Oof) lässt sich nicht über ActiveSync setzen – im Webmailer schon.
 - **Geänderte Einzeltermine einer Serie**, die das Handy schickt, werden nicht übernommen (gelöschte schon).
 - **Fernlöschen** (Remote Wipe) gibt es nicht – *Sperren* trennt das Gerät sofort.
 
@@ -515,13 +567,14 @@ mit 🗑). Für **iPhone/iPad/Mac** gibt es fertige **Profile** zum Herunterlade
 | Ausgang (SMTP) | `mail.<domain>` | 465 | SSL/TLS |
 | oder | `mail.<domain>` | 587 | STARTTLS |
 
-Benutzername: die E-Mail-Adresse (oder nur der Dashboard-Benutzername), Passwort: das Dashboard-Passwort. Dank der SRV-Einträge finden
+Benutzername: die E-Mail-Adresse – seit 2.55 auch jede weitere eigene Adresse (zweite Mail-Domain, eigener Alias) – oder nur der
+Dashboard-Benutzername, Passwort: das Dashboard-Passwort. Dank der SRV-Einträge finden
 Thunderbird & Co. die Einstellungen von selbst.
 
 ## Technik
 
 - Das Dashboard schreibt nie selbst in Systemdateien. Es schreibt eine **Vorgabe** (`<daten>/mail/spec.json`, 600) und ruft den
-  Root-Helfer **`frnadn/mailctl.py`** über feste sudo-Regeln auf (`status`, `apply`, `certs`, `install`, `disable` – angelegt von
+  Root-Helfer **`frnadn/mailctl.py`** über feste sudo-Regeln auf (`status`, `apply`, `certs`, `install`, `disable`, seit 2.55 `standby` und `wake` – angelegt von
   *System → Berechtigungen & sudo → Korrigieren*). `mailctl` prüft jeden Wert der Vorgabe mit strengen Mustern, bevor er in eine
   Konfigurationsdatei kommt.
 - **Übernehmen** sichert vorher jede Datei (`/etc/n8mail/backups/`, die letzten 10, dazu `original` = vor N8 Mail), schreibt Postfix
