@@ -315,7 +315,7 @@ class N8Admin:
     def crash_log(self, cid: str) -> Optional[str]:
         if not _CRASH_ID.fullmatch(cid or ""):
             return None
-        if self.demo:
+        if self.demo and not (self.state_dir / "crash" / f"{cid}.log").exists():
             return "Demo – hier steht das vollständige Protokoll des Befunds (Journal, Python-Stack, Ursache)."
         try:
             return _plain((self.state_dir / "crash" / f"{cid}.log").read_text("utf-8", "replace")[-200000:])

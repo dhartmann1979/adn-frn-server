@@ -40,7 +40,7 @@ class System:
 
     async def journal(self, lines: int = 300, unit: str = "frnadn") -> str:
         if self.demo:
-            return "(demo mode)"
+            return _demo_journal() if unit == "frn-server" else "(demo mode)"
         r = await run(["journalctl", "-u", f"{unit}.service", "-n", str(min(int(lines), 3000)), "--no-pager", "-o", "short-iso"], 20)
         return r["out"]
 
@@ -91,3 +91,22 @@ class System:
                          "mem_available": int(1.4 * 2 ** 30), "disk_total": 40 * 2 ** 30, "disk_free": 31 * 2 ** 30,
                          "uptime": 12 * 86400 + 5 * 3600})
         return info
+
+
+def _demo_journal() -> str:
+    """Demo (2.48): a typical journal of the Java FRN server – invented stations, mostly harmless lines."""
+    import time as _t
+    t0, out = _t.time() - 40 * 60, []
+    calls = ["DL0ABC, Anna", "DO1XYZ, Bernd", "DM2QRP, Carla"]
+    for i in range(40):
+        ts = _t.strftime("%Y-%m-%dT%H:%M:%S+01:00", _t.localtime(t0 + i * 60))
+        pre = f"{ts} frn-demo java[4242]: "
+        out.append(pre + "WARN  - Client behaviour not FRN protocol compliant (no input)! The connection to the client will be terminated.")
+        if i % 7 == 3:
+            out.append(pre + f"ERROR - {{Nachtschicht [{calls[i % 3]}]}}: main loop, IOException msg='end of stream (i=0)'")
+        if i == 22:
+            out.append(pre + "ERROR - SysmanConnection: Error -5, not accessible")
+        if i == 23:
+            out.append(pre + "INFO  - SC request answered, AL=0 – Operating")
+    return "\n".join(out)
+

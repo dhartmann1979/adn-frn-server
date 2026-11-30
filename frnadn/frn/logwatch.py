@@ -78,6 +78,64 @@ def split_on(on: str) -> Tuple[str, str]:
 ROLES = {"OWNER": "owner", "NETOWNER": "netowner", "ADMIN": "admin"}
 
 
+def tcp_listening(port: int, proc: str = "/proc/net") -> Optional[bool]:
+    """2.48: Is a socket in state LISTEN on this TCP port (IPv4 or IPv6)? Read from /proc/net/tcp{,6} – without
+    connecting, so the Java server writes no "Client behaviour not FRN protocol compliant (no input)" line.
+    None if the kernel tables cannot be read (not Linux, sandbox)."""
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return None
+    if not 0 < port < 65536:
+        return None
+    want, seen = f"{port:04X}", False
+    for name in ("tcp", "tcp6"):
+        try:
+            with open(os.path.join(proc, name), encoding="ascii", errors="replace") as f:
+                rows = f.read().splitlines()[1:]
+        except OSError:
+            continue
+        seen = True
+        for row in rows:
+            cols = row.split()
+            if len(cols) > 3 and cols[3] == "0A" and cols[1].rsplit(":", 1)[-1].upper() == want:
+                return True
+    return False if seen else None
+
+
+# 2.48: harmless lines of the Java server – a station disconnects, a connection without FRN login (keep-alive probe of
+# older versions, port scanner, SystemManager check). They are counted, not shown as errors (journal view, crash reports).
+NOISE = (
+    (re.compile(r"Client behaviour not FRN protocol compliant \(no input\)"), "Verbindung ohne FRN-Anmeldung (Portscanner, Prüfung)"),
+    (re.compile(r"main loop, IOException msg='end of stream"), "Station hat die Verbindung beendet (end of stream)"),
+    (re.compile(r"IOException msg='Connection reset"), "Verbindung von der Gegenseite zurückgesetzt"),
+    (re.compile(r"IOException msg='(?:Broken pipe|Socket closed)"), "Verbindung bereits geschlossen"),
+)
+
+
+def split_noise(text: str) -> Tuple[List[str], Dict[str, int]]:
+    """Journal/log text → (lines that matter, {harmless kind: count})."""
+    keep: List[str] = []
+    noise: Dict[str, int] = {}
+    for line in (text or "").splitlines():
+        for rx, label in NOISE:
+            if rx.search(line):
+                noise[label] = noise.get(label, 0) + 1
+                break
+        else:
+            keep.append(line)
+    return keep, noise
+
+
+def quiet_text(text: str) -> str:
+    """The text without harmless lines, with a short summary of what was hidden at the top."""
+    keep, noise = split_noise(text)
+    if not noise:
+        return text
+    head = "── ausgeblendet (harmlos): " + " · ".join(f"{n}× {k}" for k, n in sorted(noise.items(), key=lambda kv: -kv[1])) + " ──"
+    return "\n".join([head] + (keep or ["(nur harmlose Meldungen)"]))
+
+
 def role_of(access: str) -> str:
     """AL of the server response → owner (server owner), netowner (owner of the room), admin or "" (normal station)."""
     return ROLES.get(str(access or "").upper(), "")
@@ -192,21 +250,13 @@ class Tail:
 
 def port_listening(port: int, proc: Path = Path("/proc/net")) -> bool:
     """True if a TCP socket listens on [port] (any address) – read from the kernel table, without connecting."""
-    want = f":{int(port):04X}"
-    for name in ("tcp", "tcp6"):
-        try:
-            lines = (proc / name).read_text().splitlines()[1:]
-        except OSError:
-            continue
-        for line in lines:
-            f = line.split()
-            if len(f) > 3 and f[3] == "0A" and f[1].upper().endswith(want):
-                return True
-    return False
+    return bool(tcp_listening(port, str(proc)))
 
 
 class LogWatch:
     """Feeds the dashboard (sink = Live) from the logs of the Java FRN server."""
+
+    listen_src = ""                            # 2.48: "log" (server.log) or "socket" (LISTEN socket found in /proc/net)
 
     def __init__(self, store, sink, home: Path, java):
         self.store = store
@@ -217,6 +267,7 @@ class LogWatch:
         self.pending: Dict[str, Dict[str, Any]] = {}        # operator name -> CTRequest details
         self.ips: Deque[Tuple[float, str]] = collections.deque(maxlen=50)   # (time, address) of "socket connect from ip …"
         self.listen: List[str] = []
+        self.listen_src = ""
         self.started: Optional[float] = None
         self.error = ""
         self.error_ts = 0.0
@@ -254,6 +305,7 @@ class LogWatch:
         # SystemManager errors are upstream warnings, not proof that the Java process stopped.
         running = self.service == "active" and bool(self.listen)
         return {"running": running, "service": self.service, "started": self.started, "listen": self.listen,
+                "listen_src": self.listen_src,
                 "error": self.error, "warning": self.error, "version": self.version, "restarts": self.restarts,
                 "clients": sum(1 for r in self.rooms.values() for c in r.clients if not c.is_parrot)}
 
@@ -266,6 +318,21 @@ class LogWatch:
         except Exception:                      # noqa: BLE001
             return 0
 
+    def frn_port(self) -> int:
+        return self._frn_port() or 10024
+
+    def check_listen(self) -> bool:
+        """2.47.2/2.48: Server active but no "server listening on port" line known (server.log rolls every hour – after a
+        restart of the dashboard the line can be in an older file or gone): ask the kernel whether the FRN port is in LISTEN
+        state – without connecting (a connection without login is logged by the Java server as "no input"). True if found."""
+        if self.service != "active" or self.listen:
+            return bool(self.listen)
+        port = self.frn_port()
+        if port_listening(port):
+            self.listen, self.listen_src = [str(port)], "socket"
+            return True
+        return False
+
     async def poll_service(self) -> None:
         try:
             st = await self.java.status()
@@ -275,15 +342,7 @@ class LogWatch:
         self.service, self.restarts = st.get("active", "unknown"), st.get("restarts", 0)
         if self.service != "active" and old[0] == "active":
             self._server_gone("server stopped")
-        # 2.47.2: "server listening on port" is written only once at the start of the Java server, and server.log rolls
-        # every hour. After a restart of the dashboard (update!) the line was gone, listen stayed empty, /api/n8/health
-        # reported "nimmt keine Verbindungen an" and the keep-alive restarted a healthy FRN server 3 minutes later –
-        # all stations were thrown out. So ask the kernel instead: is the FRN port in LISTEN state? (no connection is
-        # opened – a connection without login is logged by the Java server as "not FRN protocol compliant (no input)")
-        if self.service == "active" and not self.listen:
-            port = self._frn_port()
-            if port and port_listening(port):
-                self.listen = [str(port)]
+        self.check_listen()
         if (self.service, self.restarts, self.listen) != old:
             self._state_changed()
 
@@ -344,6 +403,8 @@ class LogWatch:
                 self._meta(msg, m.group(3) or "", parse_ts(m.group(1), m.group(2)))
         except FileNotFoundError:
             pass
+        if not start_ts and not self.listen:
+            self._seed_rotated(logs)
         last: Dict[str, Tuple[int, float, List[Tuple]]] = {}
         try:
             for line in (logs / "server_clients.log").read_text(encoding="utf-8", errors="replace").splitlines():
@@ -369,6 +430,41 @@ class LogWatch:
                 c = self._client_from_l2(g, ts)
                 room.clients.append(c)
                 self.sink.joined(room.name, c)
+
+    def _seed_rotated(self, logs: Path, max_files: int = 48) -> None:
+        """2.48: server.log rotates every hour (server.log_YYYY-MM-DD-HH.log). Was the Java server started before the current
+        hour, its start and "server listening on port" lines are in an older file: look there, newest first, up to its start."""
+        try:
+            files = sorted(logs.glob("server.log_*"), key=lambda p: p.stat().st_mtime, reverse=True)[:max_files]
+        except OSError:
+            return
+        for p in files:
+            ports: List[str] = []
+            started = 0.0
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        if "server started at" not in line and "server listening on port" not in line \
+                                and "Java FRN_Server V" not in line:
+                            continue
+                        m = LINE_RE.match(line.rstrip("\n"))
+                        if not m:
+                            continue
+                        msg = m.group(4)
+                        if msg.startswith("server started at"):
+                            started, ports = parse_ts(m.group(1), m.group(2)), []
+                        elif msg.startswith("server listening on port"):
+                            ports.append(msg.rsplit(" ", 1)[-1])
+                        else:
+                            self._meta(msg, m.group(3) or "", parse_ts(m.group(1), m.group(2)))
+            except OSError:
+                continue
+            if started or ports:
+                self.listen = list(dict.fromkeys(ports))
+                self.listen_src = "log" if ports else ""
+                if started:
+                    self.started = self.started or started
+                return
 
     # ------------------------------------------------------------ server_clients.log
     def _client_from_l2(self, g: Tuple, ts: float) -> LClient:
@@ -428,6 +524,8 @@ class LogWatch:
         m = re.match(r"server listening on port (\d+)", msg)
         if m:
             port = m.group(1)
+            if self.listen_src != "log":
+                self.listen, self.listen_src = [], "log"
             if port not in self.listen:
                 self.listen.append(port)
             return True

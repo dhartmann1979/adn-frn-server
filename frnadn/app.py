@@ -63,7 +63,7 @@ from .auth import ADMIN_ROLES, Auth, AuthError
 from .db import DB
 from .frn.acl import ACLStore
 from .frn.javasrv import JavaServer, with_peer
-from .frn.logwatch import LogWatch
+from .frn.logwatch import LogWatch, quiet_text
 from .frn.store import MAX_ROOMS, ROOM_COLUMNS, Store
 from .live import Live
 from .settings import Settings, SettingsError
@@ -4460,12 +4460,19 @@ async def n8_health(request: Request):
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1") or any(h in request.headers for h in ("x-forwarded-for", "x-real-ip", "forwarded", "via")):
         raise HTTPError(403, "local only")
+    ctx.server.check_listen()          # 2.48: LISTEN socket counts, not only the line in the (hourly rotated) server.log
     st = ctx.server.state()
     ok = DEMO or bool(st.get("running"))
+    why = ""
+    if not ok:
+        why = "FRN-Server " + (st.get("service") or "?")
+        if st.get("service") == "active":
+            why += f" – kein LISTEN-Socket auf Port {ctx.server.frn_port()}"
+        if st.get("error"):
+            why += f" ({st['error']})"
     return {"ok": True, "items": {
         "web": {"ok": True},
-        "frn": {"ok": ok, "why": "" if ok else ("FRN-Server " + (st.get("service") or "?") + (" – nimmt keine Verbindungen an" if st.get("service") == "active" else "")
-                                                 + (f" ({st['error']})" if st.get("error") else ""))},
+        "frn": {"ok": ok, "why": why, "listen": st.get("listen") or [], "source": st.get("listen_src") or ""},
         "sysman": {"ok": True, "warning": st.get("error") or ""},
     }}
 
@@ -4483,13 +4490,16 @@ async def logs(request: Request):
 
 
 @app.get("/api/admin/journal")
-async def journal(request: Request, lines: int = 300, unit: str = "frnadn"):
+async def journal(request: Request, lines: int = 300, unit: str = "frnadn", quiet: bool = False):
+    """quiet=1 (2.48): harmless lines of the Java server (stations disconnecting, connections without FRN login) are counted
+    at the top instead of shown."""
     need_admin(request)
-    return {"text": await ctx.system.journal(lines, "frn-server" if unit == "frn-server" else "frnadn")}
+    text = await ctx.system.journal(lines, "frn-server" if unit == "frn-server" else "frnadn")
+    return {"text": quiet_text(text) if quiet else text}
 
 
 @app.get("/api/admin/frnlog")
-async def frnlog(request: Request, lines: int = 400):
+async def frnlog(request: Request, lines: int = 400, quiet: bool = False):
     """The last lines of server.log of the FRN server (passwords are masked by the server itself)."""
     need_admin(request)
     path = FRN_HOME / "logs" / "server.log"
@@ -4500,7 +4510,8 @@ async def frnlog(request: Request, lines: int = 400):
             text = f.read().decode("utf-8", "replace")
     except FileNotFoundError:
         return {"text": f"{path} does not exist yet – has the FRN server been started?"}
-    return {"text": "\n".join(text.splitlines()[-min(max(lines, 10), 3000):])}
+    text = "\n".join(text.splitlines()[-min(max(lines, 10), 3000):])
+    return {"text": quiet_text(text) if quiet else text}
 
 
 @app.get("/api/admin/visits")

@@ -1816,7 +1816,8 @@ async function loadLogs() {
             <a class="btn small" href="http://log.freeradionetwork.de:60080/error_log.php" target="_blank" rel="noopener">📋 Open the complete error log ↗</a></div></div>
         <div class="tile"><h3>📜 Events (live)</h3><div class="term logview" id="logView"></div>
         <div class="actions" style="justify-content:flex-start"><button class="btn" onclick="loadJournal('frnlog')">🛰️ server.log of the FRN server</button>
-            <button class="btn" onclick="loadJournal('frn-server')">Journal frn-server</button><button class="btn" onclick="loadJournal('frnadn')">Journal frnadn</button></div>
+            <button class="btn" onclick="loadJournal('frn-server')">Journal frn-server</button><button class="btn" onclick="loadJournal('frnadn')">Journal frnadn</button>
+            <label class="acl-check" title="Stations disconnecting (end of stream), connections without FRN login (no input) – only counted"><input type="checkbox" id="jQuiet" checked onchange="S.jLast && loadJournal(S.jLast)"> Hide harmless lines</label></div>
         <pre class="term hidden" id="jView" style="height:360px"></pre></div>
         <div class="tile" style="margin-top:14px"><h3>🚪 Logins</h3><div class="subt">With e-mail and address – only visible to admins.</div><div class="tbl-wrap" style="max-height:460px;overflow:auto"><table class="tbl">
         <thead><tr><th>Login</th><th>Station</th><th>Room</th><th class="hide-sm">E-mail</th><th class="hide-sm">Address</th><th class="num">Online</th></tr></thead><tbody>
@@ -1838,8 +1839,9 @@ function appendLog(e) {
     v.insertAdjacentHTML('beforeend', logLine(e)); if (atEnd) v.scrollTop = v.scrollHeight;
 }
 async function loadJournal(what) {
-    const j = $('jView'); j.classList.remove('hidden'); j.textContent = 'Loading …';
-    try { j.textContent = (await api('GET', what === 'frnlog' ? '/api/admin/frnlog?lines=400' : `/api/admin/journal?lines=300&unit=${what}`)).text; j.scrollTop = j.scrollHeight; } catch (e) { j.textContent = e.message; }
+    const j = $('jView'); j.classList.remove('hidden'); j.textContent = 'Loading …'; S.jLast = what;
+    const q = $('jQuiet') && $('jQuiet').checked ? '&quiet=1' : '';
+    try { j.textContent = (await api('GET', what === 'frnlog' ? `/api/admin/frnlog?lines=400${q}` : `/api/admin/journal?lines=300&unit=${what}${q}`)).text; j.scrollTop = j.scrollHeight; } catch (e) { j.textContent = e.message; }
 }
 
 // sessions & audit

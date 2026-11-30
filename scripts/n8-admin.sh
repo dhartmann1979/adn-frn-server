@@ -49,6 +49,9 @@ N8_RESTART_PATHS=(); N8_RESTART_WATCH=(); N8_RESTART_IGNORE="docs/ tests/ .githu
 # Keep-Alive: Prüfungen „Unit|Art|Ziel|Bezeichnung“ (Art: http = URL antwortet, tcp = host:port nimmt an, fn = Funktion aus der .conf,
 # health = Punkt aus /api/n8/health der Anwendung („URL#punkt“, z. B. Verbindung des Protokolls), unit = nur „läuft“), Dienste mit Verbindungen nach draußen (nach einem Internet-Ausfall neu starten), Gegenstellen fürs Internet
 N8_KA_CHECKS=(); N8_KA_NET_UNITS=(); N8_KA_NET_HOSTS="1.1.1.1:443 9.9.9.9:443 github.com:443"
+# N8_JOURNAL_NOISE  „unit|regulärer Ausdruck|Bezeichnung“ – harmlose Journal-Zeilen eines Dienstes (Gegenstelle legt auf,
+#                   Verbindung ohne Anmeldung …): im Befund nur gezählt, nicht zwischen den echten Fehlern aufgeführt
+N8_JOURNAL_NOISE=()
 N8_KA_FAILS=3        # so viele Minuten hintereinander krank → Neustart
 N8_KA_MAX_HOUR=4     # höchstens so viele Neustarts je Dienst und Stunde (gegen Neustart-Schleifen)
 # Absturz-Wächter: überwachte Dienste (leer = Hauptdienst + N8_UNITS + Dienste der Keep-Alive-Prüfungen, nur *.service),
@@ -254,7 +257,9 @@ crash_record() {
   [[ "$u" =~ ^[A-Za-z0-9@._-]+$ ]] || ok_u=0
   (( ok_u )) || return 0
   mkdir -p "$STATE_DIR/crash"
-  N8C_DIR="$STATE_DIR" N8C_UNIT="$u" N8C_KIND="$2" N8C_REASON="$3" N8C_SOURCE="$4" N8C_RESTARTED="$5" N8C_JOURNAL="${6:-1}" \
+  local noise="" e
+  for e in "${N8_JOURNAL_NOISE[@]}"; do [[ "${e%%|*}" == "$u" ]] && noise+="${e#*|}"$'\n'; done
+  N8C_NOISE="$noise" N8C_DIR="$STATE_DIR" N8C_UNIT="$u" N8C_KIND="$2" N8C_REASON="$3" N8C_SOURCE="$4" N8C_RESTARTED="$5" N8C_JOURNAL="${6:-1}" \
   N8C_LABEL="$(crash_label "$u")" N8C_APP="$N8_NAME" N8C_RESULT="${SERVICE_RESULT:-}" N8C_CODE="${EXIT_CODE:-}" N8C_STATUS="${EXIT_STATUS:-}" \
   timeout 40 python3 - <<'PY' 2>&1 | logger -t "$N8_ID-crash" 2>/dev/null || true
 import json, os, re, secrets, subprocess, time
@@ -326,7 +331,26 @@ if "Fatal Python error" in blk or "most recent call first" in blk:
         f.write("\n=== (Befund " + cid + " festgehalten) ===\n")
 if E.get("N8C_JOURNAL") == "1":
     j = run("journalctl", "-u", unit, "-n", "200", "--no-pager", "-o", "short-iso")
-    extra.append("=== Journal des Dienstes (letzte 200 Zeilen) ===\n" + j)
+    # harmlose Zeilen (N8_JOURNAL_NOISE) nur zählen – damit die echten Fehler nicht zwischen hundert Abmeldungen untergehen
+    rules = []
+    for ln in (E.get("N8C_NOISE") or "").splitlines():
+        rx, _, lab = ln.rpartition("|")
+        try:
+            rules.append((re.compile(rx), lab or rx))
+        except re.error:
+            pass
+    keep, noise = [], {}
+    for ln in j.splitlines():
+        hit = next((lab for rx, lab in rules if rx.search(ln)), None)
+        if hit:
+            noise[hit] = noise.get(hit, 0) + 1
+        else:
+            keep.append(ln)
+    if noise:
+        extra.append("=== Journal des Dienstes (letzte 200 Zeilen, ohne harmlose Meldungen) ===\n" + ("\n".join(keep) or "(nur harmlose Meldungen)"))
+        extra.append("=== Ausgeblendet (harmlos) ===\n" + "\n".join(f"{n:4d}× {k}" for k, n in sorted(noise.items(), key=lambda kv: -kv[1])))
+    else:
+        extra.append("=== Journal des Dienstes (letzte 200 Zeilen) ===\n" + j)
     if E.get("N8C_RESULT") == "core-dump" and subprocess.run(["sh", "-c", "command -v coredumpctl"], capture_output=True).returncode == 0:
         extra.append("=== Coredump ===\n" + "\n".join(run("coredumpctl", "info", "-1", "--no-pager", "_SYSTEMD_UNIT=" + unit).splitlines()[:80]))
     if kind == "oom":

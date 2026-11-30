@@ -230,7 +230,8 @@ N8Kit.i18n.add({
 
         // admin: system
         'Machine': 'Rechner', 'Host': 'Host', 'Load': 'Last', 'Memory': 'Speicher', 'Disk': 'Festplatte', 'Reboot': 'Neu starten', 'Shut down': 'Herunterfahren', 'Service': 'Dienst', 'running': 'läuft',
-        'Running since': 'Läuft seit', 'Restart FRN server': 'FRN-Server neu starten', 'Restart dashboard': 'Dashboard neu starten', 'Journal frn-server': 'Journal frn-server', 'Journal frnadn': 'Journal frnadn',
+        'Running since': 'Läuft seit', 'Restart FRN server': 'FRN-Server neu starten', 'Restart dashboard': 'Dashboard neu starten', 'Journal frn-server': 'Journal frn-server', 'Journal frnadn': 'Journal frnadn', 'Hide harmless lines': 'Harmlose Zeilen ausblenden',
+        'Stations disconnecting (end of stream), connections without FRN login (no input) – only counted': 'Stationen, die sich abmelden (end of stream), Verbindungen ohne FRN-Anmeldung (no input) – werden nur gezählt',
         'Java FRN server': 'Java-FRN-Server', 'Java FRN server by': 'Java-FRN-Server von', 'Upgrade Java now': 'Java jetzt aktualisieren', 'Installed: unknown': 'Installiert: unbekannt', 'Installed version': 'Installierte Version',
         'update available': 'Update verfügbar', 'Repository': 'Repository', 'Data': 'Daten', 'Data (SQLite)': 'Daten (SQLite)', 'Statistics cache': 'Statistik-Zwischenspeicher', 'server.log of the FRN server': 'server.log des FRN-Servers',
         'Show server.properties': 'server.properties anzeigen', 'Up': 'Läuft', 'Down': 'Aus',

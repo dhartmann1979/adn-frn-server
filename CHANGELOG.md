@@ -2,6 +2,34 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.48.0 – 2026-11-30
+
+### 💓 Keep-Alive: noch robuster – und echte Fehler stehen nicht mehr zwischen hundert harmlosen Zeilen
+
+Baut auf 2.47.2 auf (Kernel statt Logzeile, Port-Prüfung ohne Verbindung).
+
+**Erkennung des laufenden Java-FRN-Servers**
+- Beim Start des Dashboards werden jetzt auch die **stündlich rotierten** `server.log_JJJJ-MM-TT-HH.log` gelesen (neueste zuerst, höchstens
+  48) bis zum letzten Start des Java-Servers – Ports, Startzeit und Version sind dann sofort wieder bekannt.
+- `/api/n8/health` fragt den Kernel **bei jeder Abfrage** durch den Keep-Alive (bisher nur alle 10 s im Hintergrund) und liefert
+  `listen` und die Quelle (`log` oder `socket`). Der Zustand nennt sie ebenfalls (`listen_src`).
+- Genauerer Grund im Befund: *„FRN-Server active – kein LISTEN-Socket auf Port 10024“* statt „nimmt keine Verbindungen an“ – dann lauscht
+  der Server wirklich nicht.
+
+**Harmloses Rauschen von echten Fehlern getrennt**
+- **Befunde (💥 Abstürze):** Das Journal im Befund zeigt nur noch die übrigen Zeilen, darunter *„Ausgeblendet (harmlos)“* mit Anzahl:
+  Verbindungen ohne FRN-Anmeldung (`no input` – Portscanner, Prüfungen von außen), Stationen, die die Verbindung beenden
+  (`main loop, IOException msg='end of stream'`), `Connection reset`, `Broken pipe`, `Socket closed`. Bisher verdeckten hundert solcher
+  Zeilen den eigentlichen Fehler.
+- Muster für alle N8-Systeme: `N8_JOURNAL_NOISE` in `scripts/n8-admin.conf` („Unit|regulärer Ausdruck|Bezeichnung“; der Ausdruck darf `|`
+  enthalten).
+- **Admin → 📋 Protokoll:** Schalter **„Harmlose Zeilen ausblenden“** (Standard an) für Journal `frn-server`, `frnadn` und `server.log`;
+  oben steht, was ausgeblendet wurde. API: `?quiet=1` bei `/api/admin/journal` und `/api/admin/frnlog`.
+- Demo: Das Journal von `frn-server` zeigt erfundene Beispielzeilen; Befunde im Demo-Datenordner werden vollständig angezeigt.
+- Tests: LISTEN-Socket (IPv4/IPv6), rotierte Logs beim Start, Socket-Rückfall, `ka_listen` mit `ss`-Attrappe, Rauschfilter im Befund und
+  im Journal.
+- Doku: [Betrieb → Keep-Alive](docs/de/betrieb.md#-keep-alive) mit zwei neuen Screenshots.
+
 ## 2.47.2 – 2026-11-30
 
 ### 💓 Keep-Alive startet einen gesunden FRN-Server nicht mehr neu

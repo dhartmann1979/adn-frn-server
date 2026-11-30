@@ -45,6 +45,44 @@ als root** `scripts/n8-admin.sh keepalive`:
 | **Heartbeat** | optional jede Minute ein Ping an Uptime Kuma („Push“) oder Healthchecks.io, bei Fehlern an die Fehler-Adresse |
 | **Wartung** | **⏸ 1 h pausieren**; ein unter *Dienste* gestoppter Dienst bleibt gestoppt, bis du ihn dort startest |
 
+### Wann gilt der Java-FRN-Server als „läuft“?
+
+Der Dienst muss `active` sein **und** auf dem FRN-Port (Standard TCP 10024) muss ein Socket lauschen. Das Dashboard erkennt das so:
+
+1. an der Zeile `server listening on port …` in `server.log` – seit **2.48.0** auch in den **stündlich rotierten** Dateien
+   `server.log_JJJJ-MM-TT-HH.log`, wenn das Dashboard neu startet (Update) und der Java-Server schon länger läuft;
+2. sonst (seit **2.47.2**) am **LISTEN-Socket** in `/proc/net/tcp` bzw. `tcp6` – ohne Verbindung zum Server, seit 2.48.0 bei jeder
+   Abfrage durch den Keep-Alive.
+
+Bis 2.47.1 zählte nur die Zeile aus der *aktuellen* `server.log`. Startete das Dashboard (etwa nach einem Update) in einer Stunde, in der der
+Java-Server nicht neu gestartet worden war, fehlte die Zeile: `/api/n8/health` meldete „FRN-Server active – nimmt keine Verbindungen an“,
+und nach 3 Minuten startete der Keep-Alive einen gesunden Server neu – alle Stationen flogen raus. Meldet der Keep-Alive jetzt
+*„kein LISTEN-Socket auf Port 10024“*, lauscht der Server wirklich nicht.
+
+Die **Port-Prüfung** des Keep-Alive (Prüfart `listen`) fragt mit `ss -ltn` bzw. `/proc/net/tcp`, ob ein Socket lauscht, statt sich jede
+Minute zu verbinden. Die Verbindung ohne FRN-Anmeldung hatte im Journal jede Minute *„Client behaviour not FRN protocol compliant
+(no input)“* hinterlassen.
+
+### Harmlose Meldungen von echten Fehlern trennen
+
+<p align="center"><img src="../images/admin-journal-ruhig.png" alt="Journal frn-server mit ausgeblendeten harmlosen Zeilen" width="95%"></p>
+
+Diese Zeilen des Java-Servers sind **kein Fehler** und werden nur gezählt:
+
+| Zeile im Journal | Bedeutung |
+|---|---|
+| `WARN - Client behaviour not FRN protocol compliant (no input)!` | Verbindung ohne FRN-Anmeldung: Portscanner, Prüfungen von außen, ältere Keep-Alive-Prüfung |
+| `ERROR - {Raum [Rufzeichen, Name]}: main loop, IOException msg='end of stream (i=0)'` | Die Station hat die Verbindung beendet (Client geschlossen, Internet weg) |
+| `IOException msg='Connection reset…'`, `'Broken pipe'`, `'Socket closed'` | Verbindung von der Gegenseite zurückgesetzt bzw. schon geschlossen |
+
+- **Admin → 📋 Protokoll**: Unter Journal und `server.log` blendet **„Harmlose Zeilen ausblenden“** (Standard: an) diese Zeilen aus; oben
+  steht, wie viele es waren. API: `/api/admin/journal?unit=frn-server&quiet=1`, `/api/admin/frnlog?quiet=1`.
+- **Befunde** (💥 Abstürze): Das Journal im Befund enthält nur noch die übrigen Zeilen, darunter *„Ausgeblendet (harmlos)“* mit der Anzahl.
+  Die Muster stehen in `scripts/n8-admin.conf` (`N8_JOURNAL_NOISE`, „Unit|regulärer Ausdruck|Bezeichnung“) – so können alle N8-Systeme
+  ihre eigenen harmlosen Zeilen eintragen.
+
+<p align="center"><img src="../images/absturz-befund-ruhig.png" alt="Befund mit ausgeblendeten harmlosen Journal-Zeilen" width="95%"></p>
+
 Dateien im Datenordner (`/var/lib/frnadn`): `keepalive.conf`, `keepalive.json`, `keepalive.log` (höchstens 400 Zeilen).
 Eingerichtet wird der Timer von Installer, Update und `fix-perms`; `check-perms` prüft ihn mit.
 
