@@ -400,8 +400,8 @@ Unter **✍️ Autorensystem → ⬇️ Downloads** liegt eine **Download-Datenb
 <p align="center"><img src="../images/autorensystem-download-neu.png" alt="Neuer Download" width="62%"></p>
 <p align="center"><img src="../images/portal-downloads.png" alt="Downloads auf der Portal-Seite" width="62%"> <img src="../images/portal-downloads-box.png" alt="Download-Kasten am Rand" width="34%"></p>
 
-Bei **Master & Backup** werden die Einträge abgeglichen; **Dateien bleiben auf dem Master** – auf dem Backup erscheinen Datei-Downloads
-erst, wenn sie dort neu hochgeladen werden (Links gehen überall). Technik: `frnadn/downloads.py`, Tabellen `downloads` und `download_files`.
+Bei **Master & Backup** werden die Einträge **und seit 2.54 auch die Dateien** abgeglichen – das Backup holt nur geänderte Dateien,
+in Stücken von 8 MB, mit SHA-256-Prüfung. Technik: `frnadn/downloads.py`, Tabellen `downloads` und `download_files`.
 
 ## 🤖 Claude & MCP: Releases automatisch vorstellen (seit 2.40)
 
@@ -540,7 +540,7 @@ Freigabe und Ablehnung (`mcp_oauth_client`, `mcp_oauth_allowed`, `mcp_oauth_deni
 
 Technik: `frnadn/mcp.py` (Werkzeuge, MCP 2025-06-18 und 2025-11-25, Streamable HTTP: JSON-RPC 2.0 per POST, Antwort als JSON, kein SSE),
 `frnadn/mcpauth.py` (OAuth: RFC 9728, RFC 8414, RFC 7591, RFC 7636, RFC 7009), Tabellen `mcp_tokens`, `mcp_clients`, `mcp_oauth`
-(werden bei Master & Backup nicht abgeglichen).
+(werden seit 2.54 bei Master & Backup abgeglichen – der Konnektor geht auch auf dem Backup).
 
 ## 🏠 Startseite: www → Portal, frn → Live
 

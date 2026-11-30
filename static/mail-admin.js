@@ -409,6 +409,7 @@ async function loadMailEas() {
           <table class="tbl mail-client"><tbody>
             <tr><td>ActiveSync</td><td><code translate="no">${esc(d.eas)}</code></td></tr>
             <tr><td>Autodiscover</td><td><code translate="no">${esc(d.autodiscover)}</code></td></tr>
+            ${d.exchange_autodiscover ? `<tr><td>Exchange host</td><td><code translate="no">${esc(d.exchange_autodiscover)}</code></td></tr>` : ''}
             <tr><td>Autoconfig</td><td><code translate="no">${esc(d.autoconfig)}</code></td></tr></tbody></table></div>`).join('')
           : '<div class="dim">Enter a mail domain first.</div>'}
         <h3 style="margin-top:16px">🔐 Security</h3>

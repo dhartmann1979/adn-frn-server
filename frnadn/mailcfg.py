@@ -88,6 +88,15 @@ def host_of(domain: str) -> str:
     return f"mail.{domain}"
 
 
+def exchange_host(s: Dict[str, Any], domain: str) -> str:
+    """2.54: own name for Exchange (ActiveSync + Autodiscover) – "exchange" → exchange.<domain>, a full name stays as it is,
+    empty → "" (mail.<domain> is used)."""
+    v = str(s.get("mail.exchange_host") or "").strip().lower().rstrip(".")
+    if not v or not re.fullmatch(r"[a-z0-9.-]{1,200}", v) or ".." in v or v.startswith((".", "-")):
+        return ""
+    return v if "." in v else f"{v}.{domain}"
+
+
 def cert_names(s: Dict[str, Any]) -> List[str]:
     """Names the mail server needs on the Let's Encrypt certificate (added to the dashboard's certificate)."""
     if not s.get("mail.enabled"):
@@ -99,6 +108,9 @@ def cert_names(s: Dict[str, Any]) -> List[str]:
             out.append(f"mta-sts.{d}")
         if s.get("mail.autodiscover", True):             # 2.52: Outlook / phones (autodiscover) and Thunderbird (autoconfig)
             out += [f"autodiscover.{d}", f"autoconfig.{d}"]
+        ex = exchange_host(s, d)                        # 2.54: own Exchange host
+        if ex and (s.get("mail.autodiscover", True) or s.get("mail.activesync", True)) and ex not in out:
+            out.append(ex)
     return out
 
 
@@ -390,7 +402,14 @@ def dns_templates(s: Dict[str, Any], state: Dict[str, Any], web_base: str, ips: 
             for ip in ips.get("v6", []):
                 add("AAAA", f"autodiscover.{d}", ip, "Autodiscover over IPv6", need=False)
                 add("AAAA", f"autoconfig.{d}", ip, "Autoconfig over IPv6", need=False)
-            add("SRV", f"_autodiscover._tcp.{d}", f"0 0 443 {host}.", "Outlook finds Autodiscover by itself", need=False)
+        ex = exchange_host(s, d)
+        if ex and (s.get("mail.autodiscover", True) or s.get("mail.activesync", True)):
+            for ip in ips.get("v4", []) or ["<IPv4 of this server>"]:
+                add("A", ex, ip, "Exchange: ActiveSync and Autodiscover under the own name", need=False)
+            for ip in ips.get("v6", []):
+                add("AAAA", ex, ip, "Exchange over IPv6", need=False)
+        if s.get("mail.autodiscover", True):
+            add("SRV", f"_autodiscover._tcp.{d}", f"0 0 443 {ex or host}.", "Outlook finds Autodiscover by itself", need=False)
         add("SRV", f"_imaps._tcp.{d}", f"0 1 993 {host}.", "Mail programs find IMAP by themselves", need=False)
         add("SRV", f"_submissions._tcp.{d}", f"0 1 465 {host}.", "Mail programs find SMTP by themselves", need=False)
         add("SRV", f"_imap._tcp.{d}", "0 0 0 .", "No unencrypted IMAP", need=False)

@@ -199,8 +199,8 @@ ihrer größten Größe stehen zu bleiben, und der Abfrageplaner prüft seine St
 
 War der Server zur geplanten Zeit aus, holt er die Wartung nach, sobald 8 Tage seit dem letzten Lauf vergangen sind.
 
-**Einstellen** unter *Admin → ⚙️ Einstellungen → 🗄️ Daten* – an/aus, Wochentag und Stunde. Die Einstellung gilt nur für diesen
-Server (wird bei Master & Backup nicht abgeglichen, jeder pflegt seine eigene Datenbank).
+**Einstellen** unter *Admin → ⚙️ Einstellungen → 🗄️ Daten* – an/aus, Wochentag und Stunde. Seit 2.54 wird die Einstellung
+bei Master & Backup abgeglichen; gewartet wird trotzdem jede Datenbank auf ihrem eigenen Server.
 
 ![Einstellungen der Datenbank-Wartung](../images/datenbank-wartung-einstellungen.png)
 

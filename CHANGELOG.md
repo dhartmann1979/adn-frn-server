@@ -2,6 +2,59 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.54.0 – 2026-11-30
+
+### 🔁 Master & Backup übernimmt jetzt alles – auch jede künftige Funktion
+
+Bisher holte sich das Backup nur die FRN-Konfiguration, News, Galerie, Download-Einträge und Widgets. Ab jetzt gleicht der stündliche
+Abgleich (und **🔄 Jetzt abgleichen**) **alle Funktionen und Daten** ab:
+
+| Bereich | neu abgeglichen |
+|---|---|
+| 👤 Benutzer | Dashboard-Benutzer mit Rollen und **Postfach-Passwort** – Anmeldung und Mail gehen auf dem Backup mit denselben Zugangsdaten |
+| ✉️ N8 Mail | Aliase, Signaturen, **freigegebene Postfächer, Gruppen, Rechte (Senden als / im Auftrag)**, **Kalender und Kontakte** (`dav/`), Kalender-Feeds, BIMI-Logo und die Mail-Richtlinien (Kontingent, Signaturpflicht, ActiveSync, Autodiscover, Zeitzone, Spam, DMARC, MTA-STS …) |
+| ⬇️ Downloads | jetzt auch die **Dateien selbst** – Stück für Stück (8 MB), nur was sich geändert hat, mit SHA-256-Prüfung |
+| 🎨 Aussehen | Theme, **Logo, Site-Icon, Link-Menü** (`branding/`), Client-Logos |
+| ⚖️ Rechtliches | Impressum und Datenschutzerklärung (N8 Legal) |
+| 🤖 Claude & MCP | MCP-Zugänge, OAuth-Clients und -Tokens (der Konnektor geht auch auf dem Backup), Zuordnung der Release-News |
+| ⚙️ Einstellungen | auch MCP, Datenbank-Wartung, Chat-Aufräumplan |
+| 📈 Statistik | **Besucherstatistik** (Portal, je Domain, Bereiche, gelesene Artikel) und das **Stationsverzeichnis** werden **zusammengezählt**: das Backup bekommt die Zahlen des Masters dazu, seine eigenen bleiben (nach dem ersten Abgleich nur noch die letzten Tage) |
+
+**Bleibt auf jedem Server eigen** (mit Grund, sichtbar im Kasten): Serveradresse und FRN-Port, Ausweichserver, FRN-Konto beim
+SystemManager, **Konto des Chat-Bots** (zwei Server mit demselben FRN-Konto werfen sich raus), HTTPS und Domains, der Mailserver der
+Maschine (an/aus, Versandweg, Relay-Zugang, DKIM-Schlüssel), Anmeldesitzungen, Protokoll, Funkverkehr-Statistik, ActiveSync-Gerätestand,
+GeoIP-Datenbank, Datensicherungen und Master & Backup selbst.
+
+**🧩 Damit nichts vergessen wird: eine zentrale Registry**
+- In `frnadn/cluster.py` steht **jede Tabelle, jeder kv-Schlüssel, jeder Ordner im Datenverzeichnis und jede Einstellung** mit
+  *mirror* (Backup = Master), *merge* (zusammenzählen), *blob* (Dateiinhalt) oder *local* (mit Grund).
+- Neue Tests `tests/test_cluster_registry.py` **schlagen fehl**, sobald eine neue Tabelle, ein neuer kv-Schlüssel oder eine neue Datei
+  im Datenverzeichnis dort fehlt – und prüfen **generisch für jede abgeglichene Tabelle**, dass sie wirklich auf dem Backup ankommt
+  (auch für künftige Tabellen). Neue Einstellungen gehen von selbst mit.
+
+**⚡ Sparsam und sicher**
+- Das Backup schickt mit, was es schon hat (Hash je Tabelle) – unveränderte Tabellen kommen ohne Inhalt, Dateien nur, wenn sich ihr
+  SHA-256 unterscheidet. Ein Login, ein Download-Zähler oder der Widget-Zwischenspeicher zählen nicht als Änderung.
+- Alles in **einer Transaktion**; die Fremdschlüssel werden am Ende geprüft statt kaskadiert – Anmeldungen bleiben erhalten, nur die
+  eines Benutzers, den der Master nicht (mehr) kennt, enden.
+- **Schutz:** Schickt der Master keinen Superadmin, bleiben Benutzer und Postfächer des Backups unangetastet. Dateipfade werden auf die
+  abgeglichenen Ordner beschränkt (`branding/`, `dav/`), Zwischenspeicher von Radicale bleiben draußen.
+- Ein älterer Master (2.53) löscht auf dem Backup nichts von den neuen Teilen. Beide Server sollten trotzdem gleich aktualisiert werden.
+- Neuer verschlüsselter Endpunkt `POST /api/cluster/item` (Dateien und Download-Dateien stückweise, nur auf dem Master).
+
+**🖥️ Im Kasten Master & Backup**: neuer Bereich **📋 Was zum Backup geht** (aufklappbar) mit allen abgeglichenen Bereichen und dem,
+was auf jedem Server bleibt. *Letzter Abgleich* nennt die aktualisierten Teile, Dateien und Download-Dateien; das Protokoll
+(`cluster_sync`) nennt die geänderten Teile.
+
+### 🏢 Eigene Subdomain für Exchange (ActiveSync & Autodiscover)
+- Neue Einstellung **Eigener Exchange-Host (Subdomain)** unter *✉️ E-Mail → 📱 ActiveSync & Autodiscover*: z. B. `exchange` →
+  `https://exchange.<domain>/autodiscover/autodiscover.xml` und `https://exchange.<domain>/Microsoft-Server-ActiveSync` (Port 443),
+  oder ein voller Name wie `exchange.example.org`. Leer = wie bisher `mail.<domain>`.
+- Der Name kommt **von selbst aufs Zertifikat**, sobald sein DNS hierher zeigt; bis dahin bekommen die Geräte weiter `mail.<domain>`.
+- Die **🧾 DNS-Vorlagen** zeigen die A/AAAA-Einträge des Exchange-Hosts, und der SRV-Eintrag `_autodiscover._tcp` zeigt auf ihn.
+- Autodiscover (POX und v2), iPhone-Profile und die Adressliste im Adminbereich nennen den Exchange-Host; IMAP/SMTP bleiben auf `mail.<domain>`.
+- Die Einstellung wird mit **Master & Backup** abgeglichen.
+
 ## 2.53.1 – 2026-11-30
 
 ### ⚖️ N8 Legal: Feinschliff (gleicher Stand in allen N8-Systemen)

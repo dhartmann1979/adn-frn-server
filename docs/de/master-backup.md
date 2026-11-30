@@ -181,17 +181,47 @@ wird **nie** übertragen:
   einen Abgleich, eine Übergabe oder einen Neustart auslösen. Falsche Versuche werden gebremst.
 - Neuen Schlüssel erzeugen: **🎲 Neuer Schlüssel**. Er gilt sofort hier; trag ihn danach auf dem anderen Server ein.
 
-## Was wird abgeglichen?
+## Was wird abgeglichen? (seit 2.54: alles)
 
-| wird übernommen | bleibt auf jedem Server eigen |
+**Das Backup übernimmt alle Funktionen und Daten des Masters – auch jede künftige.** Gepflegt wird auf dem Master.
+
+<p align="center"><img src="../images/admin-cluster-alles.png" alt="Was zum Backup geht – im Kasten Master & Backup" width="90%"></p>
+
+Im Kasten **🔁 Master & Backup** zeigt **📋 Was zum Backup geht** (aufklappen) die Liste direkt aus dem Programm:
+
+| Bereich | wird übernommen |
 |---|---|
-| Räume (mit ihrer festen `netNN`-Nummer) und alle Raum-Einstellungen | Serveradresse und FRN-Port |
-| Zugangslisten, Admin-, Stumm- und Sperrlisten, die ACL-Dateien des Java-Servers | Ausweichserver |
-| FRN-Konten (eigene Passwortliste) | **FRN-Konto des Servers beim SystemManager** (E-Mail, Passwort) |
-| Einstellungen: FRN-Server (Timeouts …), SystemManager-Adresse und Stand-alone, Betreiber, Dashboard, Daten | HTTPS und Domains |
-| | Dashboard-Benutzer, Sitzungen, Statistik, Chat, Logo, Links, Theme |
-| Autorensystem: News, Galerie (`media`), **Download-Einträge** (seit 2.41) | **Download-Dateien** (bleiben auf dem Master), Besucherstatistik der Portal-Seite, GeoIP-Datenbank, MCP-Tokens |
-| | Master & Backup selbst (Rolle, Partner, Schlüssel) |
+| 📡 FRN | Räume (mit fester `netNN`-Nummer) und Raum-Einstellungen, Zugangs-, Admin-, Stumm- und Sperrlisten, ACL-Dateien, FRN-Konten (Passwortliste) |
+| 📰 Portal & Autorensystem | News, Bilder in News, Galerie, Downloads **mit den Dateien**, Widgets |
+| 👤 Benutzer | Dashboard-Benutzer mit Rollen und Postfach-Passwort – Anmeldung und Mail gehen auf dem Backup mit denselben Zugangsdaten |
+| ✉️ N8 Mail | Aliase, Signaturen, freigegebene Postfächer, Gruppen, Rechte (Senden als / im Auftrag), **Kalender und Kontakte**, Kalender-Feeds, Mail-Richtlinien (Kontingent, Signatur, ActiveSync, Autodiscover, **Exchange-Host**, Zeitzone, Spam, DMARC, MTA-STS, BIMI) |
+| 🤖 Claude & MCP | MCP-Zugänge, OAuth-Clients und -Tokens, Zuordnung der Release-News |
+| 🎨 Aussehen | Theme, Logo, Site-Icon, Link-Menü, Client-Logos |
+| ⚖️ Rechtliches | Impressum und Datenschutzerklärung |
+| ⚙️ Einstellungen | alle, außer denen dieser Maschine (rechts) – neue Einstellungen gehen von selbst mit |
+| 📈 Statistik (zusammengezählt) | Besucherstatistik (Portal, je Domain, Bereiche, gelesene Artikel) und Stationsverzeichnis: das Backup bekommt die Zahlen des Masters **dazu**, seine eigenen bleiben. Nach dem ersten Abgleich nur noch die letzten Tage. |
+
+**Bleibt auf jedem Server eigen:** Serveradresse und FRN-Port, Ausweichserver, **FRN-Konto beim SystemManager**, **Konto des Chat-Bots**
+(zwei Server mit demselben FRN-Konto werfen sich gegenseitig raus), HTTPS und Domains, der Mailserver der Maschine (an/aus, Mail-Domains,
+Versandweg und Relay-Zugang, DKIM-Schlüssel) und die Postfachinhalte, Anmeldesitzungen, Protokoll, Funkverkehr-Statistik (Durchgänge,
+Besuche, Chat), Stand der ActiveSync-Geräte, GeoIP-Datenbank, Zertifikate, Datensicherungen, Update- und Absturzdaten – und Master & Backup selbst.
+
+### 🧩 Neue Funktionen werden nicht vergessen
+
+In `frnadn/cluster.py` steht eine **zentrale Liste**: jede Tabelle der Datenbank, jeder `kv`-Schlüssel, jede Datei und jeder Ordner im
+Datenverzeichnis und jede Einstellung – mit *mirror* (Backup = Master), *merge* (zusammenzählen), *blob* (Dateiinhalt) oder *local*
+(mit Grund). Die Tests in `tests/test_cluster_registry.py` **schlagen fehl**, sobald etwas Neues dort fehlt, und prüfen für **jede**
+abgeglichene Tabelle, dass sie wirklich auf dem Backup ankommt.
+
+### ⚡ So läuft ein Abgleich
+
+- Das Backup schickt mit, was es schon hat (ein Hash je Tabelle). Unveränderte Tabellen kommen ohne Inhalt; Dateien (Kalender, Logo,
+  Download-Dateien) holt es einzeln in Stücken von 8 MB – nur wenn sich ihr SHA-256 unterscheidet, und es prüft ihn danach.
+- Alles landet in **einer Transaktion**. Anmeldungen auf dem Backup bleiben erhalten; nur die eines Benutzers, den der Master nicht kennt, enden.
+- **Schutz:** Schickt der Master keinen Superadmin, bleiben Benutzer und Postfächer des Backups unangetastet. Ein älterer Master (vor 2.54)
+  löscht auf dem Backup nichts von den neuen Teilen – trotzdem beide Server gleich aktualisieren.
+- Nach einem Abgleich mit geänderten Benutzern, Postfächern oder Einstellungen schreibt das Backup die Postfachliste seines Mailservers neu
+  (wenn N8 Mail dort eingeschaltet ist).
 
 - **Nur bei Unterschieden** wird etwas geschrieben. Ein Abgleich ohne Änderung meldet „unverändert“. Dass sich jemand
   angemeldet hat, zählt nicht als Änderung.

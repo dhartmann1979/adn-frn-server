@@ -232,6 +232,35 @@ def test_autodiscover(phone):
     assert c.get("/.well-known/autoconfig/mail/config-v1.1.xml").status_code == 404
 
 
+def test_own_exchange_host(phone):
+    """2.54: own subdomain for Exchange – ActiveSync and Autodiscover answer at exchange.<domain>, IMAP/SMTP stay on mail.<domain>."""
+    from frnadn import cluster, mailcfg
+    c = phone
+    c.A.ctx.settings.update({"mail.exchange_host": "exchange"}, "t")
+    s = c.A.ctx.settings.all()
+    assert mailcfg.exchange_host(s, "example.org") == "exchange.example.org"
+    assert "exchange.example.org" in mailcfg.cert_names(s)
+    req = (f'<?xml version="1.0" encoding="utf-8"?><Autodiscover xmlns="{AD.NS_REQ_MOBILE}"><Request><EMailAddress>chef@example.org</EMailAddress>'
+           f'<AcceptableResponseSchema>{AD.MOBILE}</AcceptableResponseSchema></Request></Autodiscover>')
+    r = c.post("/autodiscover/autodiscover.xml", content=req, headers={"Authorization": AUTH, "host": "exchange.example.org"})
+    assert "https://exchange.example.org/Microsoft-Server-ActiveSync" in r.text
+    j = c.get("/autodiscover/autodiscover.json/v1.0/chef@example.org?Protocol=AutodiscoverV1").json()
+    assert j["Url"] == "https://exchange.example.org/autodiscover/autodiscover.xml"
+    x = c.get("/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=chef@example.org").text
+    assert "<hostname>mail.example.org</hostname>" in x                       # IMAP/SMTP unchanged
+    c.post("/api/auth/login", json={"username": "chef", "password": PW}, headers=H)
+    d = c.get("/api/admin/mail/devices").json()["domains"][0]
+    assert d["exchange_autodiscover"] == "https://exchange.example.org/autodiscover/autodiscover.xml"
+    # while the name waits for DNS (not on the certificate yet), the phones get mail.<domain>
+    c.A.ctx.db.kv_set("mail.dns_waiting", '["exchange.example.org"]')
+    assert c.get("/autodiscover/autodiscover.json/v1.0/chef@example.org?Protocol=ActiveSync").json()["Url"] == \
+        "https://mail.example.org/Microsoft-Server-ActiveSync"
+    # a full name is taken as it is, and the setting goes to the backup with Master & Backup
+    c.A.ctx.settings.update({"mail.exchange_host": "exchange.example.net"}, "t")
+    assert mailcfg.exchange_host(c.A.ctx.settings.all(), "example.org") == "exchange.example.net"
+    assert "mail.exchange_host" in cluster.shared_keys()
+
+
 def test_options_auth_and_policy(phone):
     c = phone
     assert c.options("/Microsoft-Server-ActiveSync").status_code == 401

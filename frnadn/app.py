@@ -1305,8 +1305,24 @@ def _mail_host_for(addr: str) -> str:
     return host
 
 
+def _exchange_host_for(addr: str) -> str:
+    """2.54: host for ActiveSync and Autodiscover – the own Exchange name (e.g. exchange.<domain>) once it is on the
+    certificate, else mail.<domain> (_mail_host_for)."""
+    s = ctx.settings.all()
+    doms = mailcfg.domains(s)
+    d = addr.split("@")[-1].lower() if "@" in addr else (doms[0] if doms else "")
+    if d not in doms:
+        d = doms[0] if doms else d
+    ex = mailcfg.exchange_host(s, d) if d else ""
+    try:
+        waiting = set(json.loads(ctx.db.kv_get("mail.dns_waiting") or "[]"))
+    except ValueError:
+        waiting = set()
+    return ex if ex and ex not in waiting else _mail_host_for(addr)
+
+
 def _eas_url(addr: str) -> str:
-    return f"https://{_mail_host_for(addr)}{_https_port_suffix()}/Microsoft-Server-ActiveSync"
+    return f"https://{_exchange_host_for(addr)}{_https_port_suffix()}/Microsoft-Server-ActiveSync"
 
 
 def _eas_mailbox(addr: str):
@@ -1538,7 +1554,8 @@ async def autodiscover_json(request: Request, address: str = ""):
         return JSONResponse({"ErrorCode": "InvalidUser", "ErrorMessage": "Invalid address"}, status_code=400)
     if proto.lower() == "activesync" and not _eas_on():
         return JSONResponse({"ErrorCode": "InvalidProtocol", "ErrorMessage": "ActiveSync is not switched on"}, status_code=400)
-    host = _mail_host_for(address) if address else mailcfg.host_of(mailcfg.domains(ctx.settings.all())[0])
+    doms = mailcfg.domains(ctx.settings.all())
+    host = _exchange_host_for(address or (f"x@{doms[0]}" if doms else ""))
     code, out = fad.json_v2(proto, f"https://{host}{_https_port_suffix()}", f"https://{host}{_https_port_suffix()}/Microsoft-Server-ActiveSync")
     return JSONResponse(out, status_code=code)
 
@@ -1583,7 +1600,7 @@ async def mail_mobileconfig(request: Request):
     u, addr = _need_mail(request)
     s = ctx.settings.all()
     eas = request.query_params.get("type", "eas") == "eas" and _eas_on()
-    host = _mail_host_for(addr) + _https_port_suffix()
+    host = _exchange_host_for(addr) + _https_port_suffix()
     dav = (s.get("https.domain") or _mail_host_for(addr)) if _dav_on() and fdav.available() else None
     text = fad.mobileconfig(addr, u.get("display_name") or u["username"], host, eas, _mail_host_for(addr),
                             s.get("dashboard.title") or "N8 Mail", dav)
@@ -1600,11 +1617,13 @@ async def admin_mail_devices(request: Request):
     except ValueError:
         waiting = set()
     doms = [{"domain": d, "eas": _eas_url(f"x@{d}"), "autodiscover": f"https://autodiscover.{d}/autodiscover/autodiscover.xml",
-             "autoconfig": f"https://autoconfig.{d}/mail/config-v1.1.xml",
-             "waiting": sorted(n for n in waiting if n in (f"autodiscover.{d}", f"autoconfig.{d}", mailcfg.host_of(d)))}
+             "autoconfig": f"https://autoconfig.{d}/mail/config-v1.1.xml", "exchange": mailcfg.exchange_host(s, d),
+             "exchange_autodiscover": (f"https://{mailcfg.exchange_host(s, d)}{_https_port_suffix()}/autodiscover/autodiscover.xml"
+                                       if mailcfg.exchange_host(s, d) else ""),
+             "waiting": sorted(n for n in waiting if n in (f"autodiscover.{d}", f"autoconfig.{d}", mailcfg.host_of(d), mailcfg.exchange_host(s, d)))}
             for d in mailcfg.domains(s)]
     return {"activesync": _eas_on(), "autodiscover": _ad_on(), "domains": doms, "fields": [f for f in ctx.settings.describe_section("mail")
-            if f["key"] in ("mail.activesync", "mail.autodiscover", "mail.timezone")],
+            if f["key"] in ("mail.activesync", "mail.autodiscover", "mail.exchange_host", "mail.timezone")],
             "items": await asyncio.to_thread(feas.devices, ctx.db)}
 
 
@@ -3394,12 +3413,29 @@ async def cluster_where(call: str, request: Request):
 async def cluster_export(request: Request):
     msg = await _cluster_peer(request, ("master",))
     errors = ctx.acls.sync_from_files()                 # moderators may have changed lists in the FRN client
-    data = cluster.export(ctx.db, ctx.settings, FRN_HOME / "acl", ctx.settings.get("dashboard.title"), ctx.store)
+    d = msg.get("data") or {}
+    have = d.get("have") if isinstance(d.get("have"), dict) else None
+    since = float(d["since"]) if isinstance(d.get("since"), (int, float)) else None
+    data = await asyncio.to_thread(cluster.export, ctx.db, ctx.settings, FRN_HOME / "acl", ctx.settings.get("dashboard.title"),
+                                   ctx.store, DATA, have, since)
     _cluster_set("cluster.last_export", {"time": time.time(), "ip": ip_of(request), "hash": data["hash"][:12]})
     data.update(_me())
     if errors:
         data["warnings"] = errors
     return await asyncio.to_thread(_cluster_answer, msg, data)
+
+
+@app.post("/api/cluster/item")
+async def cluster_item(request: Request):
+    """2.54: the backup fetches a file (calendars, logo …) or a download file of the master, in pieces of 8 MB."""
+    msg = await _cluster_peer(request, ("master",))
+    d = msg.get("data") or {}
+    try:
+        r = await asyncio.to_thread(cluster.read_item, ctx.db, DATA, str(d.get("kind") or ""), str(d.get("key") or ""),
+                                    int(d.get("offset") or 0))
+    except (cluster.ClusterError, ValueError) as e:
+        raise HTTPError(404, str(e))
+    return _cluster_answer(msg, r)
 
 
 @app.post("/api/cluster/pull")
@@ -3446,12 +3482,24 @@ async def cluster_pull(who: str) -> Dict[str, Any]:
     t0 = time.time()
     res: Dict[str, Any] = {"time": t0, "by": who, "ok": False}
     try:
-        data = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/export", s["cluster.key"], "POST", _me(), 60)
+        # 2.54: the backup says what it already has (hash per table) and since when it has the statistics
+        have = await asyncio.to_thread(lambda: cluster.parts(cluster.content(ctx.db, ctx.settings, FRN_HOME / "acl", DATA)))
+        since = _cluster_get("cluster.merge").get("time")
+        ask = {**_me(), "have": have, **({"since": since} if since else {})}
+        data = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/export", s["cluster.key"], "POST", ask, 120)
         _remember_peer(data)
         await account_guard("sync")
-        r = await asyncio.to_thread(cluster.apply, ctx.db, ctx.settings, ctx.store, FRN_HOME / "acl", data, "sync:master")
+
+        def fetch(kind: str, name: str) -> bytes:
+            return cluster.fetch_item(s["cluster.peer_url"], s["cluster.key"], kind, name)
+        r = await asyncio.to_thread(cluster.apply, ctx.db, ctx.settings, ctx.store, FRN_HOME / "acl", data, "sync:master",
+                                    DATA, fetch)
+        _cluster_set("cluster.merge", {"time": t0, "rows": r["merged"]})
         res.update(ok=True, changed=r["changed"], counts=r["counts"], skipped=r["skipped"], master=data.get("version"),
-                   hash=str(data.get("hash", ""))[:12], warnings=data.get("warnings") or [])
+                   hash=str(data.get("hash", ""))[:12], warnings=data.get("warnings") or [], parts=r["parts"],
+                   merged=r["merged"], files=r["files"], blobs=r["blobs"])
+        if any(p in r["parts"] for p in ["settings"] + ["t:" + t for t in cluster.USER_TABLES + ("mail_shared", "mail_groups", "mail_perms")]):
+            _mail_users_changed()                       # mailboxes, aliases and shared mailboxes for the mail server here
         restart = "none"
         if r["changed"]:
             ctx.store.invalidate()
@@ -3474,7 +3522,8 @@ async def cluster_pull(who: str) -> Dict[str, Any]:
             await push({"type": "info"})
             await push({"type": "rooms"})
         res["restart"] = restart
-        ctx.auth.audit("cluster_sync", who, ("changed" if r["changed"] else "unchanged") + f" · {r['counts']} · restart {restart}", "")
+        what = ", ".join(p[2:] if p.startswith("t:") else p for p in r["parts"])[:200]
+        ctx.auth.audit("cluster_sync", who, ("changed: " + what if r["changed"] else "unchanged") + f" · restart {restart}", "")
     except cluster.ClusterError as e:
         res["error"] = str(e)
     except Exception as e:  # noqa: BLE001 – a broken sync must never stop the dashboard
@@ -3507,7 +3556,7 @@ async def cluster_status(request: Request):
                            "frn": _frn_state(), "backup_addr": s["frn.backup_host"] or cluster.peer_host(s["cluster.peer_url"]), "pushed": pushed_backup(),
                            "peer": None, "last_return": _cluster_get("cluster.last_return"),
                            "return_pending": _cluster_get("cluster.return_pending"), "auto_return": s["cluster.auto_return"],
-                           "return_pause": s["cluster.return_pause"]}
+                           "return_pause": s["cluster.return_pause"], "scope": cluster.scope()}
     if s["cluster.role"] != "off" and s["cluster.peer_url"] and s["cluster.key"]:
         try:
             out["peer"] = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/hello", s["cluster.key"], "POST", _me(), 8)

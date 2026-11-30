@@ -250,7 +250,7 @@ CREATE TABLE IF NOT EXISTS downloads (          -- 2.41: ⬇️ download databas
     created_by  TEXT NOT NULL DEFAULT '',
     updated_by  TEXT NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS download_files (     -- 2.41: the file of a download (only on this server, not synced to the backup)
+CREATE TABLE IF NOT EXISTS download_files (     -- 2.41: the file of a download (2.54: synced to the backup file by file)
     download_id INTEGER PRIMARY KEY,
     data        BLOB NOT NULL
 );

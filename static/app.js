@@ -1045,6 +1045,8 @@ async function loadCluster() {
         : `<span class="cl-ok">✓ ${esc(p.title || '')}</span> <span class="dim">· <span>${esc(({ master: 'Master', backup: 'Backup' })[p.role] || p.role)}</span> · ${esc(p.version)} · <span>${p.frn && p.frn.running ? `FRN: ${p.frn.clients} stations` : 'FRN stopped'}</span></span>`;
     const bits = !last.ok ? [] : [last.changed === false ? 'unchanged' : 'taken over',
         ...(last.counts ? [`${last.counts.rooms} rooms`, `${last.counts.frn_accounts} accounts`, `${last.counts.frn_lists + last.counts.room_access} list entries`] : []),
+        ...(last.parts && last.parts.length ? [`${last.parts.length} parts updated`] : []), ...(last.files ? [`${last.files} files`] : []),
+        ...(last.blobs ? [`${last.blobs} download files`] : []),
         ...(last.restart === 'done' ? ['FRN server restarted'] : last.restart && last.restart.startsWith('pending') ? ['restart pending – stations connected'] : [])];
     const lastTxt = !last.time ? '<span class="dim">never</span>'
         : last.ok ? `<span class="cl-ok">✓</span> ${fmtDate(last.time)} <span class="dim">${bits.map(b => `· <span>${esc(b)}</span>`).join(' ')}</span>`
@@ -1101,11 +1103,32 @@ async function loadCluster() {
             <button type="button" class="btn small primary" onclick="clusterUpd('${w}', 'run', this)">⬆️ Update now</button></div></div>`;
     const updates = d.role === 'off' ? '' : `<div class="cl-acc"><div class="cl-acc-h">⬆️ <b>Updates of both servers</b> <span class="dim">– dashboard from GitHub and Java FRN server, the partner over the encrypted connection</span></div>
         <div class="cl-upd">${card('master', 'Master')}${card('backup', 'Backup')}</div></div>`;
-    box.innerHTML = same + rows + stations + updates + accounts + `<div class="actions" style="justify-content:flex-start">
+    box.innerHTML = same + rows + clusterScope(d) + stations + updates + accounts + `<div class="actions" style="justify-content:flex-start">
         <span class="dim" style="font-size:12.5px">Every server needs its own FRN account:</span>
         <button type="button" class="btn small" onclick="openFrnPassword('master')">📧 FRN password Master</button>
         <button type="button" class="btn small" onclick="openFrnPassword('backup')">📧 FRN password Backup</button></div>`;
     if (d.role !== 'off') ['master', 'backup'].forEach(w => clusterUpd(w, 'status'));
+}
+// 📋 2.54: what goes to the backup – from the registry of cluster.py (everything new must be listed there)
+const CL_GROUPS = { frn: '📡 FRN', portal: '📰 Portal & authoring system', users: '👤 Users', mail: '✉️ N8 Mail', mcp: '🤖 Claude & MCP',
+    look: '🎨 Look', stats: '📈 Visitor statistics (added up)', settings: '⚙️ Settings & more' };
+const CL_ITEMS = { rooms: 'Rooms', room_access: 'Access lists', frn_lists: 'Admin, mute and block lists', frn_accounts: 'FRN accounts',
+    stations: 'Station directory', news: 'News', news_images: 'Pictures in news', media: 'Gallery', downloads: 'Downloads',
+    download_files: 'Download files', portal_widgets: 'Widgets', users: 'Dashboard users and their mailboxes', mail_aliases: 'Aliases',
+    mail_signatures: 'Signatures', mail_shared: 'Shared mailboxes', mail_groups: 'Groups', mail_group_members: 'Group members',
+    mail_perms: 'Permissions (shares, send as)', mcp_tokens: 'MCP access', mcp_clients: 'OAuth clients', mcp_oauth: 'OAuth tokens',
+    client_logos: 'Client logos', portal_visits: 'Portal visitors', site_visits: 'Visitors per domain', site_areas: 'Visited areas',
+    portal_reads: 'Read articles', 'branding/': 'Logo, site icon, link menu', 'dav/': 'Calendars and contacts', settings: 'Settings' };
+function clusterScope(d) {
+    const sc = d.scope; if (!sc || d.role === 'off') return '';
+    const item = x => x.startsWith('kv:') ? 'Theme, legal notice, release news, calendar feeds, BIMI logo' : CL_ITEMS[x] || x;
+    const syn = Object.entries(sc.synced).filter(([, v]) => v.length).map(([g, v]) =>
+        `<span>${esc(CL_GROUPS[g] || g)}</span><div>${v.map(x => `<span class="cl-chip">${esc(item(x))}</span>`).join(' ')}</div>`).join('');
+    const loc = Object.entries(sc.local).map(([why, v]) => `<li><span>${esc(why)}</span> <span class="dim mono">${v.map(esc).join(', ')}</span></li>`).join('');
+    return `<div class="cl-acc"><details class="cl-scope"><summary>📋 <b>What goes to the backup</b> <span class="dim">– everything, also every new feature (the master is where things are edited)</span></summary>
+        <div class="cl-grid">${syn}</div>
+        <div class="cl-acc-h" style="margin-top:10px">🏠 <b>Stays on each server</b></div><ul class="cl-local">${loc}
+        <li><span>Settings of this machine</span> <span class="dim mono">${sc.local_settings.map(esc).join(', ')}</span></li></ul></details></div>`;
 }
 async function clusterReturn(btn) {
     if (!await confirmBox({ title: 'Force the stations back to the master?', body: 'The FRN server of the backup stops for a short time (pause set below) and starts again. Its stations lose the connection for a moment and switch to the master – their backup address. Whoever is transmitting there right now is cut off.' }, 'Send back', 'danger')) return;

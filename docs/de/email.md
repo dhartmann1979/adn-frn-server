@@ -443,6 +443,26 @@ Dashboard-Passwort eingeben – den Rest findet das Gerät selbst. Eingeschaltet
 
 <p align="center"><img src="../images/admin-dns-autodiscover.png" alt="DNS-Vorlagen mit Autodiscover-Einträgen" width="95%"></p>
 
+### 🏢 Eigener Exchange-Host (seit 2.54)
+
+<p align="center"><img src="../images/admin-mail-exchange-host.png" alt="Eigener Exchange-Host exchange.example.org" width="95%"></p>
+
+Wer Exchange unter einem **eigenen Namen** anbieten will (z. B. `exchange.<domain>` statt `mail.<domain>`), trägt unter
+**📱 ActiveSync & Autodiscover → Eigener Exchange-Host (Subdomain)** ein:
+
+| Eingabe | ergibt |
+|---|---|
+| `exchange` | `https://exchange.<domain>/autodiscover/autodiscover.xml` und `https://exchange.<domain>/Microsoft-Server-ActiveSync` – je Mail-Domain |
+| `exchange.example.org` | genau dieser Name, für alle Mail-Domains |
+| leer | wie bisher `mail.<domain>` |
+
+- Port ist **443** (bzw. der HTTPS-Port des Dashboards). Autodiscover antwortet auf **jedem** Namen des Dashboards, also auch dort.
+- In den **🧾 DNS-Vorlagen** stehen die A/AAAA-Einträge des Exchange-Hosts; der SRV-Eintrag `_autodiscover._tcp.<domain>` zeigt auf ihn.
+- Der Name kommt **von selbst aufs Zertifikat**, sobald sein DNS hierher zeigt. Bis dahin bekommen die Geräte weiter `mail.<domain>`
+  (unter *Adressen* steht dann „⏳ wartet auf DNS“).
+- Autodiscover (POX und v2), das iPhone-Profil und die Adressliste nennen den Exchange-Host. **IMAP und SMTP bleiben auf `mail.<domain>`.**
+- Die Einstellung wird mit **Master & Backup** abgeglichen.
+
 ### 📱 Exchange ActiveSync
 
 Adresse: `https://mail.<domain>/Microsoft-Server-ActiveSync` · Benutzer: Mailadresse **oder** Dashboard-Benutzername ·
@@ -513,7 +533,9 @@ Thunderbird & Co. die Einstellungen von selbst.
 - Zertifikat: das Let's-Encrypt-Zertifikat des Dashboards (mit allen Mail-Namen) wird nach `/etc/n8mail/ssl/` kopiert – nach jeder
   Erneuerung automatisch, Postfix und Dovecot laden neu.
 - **Keep-Alive** prüft SMTP 25, IMAPS 993 und den Rspamd-Milter, **🧩 Dienste** zeigt Postfix, Dovecot und Rspamd, sobald N8 Mail eingerichtet ist.
-- Master & Backup: Mail-Einstellungen gelten je Server (sie werden nicht abgeglichen).
+- Master & Backup (seit 2.54): Benutzer mit Postfach-Passwort, Aliase, Signaturen, freigegebene Postfächer, Gruppen, Rechte,
+  Kalender & Kontakte und die Mail-Richtlinien gehen zum Backup. Je Server bleiben: Mailserver an/aus, Mail-Domains, Versandweg und
+  Relay-Zugang, eingehendes TLS, DKIM-Schlüssel – und die Postfachinhalte selbst (Maildir).
 - **Kalender & Kontakte** (2.38): [Radicale](https://radicale.org) (reines Python, `pip install radicale`) läuft **im Prozess des
   Dashboards** als WSGI-Anwendung unter `/dav/` – kein eigener Dienst, kein eigener Port. Das Dashboard prüft die Anmeldung
   (Benutzername oder Mailadresse + Dashboard-Passwort, 10 Fehlversuche je IP in 15 min), Radicale vertraut dem übergebenen Namen
