@@ -284,6 +284,42 @@ Im Standby beantwortet der Backup keine Seiten selbst, sondern leitet weiter –
 **Auf dem Backup arbeiten:** einmal **`https://<backup>/standby-bypass`** öffnen – dieser Browser bleibt dann 7 Tage auf dem Backup
 (`/standby-bypass?off=1` hebt es auf). Sobald der Backup **aktiv** wird, antwortet er wieder selbst.
 
+### 🔀 FRN-Stationen vom Backup an den Master weiterleiten (seit 2.61)
+
+<p align="center"><img src="../images/admin-cluster-weiterleitung.png" alt="Backup im Standby leitet FRN-Stationen an den Master weiter" width="90%"></p>
+
+Manche Stationen melden sich auch im Standby noch beim Backup – weil im FRN-Client noch dessen Adresse steht, der DNS-Cache alt ist oder
+der Client nach einem kurzen Aussetzer seine Ausweichadresse genommen hat. Damit sie nicht ins Leere laufen, **lauscht der Backup im
+Standby selbst auf seinem FRN-Port** (Standard TCP 10024) und reicht jede Verbindung unverändert an den FRN-Server des Masters weiter.
+Für die Station ist das, als wäre sie direkt beim Master: gleicher Raum, gleiche Durchsagen.
+
+- **Nur der FRN-Port** wird weitergeleitet – keine anderen Ports.
+- **Ziel:** die FRN-Adresse und der Port, die der Master bei jeder Prüfung meldet. Fest einstellen unter *Einstellungen → Master &
+  Backup → Weiterleitung: Zieladresse / Zielport* (z. B. die **IP des Masters**, wenn der Name zeitweise auf den Backup zeigt).
+- **Übernahme:** Master 3 Minuten weg, in Wartung oder Standby aus → die Weiterleitung endet **sofort**, die weitergeleiteten Stationen
+  werden getrennt, und erst dann startet der eigene FRN-Server auf dem Port. Jeder andere Start des FRN-Servers gibt den Port ebenfalls
+  vorher frei.
+- **Schleifenschutz:** Zeigt das Ziel auf den Backup selbst, startet nichts – der Kasten zeigt ⚠️ mit dem Grund.
+- **Grenzen:** 400 Verbindungen gleichzeitig, 12 je IP, 30 Minuten ohne Daten → getrennt.
+- **Gut zu wissen:** Der Master sieht weitergeleitete Stationen mit der IP des Backups – IP-Sperren auf dem Master greifen für sie nicht,
+  Sperren nach Rufzeichen oder E-Mail schon.
+
+Auf dem **Master** zeigt der Kasten, wie viele Stationen der Backup gerade hierher weiterleitet:
+
+<p align="center"><img src="../images/admin-cluster-weiterleitung-master.png" alt="Anzeige auf dem Master" width="90%"></p>
+
+**Einstellungen** (nur auf dem Backup wirksam, nie abgeglichen):
+
+<p align="center"><img src="../images/admin-cluster-weiterleitung-einstellungen.png" alt="Einstellungen der Weiterleitung" width="80%"></p>
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| *Standby: FRN-Stationen an den Master weiterleiten* | an | aus = im Standby antwortet auf dem FRN-Port niemand (wie bis 2.60) |
+| *Weiterleitung: Zieladresse des Masters* | leer | leer = Adresse, die der Master meldet (sonst Host von *Dashboard des Partners*) |
+| *Weiterleitung: Zielport* | 0 | 0 = Port, den der Master meldet (sonst der eigene FRN-Port) |
+
+Änderungen greifen bei der nächsten Prüfung (spätestens nach einer Minute) oder sofort mit **🔍 Jetzt prüfen**.
+
 ## 📧 FRN-Passwort für Master und Backup
 
 <p align="center"><img src="../images/admin-cluster-passwort.png" alt="FRN-Passwort für das Backup anfordern" width="60%"></p>
@@ -307,6 +343,9 @@ zweiten ab („falsches FRN-Passwort“ bzw. „bereits online“). Deshalb gibt
 | *Der Partner kennt Master & Backup noch nicht* | Den Partner auf dieselbe Version aktualisieren. |
 | *this server is master, not backup* | Die Rollen sind vertauscht oder beide gleich. |
 | *Der Master ist in Wartung …* / *Der FRN-Server auf dem Master läuft nicht …* (beim Zurückschicken) | Zurückschicken geht nur zu einem laufenden Master ohne Wartung. Wartung mit **↩️ Vom Backup zurückholen** beenden bzw. den FRN-Server des Masters starten. |
+| ⚠️ *the target … is this server itself (loop)* (Zeile FRN-Stationen) | Die Zieladresse zeigt auf den Backup selbst, meist weil der DNS-Name nach einem Ausfall noch auf den Backup zeigt. Unter *Weiterleitung: Zieladresse des Masters* die IP des Masters eintragen. |
+| ⚠️ *port 10024 is busy* | Der eigene FRN-Server oder ein anderes Programm hält den Port noch. Die nächste Prüfung versucht es erneut. |
+| *the FRN server here still runs (somebody transmitting?)* | Der FRN-Server des Backups wird im Standby nie mitten in einer Durchsage gestoppt – die Weiterleitung startet danach. |
 | *Der Partner kennt Fern-Updates noch nicht (ältere Version)* | Den Partner einmal selbst aktualisieren (*System → Update* oder `sudo ./scripts/update.sh`), ab 2.31.0 geht es von hier. |
 | *Neustart steht aus – Stationen verbunden* | Das Backup hat Stationen, deshalb kein automatischer Neustart. Später **Jetzt neu starten** oder beim nächsten ruhigen Abgleich. |
 

@@ -241,6 +241,8 @@ class JavaServer:
         self.jar = Path(jar)
         self.demo = demo
         self.direct = os.environ.get("FRNADN_FRN_DIRECT", "") not in ("", "0")
+        # 🔀 2.61: called before every start/restart – frees the FRN port if the standby forwarding of the backup holds it
+        self.before_start = None
         self.java = os.environ.get("FRNADN_JAVA", "java")
         self.proc: Optional[asyncio.subprocess.Process] = None
         self.update_info: Dict[str, Any] = {}
@@ -320,6 +322,8 @@ class JavaServer:
         if action not in ("start", "stop", "restart"):
             raise ValueError("unknown action")
         if action in ("start", "restart"):
+            if self.before_start is not None:
+                await self.before_start()
             self.write_config()
         if self.demo and not self.direct:
             return {"rc": 0, "out": ""}

@@ -152,6 +152,16 @@ FIELDS: List[Field] = [
     Field("cluster.standby_redirect", "cluster", "Standby: send web requests to the master", "bool", True,
           "Backup in standby: every page and the mail programs are sent to the dashboard of the master. Admins of the backup "
           "open /standby-bypass once to work here"),
+    # 2.61: 🔀 FRN stations that still come to the backup in standby are forwarded to the master (only the FRN port)
+    Field("cluster.standby_frn_forward", "cluster", "Standby: forward FRN stations to the master", "bool", True,
+          "Backup in standby: the dashboard listens on the FRN port of the backup itself and passes every station on to the FRN "
+          "server of the master – only this one port. Backup takes over → the forwarding ends at once and the own FRN server starts"),
+    Field("cluster.frn_forward_host", "cluster", "Forwarding: target address of the master", "text", "",
+          "Hostname or IP of the FRN server of the master. Empty = the FRN address the master reports (otherwise the host of "
+          "“Dashboard of the partner”). Set the IP here if the name may point to the backup",
+          pattern=r"[A-Za-z0-9.\-:\[\]]*"),
+    Field("cluster.frn_forward_port", "cluster", "Forwarding: target port", "int", 0,
+          "FRN port of the master; 0 = the port the master reports (otherwise the FRN port of this server)", min=0, max=65535),
     # Portal page (portal.py) – own menu group "📰 Portal" in the admin area, not under Settings
     Field("portal.enabled", "portal", "Portal page on", "bool", True,
           "Public page with the news of the operators at /portal (and on the portal domain)"),

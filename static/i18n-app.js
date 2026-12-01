@@ -697,6 +697,23 @@ N8Kit.i18n.add({
         "Backup in standby: every page and the mail programs are sent to the dashboard of the master. Admins of the backup open /standby-bypass once to work here":
             "Backup im Standby: jede Seite und die Mailprogramme werden zum Dashboard des Masters umgeleitet. Admins des Backups öffnen einmal /standby-bypass, um hier zu arbeiten",
         "Backup woken from standby (FRN and mail server started)": "Backup aus dem Standby geweckt (FRN- und Mailserver gestartet)",
+        // 2.61: 🔀 FRN stations of the backup in standby → master
+        "FRN stations": "FRN-Stationen", "forwarded to the master": "werden an den Master weitergeleitet", "now": "jetzt",
+        "since the start": "seit dem Start", "Forwarded connections": "Weitergeleitete Verbindungen",
+        "the backup forwards stray stations here": "der Backup leitet verirrte Stationen hierher weiter",
+        "the backup does not forward right now": "der Backup leitet gerade nicht weiter",
+        "forwarding off – stations that still come here get no answer in standby": "Weiterleitung aus – Stationen, die noch hierher kommen, bekommen im Standby keine Antwort",
+        "own FRN server serves – forwarding only in standby": "eigener FRN-Server bedient – Weiterleitung nur im Standby",
+        "the FRN server here still runs (somebody transmitting?) – the forwarding starts when it is stopped": "der FRN-Server hier läuft noch (sendet gerade jemand?) – die Weiterleitung startet, sobald er gestoppt ist",
+        "no target – set the master (Dashboard of the partner) or a target address": "kein Ziel – Master (Dashboard des Partners) oder eine Zieladresse eintragen",
+        "Standby: forward FRN stations to the master": "Standby: FRN-Stationen an den Master weiterleiten",
+        "Backup in standby: the dashboard listens on the FRN port of the backup itself and passes every station on to the FRN server of the master – only this one port. Backup takes over → the forwarding ends at once and the own FRN server starts":
+            "Backup im Standby: das Dashboard lauscht selbst auf dem FRN-Port des Backups und reicht jede Station an den FRN-Server des Masters weiter – nur dieser eine Port. Backup übernimmt → die Weiterleitung endet sofort und der eigene FRN-Server startet",
+        "Forwarding: target address of the master": "Weiterleitung: Zieladresse des Masters",
+        "Hostname or IP of the FRN server of the master. Empty = the FRN address the master reports (otherwise the host of “Dashboard of the partner”). Set the IP here if the name may point to the backup":
+            "Hostname oder IP des FRN-Servers des Masters. Leer = die FRN-Adresse, die der Master meldet (sonst der Host von „Dashboard des Partners“). Hier die IP eintragen, wenn der Name auf den Backup zeigen kann",
+        "Forwarding: target port": "Weiterleitung: Zielport",
+        "FRN port of the master; 0 = the port the master reports (otherwise the FRN port of this server)": "FRN-Port des Masters; 0 = der Port, den der Master meldet (sonst der FRN-Port dieses Servers)",
         "sending back – the FRN server of the backup starts again shortly": "wird zurückgeschickt – der FRN-Server des Backups startet gleich wieder",
         "Last sent back": "Zuletzt zurückgeschickt", "Automatically": "Automatisch", "on – every 5 minutes": "an – alle 5 Minuten",
         "off – set below": "aus – unten einstellbar", "pause": "Pause",

@@ -1112,11 +1112,23 @@ async function loadCluster() {
         : sbState.mode === 'standby' ? '<span class="cl-ok">💤 <span>standby – FRN and mail server of the backup are off, the master serves</span></span>'
         : sbState.mode === 'active' ? '<span class="cl-warn">🔥 <span>backup active – FRN and mail server run on the backup</span></span>'
         : '<span class="dim">not checked yet</span>';
+    // 🔀 2.61: FRN stations that still come to the backup in standby go on to the master (only the FRN port)
+    const fw = d.role === 'backup' ? (sb.forward || {}) : (p && p.forward) || {};
+    const fwNow = f => `<b>${esc(f.active || 0)}</b> <span>${f.active === 1 ? 'station' : 'stations'}</span> <span>now</span> <span class="dim">· ${esc(f.total || 0)} <span>since the start</span></span>`;
+    const fwList = f => (f.connections || []).length ? `<details class="cl-scope" style="margin-top:4px"><summary class="dim">📋 <span>Forwarded connections</span></summary><ul class="cl-local">${(f.connections || []).map(c =>
+        `<li class="mono">${esc(c.ip)} <span class="dim">· <span>since</span> ${fmtDate(c.since)}</span></li>`).join('')}</ul></details>` : '';
+    const fwRow = d.role === 'off' ? '' : `<span>FRN stations</span><div>${
+        d.role === 'master' ? (!p || !p.forward ? '<span class="dim">unknown</span>' : fw.running ? `🔀 <span>the backup forwards stray stations here</span> · ${fwNow(fw)}` : '<span class="dim">the backup does not forward right now</span>')
+        : !fw.on ? '<span class="dim">forwarding off – stations that still come here get no answer in standby</span>'
+        : fw.running ? `<span class="cl-ok">🔀 <span>forwarded to the master</span></span> <span class="dim mono">:${esc(fw.port)} → ${esc(fw.target)}</span><br>${fwNow(fw)}${fwList(fw)}`
+        : fw.error ? `<span class="cl-warn">⚠️ <span>${esc(fw.error)}</span></span> <span class="dim mono">→ ${esc(fw.target)}</span>`
+        : `<span class="dim">own FRN server serves – forwarding only in standby</span> <span class="dim mono">→ ${esc(fw.target)}</span>`}</div>`;
     const standby = d.role === 'off' ? '' : `<div class="cl-acc"><div class="cl-acc-h">💤 <b>Standby of the backup</b> <span class="dim">– the hourly sync goes on</span></div>
         <div class="cl-grid"><span>State</span><div>${sbMode}${sbState.since ? ` <span class="dim">· <span>since</span> ${fmtDate(sbState.since)}</span>` : ''}</div>
             ${sbState.reason ? `<span>Reason</span><div>${esc(sbState.reason)}${sbState.fails ? ` <span class="dim">· ${esc(sbState.fails)}/3 <span>checks failed</span></span>` : ''}</div>` : ''}
             ${sbState.checked ? `<span>Last check</span><div>${fmtDate(sbState.checked)} <span class="dim">· <span>every minute</span></span></div>` : ''}
             ${d.role === 'backup' ? `<span>Web requests</span><div>${sb.redirect && sbState.mode === 'standby' ? `↪️ <span>go to the master</span> <span class="dim mono">${esc(d.peer_url || '')}</span> <span class="dim">· <a href="/standby-bypass">/standby-bypass</a> <span>lets this browser work here</span></span>` : '<span class="dim">served here</span>'}</div>` : ''}
+            ${fwRow}
             <span>Mail server here</span><div>${!sb.mail || !sb.mail.enabled ? '<span class="dim">not switched on</span>' : sb.mail.running ? '<span class="cl-ok">✓ <span>running</span></span>' : sb.mail.standby ? '💤 <span>standby</span>' : '<span class="cl-bad">✕ <span>does not answer</span></span>'}</div></div>
         <div class="dim" style="font-size:12.5px;margin-top:6px">Master away for 3 minutes or in maintenance → the backup starts its FRN and mail server. Then switch the IP / DNS of the names to the backup. Master back (FRN server up for 2 minutes) → standby again</div>
         ${d.role === 'backup' ? '<div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" onclick="clusterStandby(this)">🔍 Check now</button></div>' : ''}</div>`;

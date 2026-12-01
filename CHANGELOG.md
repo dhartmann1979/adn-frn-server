@@ -2,6 +2,62 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.61.0 – 2026-12-01
+
+### 🔀 Backup im Standby leitet FRN-Stationen an den Master weiter
+
+Seit 2.55 bleibt der FRN-Server des Backups im **💤 Standby** aus, solange der Master läuft. Web-Anfragen wurden schon zum Master
+umgeleitet – Stationen, die sich mit ihrem FRN-Client trotzdem noch beim Backup melden (alte Serveradresse im Client, DNS-Cache,
+Ausweichadresse nach einem Ausfall), bekamen dort aber **keine Antwort**. Jetzt landen sie automatisch auf dem Master.
+
+- **So funktioniert es:** Im Standby lauscht das Dashboard des Backups selbst auf seinem **FRN-Port** (Standard TCP 10024) und reicht
+  jede Verbindung Byte für Byte an den FRN-Server des Masters weiter. Das FRN-Protokoll wird nicht verändert – für die Station ist es,
+  als wäre sie direkt mit dem Master verbunden: gleicher Raum, gleiche Durchsagen, gleicher Chat.
+- **Nur der FRN-Port.** Alle anderen Ports des Backups (Web, Mail …) bleiben, wie sie sind – Web-Anfragen werden wie bisher per
+  HTTP-Umleitung zum Master geschickt.
+- **Übernahme hat Vorrang:** Ist der Master 3 Minuten weg, in Wartung oder wird der Standby ausgeschaltet, endet die Weiterleitung
+  **sofort**: Der Port wird freigegeben, die weitergeleiteten Verbindungen werden getrennt und erst **danach** startet der eigene
+  FRN-Server des Backups. Die Stationen verbinden sich dann neu – jetzt mit dem Backup. Auch jeder andere Start des FRN-Servers
+  (Knopf *Starten*, Wiederherstellung, Update) gibt den Port vorher frei; zwei Programme auf demselben Port gibt es nie.
+- **Ziel des Masters:** Standard ist die FRN-Adresse und der FRN-Port, die der Master bei jeder Prüfung selbst meldet (sonst der Host
+  aus *Dashboard des Partners* und der eigene FRN-Port). Beides lässt sich im Adminpanel fest einstellen.
+- **Schutz vor Schleifen:** Zeigt das Ziel auf den Backup selbst (z. B. weil der DNS-Name nach einem Ausfall noch auf den Backup zeigt),
+  startet die Weiterleitung nicht und der Kasten sagt warum – dann die IP des Masters als Ziel eintragen.
+- **Grenzen gegen Missbrauch:** höchstens 400 Verbindungen gleichzeitig und 12 je Absender-IP; Verbindungen ohne ein Byte in
+  30 Minuten werden geschlossen. Der Master muss innerhalb von 10 Sekunden antworten, sonst wird die Station getrennt (ihr Client
+  versucht es neu bzw. nimmt seine Ausweichadresse).
+- **Anzeige:** Im Kasten *Master & Backup → 💤 Standby des Backups* neue Zeile **FRN-Stationen**: auf dem Backup Ziel, Stationen gerade
+  und seit dem Start sowie eine aufklappbare Liste der weitergeleiteten Verbindungen (IP, seit wann); auf dem Master „der Backup leitet
+  verirrte Stationen hierher weiter“ mit der Anzahl. Ein- und Ausschalten steht im Protokoll (`cluster_forward`).
+
+**Hinweis:** Der Master sieht weitergeleitete Stationen mit der **IP des Backups**. IP-Sperren auf dem Master greifen für sie daher nicht
+(Sperren nach Rufzeichen/E-Mail schon). Das geht bei einer reinen TCP-Weiterleitung nicht anders, auch nicht mit iptables-DNAT.
+
+### Neue Einstellungen (Einstellungen → Master & Backup, nur auf dem Backup wirksam, nie abgeglichen)
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| *Standby: FRN-Stationen an den Master weiterleiten* (`cluster.standby_frn_forward`) | an | Weiterleitung im Standby ein/aus |
+| *Weiterleitung: Zieladresse des Masters* (`cluster.frn_forward_host`) | leer | leer = was der Master meldet |
+| *Weiterleitung: Zielport* (`cluster.frn_forward_port`) | 0 | 0 = was der Master meldet |
+
+Die Schlüssel beginnen mit `cluster.` und bleiben damit laut Registry in `frnadn/cluster.py` auf jedem Server lokal (wie alle
+Master-&-Backup-Einstellungen). Neue Tabellen, kv-Schlüssel oder Dateien gibt es nicht.
+
+### Technik
+
+- Neues Modul `frnadn/frnforward.py` (reines asyncio, keine neue Abhängigkeit, kein root nötig).
+- `JavaServer.before_start`: wird vor jedem Start/Neustart des FRN-Servers aufgerufen und gibt den Port frei.
+- Der Wächter des Standbys (jede Minute) schaltet die Weiterleitung passend ein oder aus; *🔍 Jetzt prüfen* sofort.
+- Neue Schnittstelle `GET /api/admin/cluster/forward` (nur Admins); `/api/cluster/hello` meldet dem Partner den Zustand.
+
+### Tests und Doku
+
+- Neue Tests `tests/test_frnforward.py`: Bytes laufen zum Master und zurück, Stopp trennt Stationen und gibt den Port frei, Master
+  nicht erreichbar, Port belegt, Grenze je IP, Schleifenschutz, Ziel-Vorgaben, Standby → Weiterleitung an, Einstellung aus → Port frei,
+  Master 3 Minuten weg → Weiterleitung aus und danach Start des eigenen FRN-Servers, jeder FRN-Start gibt den Port frei, Status-API.
+- `docs/de/master-backup.md`: Abschnitt *FRN-Stationen vom Backup an den Master weiterleiten* mit Bildschirmfotos (erfundene Demo-Daten).
+
 ## 2.60.0 – 2026-12-01
 
 ### 🛡️ 2FA-Verwaltung im Adminpanel

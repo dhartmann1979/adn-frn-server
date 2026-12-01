@@ -47,6 +47,7 @@ from . import mailcfg, mailrules
 from . import webmail as fwebmail
 from . import cluster, n8feed, portalpush, widgets as fwidgets
 from . import frn_errorlog
+from . import frnforward
 from . import n8_dbcrypt
 from . import n8_dbmaint as fdbmaint
 from . import n8hello
@@ -110,6 +111,8 @@ class Ctx:
         from .frn.chatclient import ChatSender
         self.chat = ChatSender(self.settings)       # 💬 2.37: admins write in the room chat (as a small FRN client)
         self.n8 = N8Admin(DATA, demo=DEMO)      # Dienste, Berechtigungen, „Update jetzt“ über scripts/n8-admin.sh
+        self.forward = frnforward.Forwarder()  # 🔀 2.61: backup in standby passes FRN stations on to the master
+        self.java.before_start = lambda: forward_release("own FRN server starts")
         if DEMO and not (DATA / "n8-admin.json").exists():   # Demo: was scripts/n8-admin.sh sudo-setup schreiben würde
             all5 = ["start", "stop", "restart", "enable", "disable"]
             (DATA / "n8-admin.json").write_text(json.dumps({"version": 1, "name": "ADN-FRN-Server", "id": "frnadn", "systemctl": "/usr/bin/systemctl",
@@ -4363,7 +4366,7 @@ async def cluster_hello(request: Request):
             "title": ctx.settings.get("dashboard.title"), "frn": _frn_state(), "time": time.time(),
             "maintenance": bool(_cluster_get("cluster.maintenance")), "last": _cluster_get("cluster.last"),
             "callsigns": _online_callsigns(), "mail": await asyncio.to_thread(_mail_alive),
-            "standby": _cluster_get("cluster.standby_state"), **_me()})
+            "standby": _cluster_get("cluster.standby_state"), "forward": _forward_brief(), **_me()})
 
 
 def _online_callsigns() -> List[str]:
@@ -4546,6 +4549,9 @@ async def cluster_status(request: Request):
                            "return_pending": _cluster_get("cluster.return_pending"), "auto_return": s["cluster.auto_return"],
                            "return_pause": s["cluster.return_pause"], "scope": cluster.scope(),
                            "standby": {"on": bool(s["cluster.standby"]), "redirect": bool(s["cluster.standby_redirect"]),
+                                       "forward": {**ctx.forward.status(), "on": bool(s["cluster.standby_frn_forward"]),
+                                                   "port": int(s["frn.port"] or 10024),
+                                                   "target": ctx.forward.status()["target"] or "%s:%s" % forward_target(s)},
                                        "state": _cluster_get("cluster.standby_state"), "mail": await asyncio.to_thread(_mail_alive)}}
     if s["cluster.role"] != "off" and s["cluster.peer_url"] and s["cluster.key"]:
         try:
@@ -4704,6 +4710,9 @@ async def _standby_services(on: bool, why: str) -> List[str]:
     """Start (on) or stop the FRN server and the mail server of the backup. Returns what was done."""
     done: List[str] = []
     if on:
+        n = await forward_release(why)                 # 🔀 2.61: free the FRN port first – then the own FRN server starts
+        if n >= 0:
+            done.append(f"FRN forwarding to the master ended ({n} station(s) disconnected)")
         if not _frn_running() and not _cluster_get("cluster.guard"):
             ctx.n8._hold("frn-server.service", "start")
             r = await ctx.java.control("start")
@@ -4772,6 +4781,7 @@ async def standby_check(who: str = "watch") -> Dict[str, Any]:
         if old:
             ctx.db.x("DELETE FROM kv WHERE key='cluster.standby_state'")
         _standby_cache()
+        await forward_release("no longer a backup")
         return {}
     if not s["cluster.standby"]:
         if old.get("mode") == "standby":
@@ -4780,6 +4790,7 @@ async def standby_check(who: str = "watch") -> Dict[str, Any]:
               "reason": "standby switched off – FRN and mail server run here as before", "fails": 0}
         _cluster_set("cluster.standby_state", st)
         _standby_cache()
+        await forward_release("standby switched off")
         return st
     try:
         hello = await asyncio.to_thread(cluster.call, s["cluster.peer_url"], "/api/cluster/hello", s["cluster.key"], "POST", _me(), 10)
@@ -4795,6 +4806,15 @@ async def standby_check(who: str = "watch") -> Dict[str, Any]:
           "fails": fails, "done": done or old.get("done", []), "by": who}
     _cluster_set("cluster.standby_state", st)
     _standby_cache()
+    if mode == "standby":                              # 🔀 2.61: FRN port free → pass the stations on to the master
+        await ctx.server.poll_service()
+        fw = await forward_sync(why)
+        if fw.get("started"):
+            st["done"] = (done or []) + [f"FRN forwarding to the master on ({fw.get('target')})"]
+            _cluster_set("cluster.standby_state", st)
+            log.info("Master & Backup standby: FRN-Weiterleitung an (%s)", fw.get("target"))
+    else:
+        await forward_release(why)
     return st
 
 
@@ -4845,6 +4865,70 @@ async def standby_bypass(request: Request, off: int = 0):
     else:
         r.set_cookie(STANDBY_BYPASS, "1", max_age=7 * 86400, path="/", httponly=True, samesite="lax", secure=_sec.is_https(request))
     return r
+
+
+# ---------------------------------------------------------------- 🔀 2.61: FRN stations of the backup in standby → master
+def forward_target(s: Optional[Dict[str, Any]] = None) -> Tuple[str, int]:
+    """Where the backup in standby sends the FRN stations: own setting → what the master reports → host of the partner."""
+    s = s or ctx.settings.all()
+    peer = _cluster_get("cluster.peer_account")
+    host = (s.get("cluster.frn_forward_host") or "").strip() or str(peer.get("host") or "").strip() \
+        or cluster.peer_host(s.get("cluster.peer_url") or "")
+    port = int(s.get("cluster.frn_forward_port") or 0) or int(peer.get("frn_port") or 0) or int(s.get("frn.port") or 10024)
+    return host, port
+
+
+def _forward_wanted() -> bool:
+    return _standby_off() and bool(ctx.settings.get("cluster.standby_frn_forward"))
+
+
+async def forward_release(why: str) -> int:
+    """Free the FRN port (before the own FRN server starts). Returns the stations cut off – or -1 if it was not running."""
+    fw = ctx.forward
+    if not fw.running:
+        return -1
+    n = await fw.stop(why)
+    ctx.auth.audit("cluster_forward", "system", f"FRN forwarding off ({why}) · {n} station(s) disconnected", "")
+    return n
+
+
+async def forward_sync(why: str = "check") -> Dict[str, Any]:
+    """Switch the forwarding on or off to fit the standby – called by every check of the watchdog (every minute)."""
+    fw, s = ctx.forward, ctx.settings.all()
+    if not _forward_wanted():
+        await forward_release(why)
+        fw.error = ""
+        return fw.status()
+    if _frn_running():
+        fw.error = "the FRN server here still runs (somebody transmitting?) – the forwarding starts when it is stopped"
+        return fw.status()
+    host, port = forward_target(s)
+    listen = int(s.get("frn.port") or 10024)
+    _ips, err = await asyncio.to_thread(frnforward.check_target, host, port, listen, [s.get("frn.address") or ""])
+    if err:
+        await forward_release(err)
+        fw.error, fw.target = err, (host, port)
+        return fw.status()
+    was = fw.running
+    st = await fw.start(listen, host, port)
+    if st["running"] and not was:
+        ctx.auth.audit("cluster_forward", "system", f"FRN forwarding on: port {listen} → {host}:{port} ({why})", "")
+    return {**st, "started": st["running"] and not was}
+
+
+def _forward_brief() -> Dict[str, Any]:
+    st = ctx.forward.status()
+    return {"on": bool(ctx.settings.get("cluster.standby_frn_forward")), "running": st["running"], "target": st["target"],
+            "active": st["active"], "total": st["total"], "error": st["error"]}
+
+
+@app.get("/api/admin/cluster/forward")
+async def cluster_forward_status(request: Request):
+    """🔀 Box Master & Backup: forwarding of the FRN port with its connections (IPs only for admins)."""
+    need_admin(request)
+    host, port = forward_target()
+    return {"ok": True, "on": bool(ctx.settings.get("cluster.standby_frn_forward")), "wanted": _forward_wanted(),
+            "target_host": host, "target_port": port, "listen_port": int(ctx.settings.get("frn.port") or 10024), **ctx.forward.status()}
 
 
 # ---------------------------------------------------------------- Master & Backup: stray stations back to the master
