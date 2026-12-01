@@ -2,6 +2,38 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.66.0 – 2026-12-01
+
+### ⚡ Widgets der anderen N8-Systeme live – die Systeme schicken selbst, bei wenig Verkehr
+
+Die Widgets von HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway auf der Portal-Seite waren bisher nur so aktuell wie die
+letzte Abfrage (Standard alle 30 s) – und das Portal fragte auch in ruhigen Stunden jedes System 2 880-mal am Tag. Jetzt **schicken die
+Systeme ihre Änderungen selbst** (Push), und die Portal-Seite zeigt sie sofort über den Datenstrom aus 2.59.
+
+- **Neuer Endpunkt `POST /api/n8/feed/push`:** nimmt die verschlüsselte Zusammenfassung eines Systems an (Kopf `X-N8-Feed-Widget` =
+  Nummer des Widgets, Körper mit dem Sync-Schlüssel des Widgets versiegelt wie der Feed), speichert sie und gibt sie sofort an alle offenen
+  Portal-Seiten weiter. Ein Durchgang auf DMR steht damit in etwa einer Sekunde im Widget statt bis zu 30 s später.
+- **Wenig Verkehr:** Die Systeme schicken nur bei einer **echten Änderung** (die Uhrzeit zählt nicht), höchstens 1× je Sekunde, sonst alle
+  **5 Minuten** ein Lebenszeichen. Systeme mit Push fragt das Portal nur noch **alle 15 Minuten** (statt alle 30 s) – in einer ruhigen
+  Stunde etwa 16 statt 120 Nachrichten je System, **rund 85 % weniger**.
+- **Automatisch und rückwärtskompatibel:** Das Portal schickt in jeder Feed-Anfrage mit, wohin gepusht werden darf
+  (`data["push"]`). Systeme mit neuem `n8feed.py` fangen damit von selbst an, ältere werden wie bisher gefragt. Bleibt das Lebenszeichen
+  6 Minuten aus, fragt das Portal wieder im normalen Abstand.
+- **Sicherheit:** derselbe Sync-Schlüssel, jede Nachricht nur einmal und höchstens 5 Minuten gültig (Schutz gegen Wiederholung), höchstens
+  64 KB und 2 Nachrichten je Sekunde und Widget, nur für eingeschaltete Widgets eines fremden Systems. **N8 Hotspot und N8 Gateway dürfen
+  nur aus dem lokalen Netz pushen.** Ist die Portal-Seite aus, gibt es 404.
+- **`n8feed.py` (für alle N8-Systeme gleich):** neu `Pusher` (die Seite des Systems: merkt sich das Push-Ziel aus jeder Anfrage des
+  Portals, prüft jede Sekunde auf Änderungen, sendet, wartet bei Fehlern länger – 5 s bis 5 min –, hört nach 30 min ohne Anfrage
+  des Portals auf und bei 403/404/410 bis zur nächsten Anfrage), `push_target()`/`push_target_from()` (Ziel bauen und prüfen) und
+  `open_push()` (die Seite des Portals).
+- **Autorensystem → 🧩 Widgets:** Ein System, das pusht, trägt **⚡ Push** neben „✓ Live-Daten“.
+- **Datenbank:** neue Spalte `portal_widgets.push_at` (Zeit des letzten Push); im Master-Backup-Abgleich wie `ok_at` als flüchtig
+  geführt (jeder Server bekommt seine Pushes selbst; der Backup schickt kein Push-Ziel und fragt wie bisher).
+- **Für die anderen Systeme** sind es drei Zeilen (neues `n8feed.py` übernehmen, `Pusher` starten, `pusher.note` im Feed-Endpunkt) –
+  beschrieben in `docs/de/portal.md`, Abschnitt „⚡ Die anderen Systeme schicken selbst“.
+- Tests: `tests/test_widget_push.py` (Ziel, Prüfungen, Pusher mit Änderung/Lebenszeichen/Rückzug/Wartezeit, Endpunkt, LAN-Regel, seltene
+  Abfrage, Pusher → Portal von Ende zu Ende).
+
 ## 2.65.0 – 2026-12-01
 
 ### 🔗 Impressum & Datenschutz vom Portal übernehmen (N8 Legal 1.1)

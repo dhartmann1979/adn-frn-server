@@ -817,6 +817,7 @@ N8Kit.i18n.add({
         // admin: 🧩 Widgets
         "Widgets of the portal page": "Widgets der Portal-Seite", "🧩 Widgets of the portal page": "🧩 Widgets der Portal-Seite", "How a system is connected": "So wird ein System verbunden",
         "own FRN server": "eigener FRN-Server", "live data": "Live-Daten", "last data": "letzte Daten", "not fetched yet": "noch nicht abgerufen",
+        "push": "Push", "The system sends its changes by itself – asked only every 15 minutes": "Das System schickt Änderungen selbst – wird nur noch alle 15 Minuten gefragt",
         "Fetch now": "Jetzt abrufen", "Up": "Nach oben", "Down": "Nach unten", "Show on the portal page": "Auf der Portal-Seite zeigen",
         "📊 Today": "📊 Heute", "🎙️ Rooms": "🎙️ Räume", "📻 Connect": "📻 Verbinden",
         "Title on the portal page": "Titel auf der Portal-Seite", "Empty = the title of the system": "Leer = der Titel des Systems",

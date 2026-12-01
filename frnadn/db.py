@@ -562,6 +562,7 @@ CREATE TABLE IF NOT EXISTS stations (
 
 # columns added after the first release
 MIGRATIONS = [
+    ("portal_widgets", "push_at", "REAL"),                       # ⚡ 2.66: last push of the system (it sends when something changes)
     ("rooms", "idx", "INTEGER"),                                 # netNN of server.properties, 0 = test/parrot room
     ("rooms", "tg_params", "TEXT NOT NULL DEFAULT ''"),          # netNN_tgbot_params
     ("frn_accounts", "password", "TEXT NOT NULL DEFAULT ''"),    # FRNPasswd.xml needs the password itself

@@ -119,7 +119,7 @@ VOLATILE = {"frn_accounts": {"last_login"},     # changes with every login – n
             "auth_mfa": {"totp_step", "updated_at"}, "auth_passkeys": {"sign_count", "last_used"},
             "mail_app_passwords": {"last_used", "last_proto"}, "mail_oauth_grants": {"last_used", "last_proto"},
             "mail_oauth_clients": {"last_used"},
-            "portal_widgets": {"data", "fetched_at", "ok_at", "error"}}   # the cached live data of the widgets
+            "portal_widgets": {"data", "fetched_at", "ok_at", "error", "push_at"}}   # the cached live data of the widgets
 
 # settings: shared unless listed here – a new setting goes to the backup by itself
 LOCAL_KEYS = {"frn.address", "frn.port", "frn.backup_host", "frn.backup_port",      # address of this server

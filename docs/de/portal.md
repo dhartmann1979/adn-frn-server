@@ -791,7 +791,7 @@ dort „Stand …“ mit der Zeit der letzten Daten).
 
 ### Wie die Daten fließen
 
-- Das Portal fragt jedes eingeschaltete System im eingestellten Abstand (Standard **30 s**), **speichert die Antwort in SQLite**
+- Das Portal fragt jedes eingeschaltete System im eingestellten Abstand (Standard **30 s**; Systeme mit ⚡ Push nur alle 15 Minuten, sie schicken selbst), **speichert die Antwort in SQLite**
   (Tabelle `portal_widgets`) und schickt sie seit 2.59 sofort per Push an die offenen Portal-Seiten. Besucher bekommen immer die **gespeicherte Kopie** – ein langsames oder ausgeschaltetes System bremst die
   Portal-Seite nie. Bleibt ein System stumm, bleiben die letzten Daten mit „keine aktuellen Daten · Stand …“ stehen.
 - **Verschlüsselt mit dem Sync-Schlüssel** des Systems – wie bei Master & Backup, zusätzlich zu HTTPS. Der Schlüssel wird nie
@@ -803,6 +803,51 @@ dort „Stand …“ mit der Zeit der letzten Daten).
   legt man einfach keins an.
 - Mit **Master & Backup** gehen die Widgets (mit Schlüsseln, verschlüsselt) beim Abgleich auch auf das Backup.
 - Jede Änderung steht im 📜 Protokoll (`widget_saved`, `widget_order`, `widget_deleted`).
+
+### ⚡ Die anderen Systeme schicken selbst – live bei wenig Verkehr (seit 2.66)
+
+<p align="center"><img src="../images/admin-widgets-push.png" alt="Widgets im Autorensystem: HBlink4 mit ⚡ Push, Crosslink noch per Abfrage" width="62%"></p>
+
+Bisher fragte das Portal jedes System alle 30 Sekunden – eine Änderung (jemand spricht auf DMR) kam also bis zu 30 s später auf
+der Portal-Seite an, und auch in ruhigen Stunden liefen **2 880 Anfragen je System und Tag**. Jetzt dreht sich das um:
+
+- **Das System schickt selbst, sobald sich etwas ändert** – eine kleine verschlüsselte Nachricht an das Portal (Push). Das Portal
+  speichert sie und gibt sie sofort per Datenstrom an die offenen Portal-Seiten weiter (siehe oben). Ein Durchgang auf HBlink4 steht
+  damit **in etwa einer Sekunde** im Widget.
+- **Wenig Verkehr:** gesendet wird nur bei einer **echten Änderung** (die Uhrzeit der Zusammenfassung zählt nicht), höchstens
+  **1× je Sekunde**, sonst alle **5 Minuten** ein Lebenszeichen. Ein System mit Push wird nur noch **alle 15 Minuten** gefragt (damit es
+  die Push-Adresse behält). In einer ruhigen Stunde sind das statt 120 nur noch etwa 16 Nachrichten – **rund 85 % weniger**, und
+  trotzdem live.
+- **Von selbst:** Das Portal schickt bei jeder Anfrage mit, wohin gepusht werden darf. Ein System, das Push kann, fängt damit an; eins,
+  das es (noch) nicht kann, wird wie bisher im eingestellten Abstand gefragt. Nichts einzustellen.
+- **Fällt der Push aus** (kein Lebenszeichen seit 6 Minuten), fragt das Portal wieder im normalen Abstand. Ist das Portal nicht
+  erreichbar, versucht es das System seltener (5 s, 10 s, … höchstens alle 5 Minuten). Fragt das Portal 30 Minuten lang nicht, hört das
+  System auf zu schicken.
+- **Sicher wie der Feed:** derselbe Sync-Schlüssel des Widgets, jede Nachricht gilt nur einmal und höchstens 5 Minuten, höchstens
+  64 KB, höchstens 2 je Sekunde und Widget. **N8 Hotspot und N8 Gateway dürfen nur aus dem lokalen Netz pushen.**
+- **Im Autorensystem** (🧩 Widgets) steht bei einem System mit Push **⚡ Push** neben „✓ Live-Daten“.
+
+**Schnittstelle für die Systeme** (HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot, N8 Gateway, N8 Client, N8 WalkiTalki …):
+
+| | |
+|---|---|
+| Push-Ziel | steht in **jeder Feed-Anfrage** des Portals in `data["push"] = {"url": "https://www.…/api/n8/feed/push", "id": <Widget-Nr.>, "min": 1, "beat": 300}` |
+| Senden | `POST <url>` mit Kopf `X-N8: 1`, `X-N8-Feed-Widget: <id>`, `Content-Type: application/x-n8-feed`; Körper = `n8feed.seal({"path": "/api/n8/feed/push", "ts": <jetzt>, "id": <zufällig>, "data": <Zusammenfassung wie im Feed>}, <Sync-Schlüssel>)` |
+| Wann | bei geänderter Zusammenfassung (ohne `time`), höchstens alle `min` Sekunden; ohne Änderung alle `beat` Sekunden; nur bis 30 min nach der letzten Anfrage des Portals |
+| Antwort | `200 {"ok": true}` · `403` falscher Schlüssel/zu alt/nicht aus dem LAN · `404` Widget unbekannt oder Portal aus · `429` zu oft |
+
+In der Praxis sind das **drei Zeilen**, weil `n8feed.py` (in allen N8-Systemen gleich) alles mitbringt:
+
+```python
+from . import n8feed
+pusher = n8feed.Pusher(lambda: einstellung("portal_key"), baue_zusammenfassung, agent="N8 Crosslink/1.31").start()
+
+# im vorhandenen Feed-Endpunkt: die Anfrage des Portals merkt sich das Push-Ziel
+blob = n8feed.answer_request(body, key, replay, baue_zusammenfassung, on_data=lambda d: (links.store(d), pusher.note(d)))
+```
+
+`baue_zusammenfassung` ist dieselbe Funktion wie für den Feed und sollte billig sein (der Pusher ruft sie jede Sekunde auf). Das System
+muss das Portal per HTTPS erreichen können. Kein SSE und kein ETag nötig: das System schickt nur, wenn es etwas Neues gibt.
 
 ### 🔗 Über Kreuz in der Link-Liste (seit 2.39)
 

@@ -5,8 +5,9 @@ Two kinds:
 * the own FRN server – 📻 2.59: one compact box „FRN“ in the look of a radio display (who talks, who spoke last, numbers of the
   day, a graph of the last 24 hours, the address and a button to the live view). The older single boxes „Today“, „Rooms“ and
   „Connect“ are still there (switched off when „FRN“ comes) and can be switched on again.
-* other N8 systems – HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot and N8 Gateway. The portal asks each of them every
-  ``portal.widget_interval`` seconds for a short summary (n8feed.py, encrypted with the sync key of that system) and keeps
+* other N8 systems – HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot and N8 Gateway. ⚡ 2.66: systems that know it push their
+  summary themselves whenever it changes (``store_push``, POST /api/n8/feed/push) – then they are asked only every 15 minutes.
+  The others are asked every ``portal.widget_interval`` seconds for a short summary (n8feed.py, encrypted with the sync key of that system) and keeps
   the answer in SQLite (table ``portal_widgets``). Visitors only ever get the cached copy – a slow or switched-off system
   never slows down the portal page. N8 Hotspot and N8 Gateway are asked only in the local network.
 """
@@ -25,6 +26,8 @@ REMOTE = {"hblink4": "📡 HBlink4 DMR", "crosslink": "🔀 N8 Crosslink", "hots
 LOCAL_ONLY = ("hotspot", "gateway")
 KINDS = {**BUILTIN, **REMOTE}
 STALE = 3                                   # missed answers (× interval) until a widget counts as stale
+PUSH_ALIVE = n8feed.PUSH_BEAT + 60           # ⚡ 2.66: a widget counts as pushing while its last push is younger than this
+PUSH_POLL = 900                             # … and is then asked only every 15 minutes (so the system keeps the push address)
 
 
 class WidgetError(Exception):
@@ -69,8 +72,9 @@ def _row(r, admin: bool) -> Dict[str, Any]:
     d["kind_label"] = KINDS.get(d["kind"], d["kind"])
     d["local_only"] = d["kind"] in LOCAL_ONLY
     d["key_set"] = bool(d.pop("key", ""))
+    d["push"] = bool(d.get("push_at")) and time.time() - float(d["push_at"]) < PUSH_ALIVE     # ⚡ 2.66: the system pushes
     if not admin:
-        for k in ("url", "key_set", "error", "fetched_at", "created_at", "local_only"):
+        for k in ("url", "key_set", "error", "fetched_at", "created_at", "local_only", "push_at"):
             d.pop(k, None)
     return d
 
@@ -89,7 +93,7 @@ def public(db, interval: int) -> List[Dict[str, Any]]:
         if not w["builtin"]:
             if not w["data"]:
                 continue
-            w["stale"] = not w.get("ok_at") or now - float(w["ok_at"]) > max(STALE * interval, 180)
+            w["stale"] = not w.get("ok_at") or now - float(w["ok_at"]) > (PUSH_ALIVE if w.get("push") else max(STALE * interval, 180))
             w["link"] = w["link"] or ""
             lh = w["data"].get("last_heard") or []
             w["data"]["last_heard"] = lh[:max(0, int(w["lh_count"]))] if w["show_lh"] else []
@@ -226,7 +230,10 @@ def fetch_one(db, wid: int, agent: str = "adn-frn-server", portal: Optional[Dict
     try:
         if w["kind"] in LOCAL_ONLY:
             check_url(w["url"], w["kind"])      # the address may have changed in the DNS
-        data = n8feed.fetch(w["url"], w["key"], 12, agent, {"links": network(db, portal, wid)} if portal else {})   # 🔗 2.39: the links go along
+        extra = {"links": network(db, portal, wid)} if portal else {}       # 🔗 2.39: the links go along
+        if portal and portal.get("url"):
+            extra["push"] = n8feed.push_target(portal["url"], wid)           # ⚡ 2.66: where the system may push its changes
+        data = n8feed.fetch(w["url"], w["key"], 12, agent, extra)
         if data.get("feed") != 1:
             raise n8feed.FeedError("this is not a portal feed of an N8 system")
         db.x("UPDATE portal_widgets SET data=?, fetched_at=?, ok_at=?, error='' WHERE id=?",
@@ -237,7 +244,46 @@ def fetch_one(db, wid: int, agent: str = "adn-frn-server", portal: Optional[Dict
         return {"ok": False, "error": str(e)}
 
 
-def due(db) -> List[int]:
-    return [r["id"] for r in db.q("SELECT id FROM portal_widgets WHERE enabled=1 AND kind NOT IN (%s) AND url!='' AND key!=''"
-                                  % ",".join("?" * len(BUILTIN)), tuple(BUILTIN))]
+def due(db, now: Optional[float] = None) -> List[int]:
+    """Widgets to ask now: every enabled remote one – the ones that push only every PUSH_POLL seconds."""
+    now = time.time() if now is None else now
+    out = []
+    for r in db.q("SELECT id, push_at, fetched_at FROM portal_widgets WHERE enabled=1 AND kind NOT IN (%s) AND url!='' AND key!=''"
+                  % ",".join("?" * len(BUILTIN)), tuple(BUILTIN)):
+        pushing = r["push_at"] and now - float(r["push_at"]) < PUSH_ALIVE
+        if pushing and r["fetched_at"] and now - float(r["fetched_at"]) < PUSH_POLL:
+            continue
+        out.append(r["id"])
+    return out
+
+
+# ---------------------------------------------------------------- ⚡ push of a system (2.66)
+class PushError(Exception):
+    def __init__(self, status: int, msg: str):
+        super().__init__(msg)
+        self.status = status
+
+
+_REPLAY = n8feed.Replay()
+_LAST_PUSH: Dict[int, float] = {}
+
+
+def store_push(db, wid: int, blob: bytes, client_ip: str) -> Dict[str, Any]:
+    """A system sends its summary by itself: check widget, address (Hotspot/Gateway only from the LAN), key, age and rate."""
+    r = db.q("SELECT * FROM portal_widgets WHERE id=?", (wid,))
+    if not r or r[0]["kind"] in BUILTIN or not r[0]["enabled"] or len(r[0]["key"] or "") < n8feed.MIN_KEY:
+        raise PushError(404, "No such widget.")
+    w = r[0]
+    if w["kind"] in LOCAL_ONLY and not n8feed.is_local(client_ip):
+        raise PushError(403, "Only from the local network.")
+    now = time.time()
+    if now - _LAST_PUSH.get(wid, 0) < n8feed.PUSH_MIN / 2:
+        raise PushError(429, "Too often.")
+    try:
+        data = n8feed.open_push(blob, w["key"], _REPLAY)
+    except n8feed.FeedError as e:
+        raise PushError(403, str(e)) from None
+    _LAST_PUSH[wid] = now
+    db.x("UPDATE portal_widgets SET data=?, ok_at=?, push_at=?, error='' WHERE id=?", (json.dumps(data, ensure_ascii=False), now, now, wid))
+    return data
 

@@ -2370,6 +2370,26 @@ async def api_portal_live(request: Request, once: int = 0):
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
+@app.post("/api/n8/feed/push")
+async def api_n8_feed_push(request: Request):
+    """⚡ 2.66: an N8 system (HBlink4, Crosslink, Hotspot, Gateway) sends its summary by itself when something changed –
+    sealed with the key of its widget (``n8feed.Pusher``). The portal page shows it at once; the widget is then asked only
+    every 15 minutes instead of every few seconds."""
+    if not ctx.settings.get("portal.enabled"):
+        raise HTTPError(404, "The portal page is switched off.")
+    try:
+        wid = int(request.headers.get("x-n8-feed-widget") or 0)
+    except ValueError:
+        wid = 0
+    blob = await request.body()
+    try:
+        await asyncio.to_thread(fwidgets.store_push, ctx.db, wid, blob, ip_of(request))
+    except fwidgets.PushError as e:
+        raise HTTPError(e.status, str(e)) from None
+    portal_poke()
+    return {"ok": True}
+
+
 @app.get("/api/portal/news/{nid}/image")
 async def api_portal_news_image(nid: int, request: Request):
     """Topic image of a news item – published ones for everybody, drafts only for admins."""

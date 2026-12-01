@@ -202,7 +202,7 @@ function wState(w) {
     if (w.builtin) return '<span class="dim">own FRN server</span>';
     if (!w.enabled) return '<span class="dim">off</span>';
     if (w.error) return `<span class="cl-bad" title="${esc(w.error)}">✕ <span>${esc(w.error)}</span></span>${w.ok_at ? ` <span class="dim">· <span>last data</span> ${esc(fmtDate(w.ok_at))}</span>` : ''}`;
-    if (w.ok_at) return `<span class="cl-ok">✓ <span>live data</span></span> <span class="dim">${esc(fmtDate(w.ok_at))}${w.data && w.data.version ? ' · ' + esc(w.data.version) : ''}</span>`;
+    if (w.ok_at) return `<span class="cl-ok">✓ <span>live data</span></span>${w.push ? ' <span class="cl-ok" title="The system sends its changes by itself – asked only every 15 minutes">⚡ <span>push</span></span>' : ''} <span class="dim">${esc(fmtDate(w.ok_at))}${w.data && w.data.version ? ' · ' + esc(w.data.version) : ''}</span>`;
     return '<span class="dim">not fetched yet</span>';
 }
 function renderWidgetsAdmin() {
