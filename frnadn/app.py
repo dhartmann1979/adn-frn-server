@@ -3516,6 +3516,7 @@ def _sec_notify(uid: int, event: str, detail: str = "", ip: str = "") -> None:
         "mail_pw_unlocked": "Dein Passwort gilt wieder für Mailprogramme.",
         "mfa_reset": f"Ein Admin ({detail}) hat deine Zwei-Faktor-Anmeldung zurückgesetzt. Passkeys, App-Passwörter und "
                      "OAuth-Verbindungen wurden entfernt.",
+        "admin_changed": f"Ein Admin hat deine Anmeldung geändert ({detail}).",
         "code_lock": "Jemand hat dein Passwort richtig, danach aber 10-mal einen falschen Code eingegeben. Codes sind für "
                      "15 Minuten gesperrt. Wenn du das nicht warst: Ändere sofort dein Passwort!",
     }
@@ -3784,15 +3785,21 @@ async def account_mail_password(request: Request):
     return {"ok": True}
 
 
-@app.post("/api/admin/users/{uid}/mfa-reset")
-async def admin_mfa_reset(request: Request, uid: int):
-    """The user lost phone and keys: two-factor login off, the password alone works again."""
+def _mfa_target(request: Request, uid: int):
+    """2.60: admin action on the login of a user – admins only touch plain users (and themselves), the superadmin everybody."""
     a = need_admin(request)
     row = ctx.db.q("SELECT * FROM users WHERE id = ?", (uid,))
     if not row:
         raise HTTPError(404, "Unknown user.")
     if row[0]["role"] == "superadmin" and a["role"] != "superadmin" or row[0]["role"] == "admin" and a["role"] != "superadmin" and uid != a["id"]:
         raise HTTPError(403, "Only the superadmin resets admins.")
+    return a, row
+
+
+@app.post("/api/admin/users/{uid}/mfa-reset")
+async def admin_mfa_reset(request: Request, uid: int):
+    """The user lost phone and keys: two-factor login off, the password alone works again."""
+    a, row = _mfa_target(request, uid)
     ctx.auth.mfa.reset(uid)                            # factors, recovery codes, passkeys, app passwords
     n = fmoauth.revoke_user_all(ctx.db, uid)           # 2.58: and every OAuth connection – the lost phone had them
     ctx.db.x("DELETE FROM sessions WHERE user_id = ?", (uid,))
@@ -3801,6 +3808,116 @@ async def admin_mfa_reset(request: Request, uid: int):
     _sec_notify(uid, "mfa_reset", a["username"], ip_of(request))
     _mail_users_changed()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 🛡️ 2.60: Admin → 2FA & Anmeldung
+_MFA_EVENTS = ("login_2fa_failed", "login_2fa_locked", "mfa_totp_on", "mfa_totp_off", "mfa_passkey_added", "mfa_passkey_removed",
+               "mfa_recovery_new", "mfa_reset", "mail_password_locked", "mail_password_unlocked", "mfa_admin_passkey_removed",
+               "mfa_admin_app_password_removed", "mfa_admin_oauth_removed", "mfa_admin_unlocked", "mfa_admin_mail_pw_unlocked",
+               "mfa_admin_sessions_ended")
+
+
+@app.get("/api/admin/mfa")
+async def admin_mfa(request: Request):
+    """Overview: who uses which second factor, passkeys, app passwords, OAuth connections, logins – and the recent events.
+    Two-factor login stays voluntary; the rule *Two-factor login required* is off unless an admin switches it on."""
+    a = need_admin(request)
+    now = time.time()
+    sess: Dict[int, Dict[str, Any]] = {}
+    for r in ctx.db.q("SELECT user_id, COUNT(*) AS n, MAX(created_at) AS last FROM sessions WHERE expires_at > ? GROUP BY user_id", (now,)):
+        sess[r["user_id"]] = {"n": r["n"], "last": r["last"]}
+    users = []
+    for u in ctx.auth.users():
+        uid = u["id"]
+        st = ctx.auth.mfa.status(uid)
+        manage = not (u["role"] == "superadmin" and a["role"] != "superadmin" or u["role"] == "admin" and a["role"] != "superadmin" and uid != a["id"])
+        users.append({"id": uid, "username": u["username"], "display_name": u.get("display_name") or "", "role": u["role"],
+                      "disabled": bool(u.get("disabled")), "last_login": u.get("last_login"),
+                      "totp": st["totp"], "active": st["active"], "recovery_left": st["recovery_left"], "mail_pw_off": st["mail_pw_off"],
+                      "passkeys": [{k: p[k] for k in ("id", "name", "created_at", "last_used", "passkey", "synced")} for p in st["passkeys"]],
+                      "app_passwords": [{k: p[k] for k in ("id", "name", "hint", "created_at", "last_used", "last_proto")} for p in st["app_passwords"]],
+                      "oauth": fmoauth.grants(ctx.db, uid), "code_locked": ctx.auth.mfa.code_locked(uid),
+                      "sessions": sess.get(uid, {}).get("n", 0), "missing": _mfa_missing(u), "manage": manage})
+    n = len(users)
+    on = sum(1 for u in users if u["active"])
+    admins = [u for u in users if u["role"] in ADMIN_ROLES]
+    stats = {"users": n, "active": on, "percent": round(100 * on / n) if n else 0, "totp": sum(1 for u in users if u["totp"]),
+             "passkeys": sum(len(u["passkeys"]) for u in users), "app_passwords": sum(len(u["app_passwords"]) for u in users),
+             "oauth": sum(len(u["oauth"]) for u in users), "admins": len(admins), "admins_active": sum(1 for u in admins if u["active"]),
+             "locked": sum(1 for u in users if u["code_locked"]), "low_recovery": sum(1 for u in users if u["active"] and u["recovery_left"] < 3)}
+    marks = ",".join("?" * len(_MFA_EVENTS))
+    events = [dict(r) for r in ctx.db.q(f"SELECT * FROM audit WHERE action IN ({marks}) ORDER BY id DESC LIMIT 100", _MFA_EVENTS)]
+    return {"policy": ctx.settings.get("auth.mfa_required") or "off", "notify": bool(ctx.settings.get("auth.notify")),
+            "stats": stats, "users": users, "events": events}
+
+
+@app.delete("/api/admin/users/{uid}/passkeys/{kid}")
+async def admin_mfa_passkey(request: Request, uid: int, kid: str):
+    a, row = _mfa_target(request, uid)
+    try:
+        ctx.auth.mfa.passkey_delete(uid, kid)
+    except fmfa.MFAError as e:
+        raise HTTPError(404, str(e))
+    _DAV_AUTH.clear()
+    ctx.auth.audit("mfa_admin_passkey_removed", a["username"], f"{row[0]['username']}: {kid[:12]}", ip_of(request))
+    _sec_notify(uid, "admin_changed", f"{a['username']}: Passkey entfernt", ip_of(request))
+    _mail_users_changed()                              # the last key gone → the password works for mail programs again
+    return {"ok": True}
+
+
+@app.delete("/api/admin/users/{uid}/app-passwords/{pid}")
+async def admin_mfa_app_password(request: Request, uid: int, pid: int):
+    a, row = _mfa_target(request, uid)
+    try:
+        ctx.auth.mfa.app_password_delete(uid, pid)
+    except fmfa.MFAError as e:
+        raise HTTPError(404, str(e))
+    _DAV_AUTH.clear()
+    ctx.auth.audit("mfa_admin_app_password_removed", a["username"], f"{row[0]['username']}: {pid}", ip_of(request))
+    _sec_notify(uid, "admin_changed", f"{a['username']}: App-Passwort gelöscht", ip_of(request))
+    _mail_users_changed()
+    return {"ok": True}
+
+
+@app.delete("/api/admin/users/{uid}/oauth/{gid}")
+async def admin_mfa_oauth(request: Request, uid: int, gid: int):
+    a, row = _mfa_target(request, uid)
+    if not fmoauth.revoke_user_grant(ctx.db, uid, gid):
+        raise HTTPError(404, "Unknown connection.")
+    _DAV_AUTH.clear()
+    ctx.auth.audit("mfa_admin_oauth_removed", a["username"], f"{row[0]['username']}: {gid}", ip_of(request))
+    _sec_notify(uid, "admin_changed", f"{a['username']}: OAuth-Verbindung beendet", ip_of(request))
+    return {"ok": True}
+
+
+@app.post("/api/admin/users/{uid}/mfa-unlock")
+async def admin_mfa_unlock(request: Request, uid: int):
+    """Codes locked after many wrong ones – the admin knows it was the user: unlock now instead of in 15 minutes."""
+    a, row = _mfa_target(request, uid)
+    ctx.auth.mfa.code_unlock(uid)
+    ctx.auth.audit("mfa_admin_unlocked", a["username"], row[0]["username"], ip_of(request))
+    return {"ok": True}
+
+
+@app.post("/api/admin/users/{uid}/mail-pw-unlock")
+async def admin_mfa_mail_pw(request: Request, uid: int):
+    """The password works again for mail programs (the user locked it and has no app password at hand)."""
+    a, row = _mfa_target(request, uid)
+    ctx.auth.mfa.set_mail_pw_off(uid, False)
+    _DAV_AUTH.clear()
+    ctx.auth.audit("mfa_admin_mail_pw_unlocked", a["username"], row[0]["username"], ip_of(request))
+    _sec_notify(uid, "mail_pw_unlocked", ip=ip_of(request))
+    _mail_users_changed()
+    return {"ok": True}
+
+
+@app.delete("/api/admin/users/{uid}/sessions")
+async def admin_mfa_sessions(request: Request, uid: int):
+    """Sign the user out everywhere (not the admin's own current login)."""
+    a, row = _mfa_target(request, uid)
+    n = _end_other_sessions(request, uid)
+    ctx.auth.audit("mfa_admin_sessions_ended", a["username"], f"{row[0]['username']} ({n})", ip_of(request))
+    return {"ok": True, "ended": n}
 
 
 # ---------------------------------------------------------------- 2.58: confirm with the password, own logins

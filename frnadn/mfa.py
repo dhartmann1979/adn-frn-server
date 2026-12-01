@@ -121,6 +121,10 @@ class MFA:
             self._code_fails.pop(uid, None)
         return len(recent) >= CODE_FAILS
 
+    def code_unlock(self, uid: int) -> None:
+        """2.60: admin – the wrong codes were the user's own, codes work again at once."""
+        self._code_fails.pop(uid, None)
+
     def code_failed(self, uid: int) -> bool:
         """Count a wrong code → True exactly when the account gets locked by this one."""
         was = self.code_locked(uid)

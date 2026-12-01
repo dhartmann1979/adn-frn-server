@@ -2,6 +2,36 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.60.0 – 2026-12-01
+
+### 🛡️ 2FA-Verwaltung im Adminpanel
+
+Neue Seite *Admin → 👥 Benutzer & Zugang → 🛡️ 2FA & Anmeldung*. **Zwei-Faktor-Anmeldung bleibt freiwillig** – die Pflicht steht ab Werk
+auf *Niemand* und ändert sich nur, wenn ein Admin sie selbst einschaltet.
+
+- **Übersicht:** Benutzer mit 2FA (Anzahl und Anteil), Admins mit 2FA, Authenticator-Apps, Passkeys, App-Passwörter und
+  OAuth-Verbindungen; Hinweise bei gesperrten Codes und bei weniger als 3 übrigen Wiederherstellungscodes.
+- **⚙️ Regeln** direkt auf der Seite: *Zwei-Faktor-Anmeldung Pflicht* (Niemand / Admins / Alle) und *Sicherheits-Mails*. Wer eine Pflicht
+  einschaltet, sieht vorher, wie viele Benutzer noch keinen zweiten Faktor haben.
+- **👥 Benutzer-Tabelle:** zweiter Faktor (📱 App, 🔑 Passkeys), übrige Codes, Mailprogramme (🔐 App-Passwörter, 🔗 OAuth,
+  ✉️🔒 Passwort gesperrt), aktive Anmeldungen, letzte Anmeldung. Filter *Mit 2FA*, *Ohne 2FA*, *Admins ohne 2FA*, *Code-Sperre*,
+  *Mailprogramme* und Suche.
+- **Details je Benutzer – Helpdesk:** einzelnen Passkey entfernen, App-Passwort löschen, OAuth-Verbindung beenden, Code-Sperre aufheben,
+  Passwort für Mailprogramme wieder erlauben, überall abmelden, 2FA zurücksetzen. Die eigene Anmeldung des Admins bleibt dabei bestehen.
+- **📜 Letzte Ereignisse:** falsche Codes, Sperren, Faktoren an/aus, Passkeys, Wiederherstellungscodes, Admin-Eingriffe.
+- **Rechte** wie bei *Benutzer*: Admins ändern normale Benutzer und sich selbst, nur der Superadmin auch Admins. Jeder Eingriff steht im
+  Protokoll (`mfa_admin_*`) und schickt – wenn eingeschaltet – eine Sicherheits-Mail an den Benutzer. Geheimnisse zeigt die Seite nie.
+- Neue Schnittstellen: `GET /api/admin/mfa`, `DELETE /api/admin/users/{id}/passkeys/{key}`, `…/app-passwords/{id}`, `…/oauth/{id}`,
+  `…/sessions`, `POST …/mfa-unlock`, `…/mail-pw-unlock`.
+- Keine neuen Tabellen oder Einstellungen – der Master-Backup-Abgleich bleibt unverändert.
+
+### Tests und Doku
+
+- Neue Tests `tests/test_admin_mfa.py`: 2FA ab Werk freiwillig, Übersicht ohne Geheimnisse, App-Passwort/OAuth entfernen,
+  Code-Sperre aufheben, überall abmelden (eigene Anmeldung bleibt), Rechte Admin/Superadmin/Benutzer.
+- `docs/de/sicherheit.md`: Abschnitt *2FA-Verwaltung im Adminpanel*; `docs/de/anleitungen.md`: neue Anleitung
+  *2FA der Benutzer im Adminpanel verwalten*, *Handy verloren* und *2FA vorschreiben* angepasst. Neue Bildschirmfotos (erfundene Demo-Daten).
+
 ## 2.59.0 – 2026-12-01
 
 ### ⚡ Widgets der Portal-Seite laufen jetzt flüssig live

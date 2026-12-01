@@ -99,18 +99,37 @@ Passkeys gelten für die Domain (z. B. `example.org` mit `www.` und `mail.`) und
 - **Selbst:** Mit einem **Wiederherstellungscode** (statt des App-Codes) oder einem **Passkey** anmelden, dann unter
   *Sicherheit & Anmeldung* die App aus- und neu einschalten, betroffene App-Passwörter und OAuth-Verbindungen löschen und unter
   *💻 Angemeldete Geräte* **Alle anderen abmelden**.
-- **Kein Code mehr da:** Ein Admin öffnet *Admin → 👥 Benutzer* und klickt **2FA zurücksetzen**. Das entfernt Faktoren, Passkeys,
+- **Kein Code mehr da:** Ein Admin öffnet *Admin → 👥 Benutzer & Zugang → 🛡️ 2FA & Anmeldung*, klickt beim Benutzer **Details** und dann **2FA zurücksetzen**. Das entfernt Faktoren, Passkeys,
   App-Passwörter und OAuth-Verbindungen und beendet alle Anmeldungen; danach reicht wieder das Passwort. Der Benutzer bekommt eine Sicherheits-Mail.
 
-<p align="center"><img src="../images/admin-benutzer-2fa.png" alt="2FA zurücksetzen" width="70%"></p>
+<p align="center"><img src="../images/admin-2fa-details.png" alt="Details mit 2FA zurücksetzen" width="70%"></p>
 
 ## 🛡️ Zwei-Faktor-Anmeldung für Admins vorschreiben
 
-1. *Admin → ⚙️ Einstellungen → 🖥️ Dashboard → Zwei-Faktor-Anmeldung Pflicht* auf **Admins** (oder **Alle**) stellen, **Speichern**.
+Ab Werk ist 2FA **freiwillig** (*Niemand*). Nur wenn du es willst:
+
+1. *Admin → 🛡️ 2FA & Anmeldung → ⚙️ Regeln → Zwei-Faktor-Anmeldung Pflicht* auf **Admins** (oder **Alle**) stellen, **Speichern**.
+   Die Seite sagt vorher, wie viele Benutzer noch keinen zweiten Faktor haben.
 2. Wer noch keinen zweiten Faktor hat, sieht beim nächsten Öffnen zuerst *Sicherheit & Anmeldung* mit einem Hinweis. Der
    Adminbereich (bei *Alle* auch der Webmailer) öffnet sich erst danach.
 
 <p align="center"><img src="../images/admin-2fa-pflicht.png" alt="Einstellung" width="60%"></p>
+
+## 🛡️ 2FA der Benutzer im Adminpanel verwalten
+
+1. *⚙️ Admin → 👥 Benutzer & Zugang → 🛡️ 2FA & Anmeldung* öffnen. Oben steht, wie viele Benutzer (und Admins) 2FA nutzen.
+2. Mit den Filtern oben in der Tabelle eingrenzen, z. B. **Ohne 2FA** oder **Admins ohne 2FA** – oder nach Namen suchen.
+
+<p align="center"><img src="../images/admin-2fa-filter.png" alt="Filter Ohne 2FA" width="80%"></p>
+
+3. **Details** beim Benutzer zeigt Authenticator-App, Passkeys, Wiederherstellungscodes, App-Passwörter, OAuth-Verbindungen und Anmeldungen.
+4. Typische Fälle:
+   - *„Mein altes Handy hat noch ein App-Passwort“* → **Löschen** beim App-Passwort.
+   - *„Ich habe mich zehnmal vertippt“* → **Sperre aufheben** (sonst geht es nach 15 Minuten von selbst wieder).
+   - *„Ich war in einem fremden Browser angemeldet“* → **Überall abmelden**.
+   - *„Handy und Schlüssel weg“* → **2FA zurücksetzen** und bestätigen.
+
+Der Benutzer bekommt bei jedem Eingriff eine Sicherheits-Mail; im Abschnitt *📜 Letzte Ereignisse* steht, wer was gemacht hat.
 
 ## 🔐 Weiteren Admin anlegen
 

@@ -80,7 +80,7 @@ erneut eingegeben werden. Das Anmeldefenster hat zusätzlich **🔑 Mit Passkey 
 
 <p align="center"><img src="../images/login-passkey-knopf.png" alt="Anmeldefenster mit Passkey-Knopf" width="45%"> <img src="../images/login-zweiter-schritt.png" alt="Zweiter Schritt der Anmeldung" width="45%"></p>
 
-**Handy verloren, kein Code mehr?** Ein Admin setzt unter *Admin → 👥 Benutzer* mit **2FA zurücksetzen** alle Faktoren, Passkeys,
+**Handy verloren, kein Code mehr?** Ein Admin setzt unter *Admin → 👥 Benutzer* oder *🛡️ 2FA & Anmeldung* (seit 2.60) mit **2FA zurücksetzen** alle Faktoren, Passkeys,
 App-Passwörter und OAuth-Verbindungen des Benutzers zurück (Admins nur durch den Superadmin; steht im Protokoll). Die Spalte
 **2FA** zeigt je Benutzer 🛡️ (aktiv), 📱 (App), 🔑 (Passkeys).
 
@@ -111,7 +111,7 @@ App-Passwörter und OAuth-Verbindungen des Benutzers zurück (Admins nur durch d
 
 #### 🛡️ Zwei-Faktor-Anmeldung als Pflicht
 
-Unter *Admin → ⚙️ Einstellungen → 🖥️ Dashboard* legt **Zwei-Faktor-Anmeldung Pflicht** fest, wer einen zweiten Faktor braucht:
+Unter *Admin → ⚙️ Einstellungen → 🖥️ Dashboard* (seit 2.60 auch unter *🛡️ 2FA & Anmeldung*) legt **Zwei-Faktor-Anmeldung Pflicht** fest, wer einen zweiten Faktor braucht:
 
 | Wert | Wirkung |
 |---|---|
@@ -135,6 +135,36 @@ Ist N8 Mail eingerichtet, bekommt jeder Benutzer eine Mail ins **eigene Postfach
 - jemand 10-mal einen falschen Code eingibt (das Passwort war dann richtig – sofort ändern!).
 
 Abschaltbar mit *Sicherheits-Mails* in derselben Einstellungsgruppe.
+
+#### 🛡️ 2FA-Verwaltung im Adminpanel (seit 2.60)
+
+*Admin → 👥 Benutzer & Zugang → 🛡️ 2FA & Anmeldung* zeigt auf einer Seite, wie die Konten geschützt sind – **2FA bleibt dabei
+freiwillig**, die Pflicht ist ab Werk aus (*Niemand*).
+
+<img src="../images/admin-2fa-uebersicht.png" alt="Admin: 2FA & Anmeldung" width="55%" align="right">
+
+- **Zahlen:** Benutzer mit 2FA (Anteil), Admins mit 2FA, Authenticator-Apps und Passkeys, App-Passwörter und OAuth-Verbindungen.
+  Hinweise bei gesperrten Codes und wenn jemand weniger als 3 Wiederherstellungscodes übrig hat.
+- **⚙️ Regeln:** *Zwei-Faktor-Anmeldung Pflicht* (Niemand / Admins / Alle) und *Sicherheits-Mails* direkt hier. Vor dem Einschalten einer
+  Pflicht sagt die Seite, wie viele Benutzer noch keinen zweiten Faktor haben.
+- **👥 Benutzer:** Tabelle mit zweitem Faktor (📱 App, 🔑 Passkeys), übrigen Codes, Mailprogrammen (🔐 App-Passwörter, 🔗 OAuth,
+  ✉️🔒 Passwort gesperrt), aktiven Anmeldungen und letzter Anmeldung. Filter *Mit 2FA*, *Ohne 2FA*, *Admins ohne 2FA*, *Code-Sperre*,
+  *Mailprogramme* und Suche.
+- **Details** je Benutzer – die Helpdesk-Knöpfe:
+  - einzelnen **Passkey entfernen**, **App-Passwort löschen**, **OAuth-Verbindung beenden** (statt gleich alles zurückzusetzen),
+  - **Code-Sperre aufheben** (10 falsche Codes – wenn es der Benutzer selbst war),
+  - **Passwort für Mailprogramme wieder erlauben**,
+  - **Überall abmelden**,
+  - **2FA zurücksetzen** (Handy und Schlüssel verloren).
+- **📜 Letzte Ereignisse:** falsche Codes, Sperren, Faktoren an/aus, Passkeys, Admin-Eingriffe – mit Zeit, Wer und Adresse.
+
+<br clear="right">
+
+Rechte wie bei *Benutzer*: Admins ändern normale Benutzer und sich selbst, nur der Superadmin auch andere Admins (andere Admins
+sehen sie, aber ohne Knöpfe). Jeder Eingriff steht im Protokoll und löst – wenn eingeschaltet – eine Sicherheits-Mail an den Benutzer aus.
+Geheimnisse (Code-Schlüssel, Passwort-Hashes) zeigt die Seite nie.
+
+<p align="center"><img src="../images/admin-2fa-details.png" alt="Details eines Benutzers" width="58%"> <img src="../images/admin-2fa-reset.png" alt="2FA zurücksetzen" width="38%"></p>
 
 #### Was es bewusst nicht gibt
 
