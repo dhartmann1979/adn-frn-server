@@ -3,6 +3,12 @@
 N8Kit.i18n.add({
     base: 'en',
     de: {
+        // 2.58: 🛡️ two-factor login as a rule, security mails
+        'Two-factor login required': 'Zwei-Faktor-Anmeldung Pflicht', 'Nobody (everybody may)': 'Niemand (alle dürfen)', 'Admins': 'Admins', 'Everybody': 'Alle',
+        'Who must use an authenticator app or a passkey. Without it the admin area stays closed (admins) or the account shows the setup first (everybody)': 'Wer eine Authenticator-App oder einen Passkey nutzen muss. Ohne bleibt der Adminbereich zu (Admins) bzw. das Konto zeigt zuerst die Einrichtung (alle)',
+        'Security mails': 'Sicherheits-Mails',
+        'With N8 Mail: users get a mail into their own mailbox when two-factor login, passkeys, app passwords or OAuth connections change, and when somebody enters many wrong codes': 'Mit N8 Mail: Benutzer bekommen eine Mail ins eigene Postfach, wenn sich Zwei-Faktor-Anmeldung, Passkeys, App-Passwörter oder OAuth-Verbindungen ändern und wenn jemand viele falsche Codes eingibt',
+        'Two-factor login is required for admins – please set it up under 🛡️ Security & login.': 'Für Admins ist die Zwei-Faktor-Anmeldung Pflicht – bitte unter 🛡️ Sicherheit & Anmeldung einrichten.',
         // 2.57: 🛡️ two-factor login, passkeys (account-security.js, admin users)
         'Security & login': 'Sicherheit & Anmeldung', 'Two-factor login is on': 'Zwei-Faktor-Anmeldung ist an', 'authenticator app': 'Authenticator-App',
         'passkey(s)': 'Passkey(s)', 'password locked for mail programs': 'Passwort für Mailprogramme gesperrt', 'Reset 2FA': '2FA zurücksetzen',

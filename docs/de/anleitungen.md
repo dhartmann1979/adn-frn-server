@@ -65,6 +65,53 @@ beim Portal (`POST /api/n8/hello`), ohne dass sich an der FRN-Anmeldung etwas ä
 *Konto & Server → Profile & Server → Am Server als N8-Client erkennbar sein* abschalten. Technik und Prüfungen:
 [Dashboard → Rollen und N8-Client](dashboard.md#-rollen-und--n8-client-seit-246).
 
+## 🛡️ Konto mit Zwei-Faktor-Anmeldung schützen
+
+1. Oben rechts auf **Avatar ▾ → 🛡️ Sicherheit & Anmeldung**.
+2. **📱 Authenticator-App → Einrichten.** Liegt die Anmeldung länger als 10 Minuten zurück, fragt das Fenster zuerst nach dem Passwort.
+3. QR-Code mit der App scannen (Aegis, 2FAS, Google/Microsoft Authenticator, Bitwarden …), den 6-stelligen Code eingeben, **Einschalten**.
+4. Die **10 Wiederherstellungscodes** kopieren oder als Datei sichern – sie erscheinen nur einmal. Andere Browser-Anmeldungen enden jetzt.
+5. Ab sofort fragt die Anmeldung nach dem Passwort nach dem Code.
+
+<p align="center"><img src="../images/sicherheit-totp-qr.png" alt="QR-Code scannen" width="45%"> <img src="../images/sicherheit-wiederherstellung.png" alt="Wiederherstellungscodes sichern" width="45%"></p>
+
+## 🔑 Mit Passkey anmelden (ohne Passwort)
+
+1. **🛡️ Sicherheit & Anmeldung → Passkeys & Sicherheitsschlüssel**, einen Namen eingeben („iPhone“, „YubiKey“), **➕ Hinzufügen**.
+2. Der Browser fragt nach Fingerabdruck, Gesicht, PIN oder dem Schlüssel – bestätigen.
+3. Beim nächsten Mal im Anmeldefenster **🔑 Mit Passkey anmelden** – oder einfach ins Feld *Benutzername* tippen und den
+   vorgeschlagenen Passkey wählen. Name und Passwort braucht es dann nicht.
+
+Passkeys gelten für die Domain (z. B. `example.org` mit `www.` und `mail.`) und gehen nur über HTTPS.
+
+## 📨 Handy oder Mailprogramm mit App-Passwort einrichten
+
+1. **🛡️ Sicherheit & Anmeldung → App-Passwörter**, Namen eingeben („iPhone Mail“), **➕ Erzeugen** (ggf. vorher mit dem Passwort bestätigen).
+2. Das angezeigte Passwort `abcd-efgh-ijkl-mnop` im Mailprogramm als **Passwort** eintragen, Benutzername ist die Mailadresse.
+   Server und Ports wie unter [E-Mail → Mailprogramme](email.md#-mailprogramme).
+3. Gerät weg? Das App-Passwort in der Liste löschen – nur dieses Gerät verliert den Zugang.
+4. Tipp: Mit eingeschalteter 2FA **Passwort für Mailprogramme sperren** – dann reicht ein gestohlenes Passwort nicht mehr fürs Postfach.
+
+<p align="center"><img src="../images/sicherheit-bestaetigen.png" alt="Mit Passwort bestätigen" width="45%"> <img src="../images/sicherheit-app-passwort.png" alt="Neues App-Passwort" width="45%"></p>
+
+## 📵 Handy verloren – was tun?
+
+- **Selbst:** Mit einem **Wiederherstellungscode** (statt des App-Codes) oder einem **Passkey** anmelden, dann unter
+  *Sicherheit & Anmeldung* die App aus- und neu einschalten, betroffene App-Passwörter und OAuth-Verbindungen löschen und unter
+  *💻 Angemeldete Geräte* **Alle anderen abmelden**.
+- **Kein Code mehr da:** Ein Admin öffnet *Admin → 👥 Benutzer* und klickt **2FA zurücksetzen**. Das entfernt Faktoren, Passkeys,
+  App-Passwörter und OAuth-Verbindungen und beendet alle Anmeldungen; danach reicht wieder das Passwort. Der Benutzer bekommt eine Sicherheits-Mail.
+
+<p align="center"><img src="../images/admin-benutzer-2fa.png" alt="2FA zurücksetzen" width="70%"></p>
+
+## 🛡️ Zwei-Faktor-Anmeldung für Admins vorschreiben
+
+1. *Admin → ⚙️ Einstellungen → 🖥️ Dashboard → Zwei-Faktor-Anmeldung Pflicht* auf **Admins** (oder **Alle**) stellen, **Speichern**.
+2. Wer noch keinen zweiten Faktor hat, sieht beim nächsten Öffnen zuerst *Sicherheit & Anmeldung* mit einem Hinweis. Der
+   Adminbereich (bei *Alle* auch der Webmailer) öffnet sich erst danach.
+
+<p align="center"><img src="../images/admin-2fa-pflicht.png" alt="Einstellung" width="60%"></p>
+
 ## 🔐 Weiteren Admin anlegen
 
 Nur der Superadmin: **⚙️ Admin → 👥 Benutzer & Zugang → 👥 Benutzer → ＋ Benutzer anlegen**, Rolle *Admin*. Passwörter haben mindestens 10 Zeichen. Rollen im Überblick: [Admin-Portal → Rollen](adminbereich.md#rollen).

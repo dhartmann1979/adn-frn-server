@@ -2,6 +2,53 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.58.0 – 2026-12-01
+
+### 🔒 Sicherheitsprüfung der Anmeldung und von N8 Mail
+
+Die Anmeldung (Passwort, 2FA, Passkeys) und alle Wege ins Postfach (Webmailer, IMAP/SMTP, ActiveSync, EWS, DAV, OAuth) wurden
+geprüft – auf Sicherheit, Stabilität und Fehler. Gefunden und behoben:
+
+- **Code-Raten über viele Adressen:** Wer das Passwort kennt, konnte sich immer neue Anmelde-Tickets holen (je 5 Versuche) und von
+  wechselnden IP-Adressen Codes raten. Jetzt zählt auch **jedes Konto**: 10 falsche Codes in 15 Minuten sperren die Codes für 15 Minuten
+  (Passkeys gehen weiter), Eintrag im Protokoll (`login_2fa_locked`) und eine Sicherheits-Mail an den Benutzer.
+- **OAuth-Code oder Refresh-Token doppelt einlösbar:** Zwei gleichzeitige Anfragen konnten beide Tokens bekommen. Das Einlösen ist
+  jetzt ein einziger Datenbankschritt – die zweite Anfrage gilt als Wiederverwendung und beendet die Verbindung.
+- **Admin „2FA zurücksetzen“** ließ App-Passwörter und OAuth-Verbindungen bestehen, obwohl die Doku es anders sagte – jetzt wird
+  alles entfernt, was das verlorene Handy hatte.
+- **Abmelden einer OAuth-Verbindung** wirkte bei Programmen, die das Token als Passwort schicken, erst nach bis zu 5 Minuten
+  (Zwischenspeicher). Jetzt sofort; der Zwischenspeicher leert sich auch bei jeder Benutzer- oder Passwortänderung.
+- **Kaputte Antworten eines Sicherheitsschlüssels** (falsche Typen, CBOR mit Liste als Schlüssel, ungültiger Text) führten zu
+  Serverfehler 500 – jetzt eine klare Meldung. **Riesige RSA-Schlüssel** (Rechenlast) werden abgelehnt (2048–4096 Bit).
+- **Flut von Passkey-Anfragen** konnte offene Anmeldungen verdrängen: höchstens 30 je Minute und Adresse. Offene OAuth-Anmeldungen
+  werden bei zu vielen nicht mehr alle verworfen, sondern nur die ältesten.
+
+### 🛡️ Neu – was zu einer zeitgemäßen Anmeldung noch fehlte
+
+- **Mit Passwort bestätigen („Sudo-Modus“):** Authenticator-App einrichten, Passkey hinzufügen und App-Passwort erzeugen verlangen das
+  Passwort erneut, wenn die Anmeldung älter als 10 Minuten ist. Ein gestohlenes Sitzungs-Cookie reicht nicht mehr, um sich einzunisten.
+- **Erster zweiter Faktor beendet alle anderen Anmeldungen** des Kontos.
+- **💻 Angemeldete Geräte** im Fenster *Sicherheit & Anmeldung*: Browser, System, Adresse, seit wann – einzeln oder *Alle anderen abmelden*.
+- **🛡️ Zwei-Faktor-Anmeldung als Pflicht** (Einstellung *Zwei-Faktor-Anmeldung Pflicht*: niemand / Admins / alle). Ohne zweiten Faktor
+  bleibt der Adminbereich (bzw. auch der Webmailer) zu, und nach der Anmeldung öffnet sich zuerst die Einrichtung mit Hinweis.
+- **🔔 Sicherheits-Mails** ins eigene Postfach bei jeder Änderung an 2FA, Passkeys, Wiederherstellungscodes, App-Passwörtern,
+  OAuth-Verbindungen und der Passwort-Sperre, beim Admin-Zurücksetzen und bei vielen falschen Codes (Einstellung *Sicherheits-Mails*, Standard an).
+- **🔑 Passkey-Vorschläge im Feld Benutzername** (WebAuthn „Conditional UI“) – im Dashboard, im Webmailer und im Portal.
+
+### ✅ Geprüft
+
+- **Echter Dovecot 2.3.21** mit der erzeugten Konfiguration: IMAP-Anmeldung mit App-Passwort, `XOAUTH2` und `OAUTHBEARER` klappt,
+  ungültige Tokens und Tokens anderer Benutzer werden abgelehnt.
+- Neue Tests `tests/test_mfa_hardening.py`: Code-Sperre pro Konto, Passwort-Bestätigung, Geräteliste, Pflicht für Admins/alle,
+  Sicherheits-Mail, OAuth-Codes nur einmal, Admin-Reset entfernt App-Passwörter und OAuth, kaputte Schlüssel-Antworten.
+  Gesamt: 291 Tests bestanden.
+
+### Doku
+
+- `docs/de/sicherheit.md`: Härtung, 2FA-Pflicht, Sicherheits-Mails, was es bewusst nicht gibt (SMS, „Gerät vertrauen“, SCRAM, Leak-Prüfung).
+- `docs/de/anleitungen.md`: neue Anleitungen – 2FA einrichten, Passkey, App-Passwort fürs Handy, Handy verloren, 2FA vorschreiben.
+- `docs/de/email.md`: Dovecot-Test, OAuth-Einmal-Einlösung. Neue Bildschirmfotos (erfundene Demo-Daten).
+
 ## 2.57.0 – 2026-11-30
 
 ### 🛡️ Zwei-Faktor-Anmeldung und 🔑 Passkeys (FIDO2/WebAuthn)

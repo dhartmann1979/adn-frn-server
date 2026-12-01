@@ -180,11 +180,10 @@ def token(db, f: Dict[str, str]) -> Dict[str, Any]:
         if not r:
             raise OAuthError("invalid_grant", "Unknown code.")
         row, d = r[0], json.loads(r[0]["data"])
-        if row["used"]:
-            if row["grant_id"]:
+        if row["used"] or not db.x("UPDATE mail_oauth_tokens SET used = 1 WHERE hash = ? AND used = 0", (row["hash"],)).rowcount:
+            if row["grant_id"]:                                 # 2.58: atomic – two parallel requests never both get tokens
                 revoke_grant(db, row["grant_id"])
             raise OAuthError("invalid_grant", "Code already used.")
-        db.x("UPDATE mail_oauth_tokens SET used = 1 WHERE hash = ?", (row["hash"],))
         if row["expires_at"] < now:
             raise OAuthError("invalid_grant", "Code expired.")
         if cid and cid != row["client_id"]:
@@ -209,7 +208,7 @@ def token(db, f: Dict[str, str]) -> Dict[str, Any]:
         if not r:
             raise OAuthError("invalid_grant", "Unknown refresh token.")
         row = r[0]
-        if row["used"]:
+        if row["used"] or not db.x("UPDATE mail_oauth_tokens SET used = 1 WHERE hash = ? AND used = 0", (row["hash"],)).rowcount:
             revoke_grant(db, row["grant_id"])
             raise OAuthError("invalid_grant", "Refresh token already used – the connection was ended for safety.")
         if cid and cid != row["client_id"]:
@@ -217,7 +216,6 @@ def token(db, f: Dict[str, str]) -> Dict[str, Any]:
         g = db.q("SELECT * FROM mail_oauth_grants WHERE id = ?", (row["grant_id"],))
         if not g or row["expires_at"] < now or g[0]["expires_at"] < now or not _user_ok(db, g[0]["user_id"]):
             raise OAuthError("invalid_grant", "Connection ended or expired – please log in again.")
-        db.x("UPDATE mail_oauth_tokens SET used = 1 WHERE hash = ?", (row["hash"],))
         db.x("DELETE FROM mail_oauth_tokens WHERE grant_id = ? AND kind = 'access' AND expires_at < ?", (row["grant_id"], now))
         db.x("DELETE FROM mail_oauth_tokens WHERE grant_id = ? AND kind = 'refresh' AND used = 1 AND created_at < ?",
              (row["grant_id"], now - 7 * 86400))
@@ -263,6 +261,14 @@ def grants(db, uid: int) -> List[Dict[str, Any]]:
         out.append({"id": g["id"], "client": c["name"], "client_id": g["client_id"], "created_at": g["created_at"],
                     "expires_at": g["expires_at"], "last_used": g["last_used"], "last_proto": g["last_proto"]})
     return out
+
+
+def revoke_user_all(db, uid: int) -> int:
+    """2.58: end every OAuth connection of a user (admin reset after a lost phone)."""
+    ids = [g["id"] for g in db.q("SELECT id FROM mail_oauth_grants WHERE user_id = ?", (uid,))]
+    for gid in ids:
+        revoke_grant(db, gid)
+    return len(ids)
 
 
 def revoke_user_grant(db, uid: int, gid: int) -> bool:

@@ -3,7 +3,7 @@
  * Uses the helpers of app.js (api, modal, closeModal, toast, esc, S) and n8-auth.js. German base, English below. */
 'use strict';
 
-const SEC = { d: null, view: 'main', setup: null, codes: null, newApp: null, ask: null };
+const SEC = { d: null, view: 'main', setup: null, codes: null, newApp: null, ask: null, sessions: [] };
 const secT = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
 const secAgo = ts => ts ? fmtDate(ts) : secT('nie');
 
@@ -13,8 +13,26 @@ async function openSecurity() {
     await secLoad();
 }
 async function secLoad() {
-    try { SEC.d = await api('GET', '/api/account/security'); } catch (e) { toast(e.message, true); return; }
+    try {
+        const [d, ss] = await Promise.all([api('GET', '/api/account/security'), api('GET', '/api/account/sessions').catch(() => ({ sessions: [] }))]);
+        SEC.d = d; SEC.sessions = ss.sessions || [];
+        if (d.active && S.me && S.me.mfa_setup) S.me.mfa_setup = false;      // rule fulfilled
+    } catch (e) { toast(e.message, true); return; }
     secRender();
+}
+// 2.58: what adds a way into the account asks for the password again (unless the login is younger than 10 minutes)
+async function secGuard(fn) {
+    try { return await fn(); }
+    catch (e) {
+        if (e.status === 428) { SEC.ask = { what: 'confirm', retry: fn }; secRender(); return; }
+        throw e;
+    }
+}
+function secUA(ua) {
+    ua = ua || '';
+    const b = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : (ua.split(/[ /]/)[0] || '?');
+    const os = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+    return b + (os ? ' · ' + os : '');
 }
 function secRender() {
     const d = SEC.d;
@@ -31,7 +49,9 @@ function secRender() {
 }
 function secMainView(d) {
     const pk = d.passkeys || [], on = d.active;
+    const ss = SEC.sessions || [];
     return `<h2>🛡️ Sicherheit & Anmeldung</h2>
+    ${S.me && S.me.mfa_setup && !on ? `<div class="notice-box">🛡️ ${esc(secT('Für dein Konto ist die Zwei-Faktor-Anmeldung Pflicht. Richte eine Authenticator-App oder einen Passkey ein – danach geht alles wie gewohnt.'))}</div>` : ''}
     <div class="sec-hero ${on ? 'on' : ''}"><div class="sec-shield" aria-hidden="true">${on ? '🛡️' : '🔓'}</div><div>
         <b>${on ? 'Zwei-Faktor-Anmeldung ist an' : 'Zwei-Faktor-Anmeldung ist aus'}</b>
         <div class="dim">${on ? 'Nach dem Passwort fragt die Anmeldung nach dem Code der App oder deinem Sicherheitsschlüssel.' : 'Schütze dein Konto und dein Postfach mit einer Authenticator-App oder einem Passkey.'}</div></div></div>
@@ -82,7 +102,19 @@ function secMainView(d) {
     <section class="sec-card ${on ? '' : 'off'}"><div class="sec-head"><span class="sec-ic">🚫</span><div><h3>Passwort für Mailprogramme sperren</h3>
         <div class="dim">${on ? 'An: IMAP, SMTP, ActiveSync, EWS und CalDAV/CardDAV nehmen nur noch App-Passwörter und OAuth – wer dein Passwort kennt, kommt nicht ans Postfach.' : 'Geht, sobald die Zwei-Faktor-Anmeldung an ist.'}</div></div>
         <label class="switch"><input type="checkbox" ${d.mail_pw_off ? 'checked' : ''} ${on ? '' : 'disabled'} onchange="secMailPw(this)"><span></span></label></div></section>` : ''}
+    <h3 class="sec-sub">💻 Angemeldete Geräte</h3>
+    <section class="sec-card"><div class="sec-head"><span class="sec-ic">💻</span><div><h3>Anmeldungen im Browser</h3>
+        <div class="dim">Wo du gerade angemeldet bist. Unbekanntes Gerät? Abmelden und das Passwort ändern.</div></div>
+        <span class="pill ${ss.length ? 'ok' : ''}">${ss.length}</span></div>
+        ${ss.length ? `<div class="sec-list">${ss.map(x => `<div class="sec-row"><span class="sec-kic">${x.current ? '🟢' : '💻'}</span><div class="sec-grow">
+            <b>${esc(secUA(x.user_agent))}</b> ${x.current ? `<span class="pill ok">${esc(secT('dieses Gerät'))}</span>` : ''}
+            <div class="dim small">${esc(x.ip || '')} · seit ${fmtDate(x.created_at)}</div></div>
+            ${x.current ? '' : `<button class="btn small" onclick="secEndSession('${esc(x.id)}')">Abmelden</button>`}</div>`).join('')}</div>` : ''}
+        ${ss.length > 1 ? `<div class="actions"><button class="btn small" onclick="secEndSession('others')">Alle anderen abmelden</button></div>` : ''}</section>
     <div class="actions"><button class="btn" onclick="closeModal()">Schließen</button></div>`;
+}
+async function secEndSession(id) {
+    try { const r = await api('DELETE', `/api/account/sessions/${id}`); toast(`${r.ended} ${secT('abgemeldet')}`); secLoad(); } catch (e) { toast(e.message, true); }
 }
 function secSetupView() {
     const s = SEC.setup;
@@ -113,6 +145,7 @@ function secAppView() {
 const SEC_ASK = {
     'totp-off': ['Authenticator-App ausschalten', 'Ausschalten'], 'pk-del': ['Schlüssel entfernen', 'Entfernen'],
     'recovery': ['Neue Wiederherstellungscodes', 'Neue Codes'], 'mail-on': ['Passwort für Mailprogramme wieder erlauben', 'Erlauben'],
+    'confirm': ['Mit Passwort bestätigen', 'Weiter'],
 };
 function secAskView() {
     const [title, btn] = SEC_ASK[SEC.ask.what];
@@ -125,6 +158,11 @@ function secAsk(what, arg) { SEC.ask = { what, arg }; secRender(); }
 async function secAskGo(f) {
     const { what, arg } = SEC.ask, password = f.password.value;
     try {
+        if (what === 'confirm') {                     // 2.58: confirmed – the step the user wanted runs again
+            await api('POST', '/api/account/confirm', { password });
+            const retry = SEC.ask.retry; SEC.ask = null; secRender();
+            return await retry();
+        }
         if (what === 'totp-off') await api('POST', '/api/account/totp', { action: 'disable', password });
         if (what === 'pk-del') await api('POST', `/api/account/passkeys/${encodeURIComponent(arg)}`, { delete: true, password });
         if (what === 'mail-on') await api('POST', '/api/account/mail-password', { off: false, password });
@@ -134,20 +172,26 @@ async function secAskGo(f) {
     } catch (e) { $('secErr').textContent = e.message; }
 }
 async function secTotpBegin() {
-    try { SEC.setup = await api('POST', '/api/account/totp', { action: 'begin' }); secRender(); } catch (e) { toast(e.message, true); }
+    try { await secGuard(async () => { SEC.setup = await api('POST', '/api/account/totp', { action: 'begin' }); secRender(); }); }
+    catch (e) { toast(e.message, true); }
 }
 async function secTotpEnable(f) {
     try {
-        const r = await api('POST', '/api/account/totp', { action: 'enable', code: f.code.value });
+        const code = f.code.value;
+        const r = await secGuard(() => api('POST', '/api/account/totp', { action: 'enable', code }));
+        if (!r) return;
         SEC.setup = null; toast('Authenticator-App eingeschaltet');
+        if (r.sessions_ended) toast(`${r.sessions_ended} ${secT('andere Anmeldungen beendet')}`);
         if (r.recovery && r.recovery.length) { SEC.codes = r.recovery; await secLoad(); } else secLoad();
     } catch (e) { $('secErr').textContent = e.message; }
 }
 async function secAddPasskey() {
     const name = ($('secPkName') || {}).value || '';
     try {
-        const r = await N8Auth.createPasskey(name);
+        const r = await secGuard(() => N8Auth.createPasskey(name));
+        if (!r) return;
         toast('Schlüssel hinzugefügt');
+        if (r.sessions_ended) toast(`${r.sessions_ended} ${secT('andere Anmeldungen beendet')}`);
         if (r.recovery && r.recovery.length) SEC.codes = r.recovery;
         await secLoad();
     } catch (e) { toast(e.message, true); }
@@ -159,7 +203,8 @@ async function secRename(id) {
     try { await api('POST', `/api/account/passkeys/${encodeURIComponent(id)}`, { name }); secLoad(); } catch (e) { toast(e.message, true); }
 }
 async function secAppNew() {
-    try { SEC.newApp = await api('POST', '/api/account/app-passwords', { name: ($('secAppName') || {}).value || '' }); secRender(); }
+    const name = ($('secAppName') || {}).value || '';
+    try { await secGuard(async () => { SEC.newApp = await api('POST', '/api/account/app-passwords', { name }); secRender(); }); }
     catch (e) { toast(e.message, true); }
 }
 async function secAppDel(id) {
@@ -219,7 +264,11 @@ if (window.N8Kit && N8Kit.i18n) N8Kit.i18n.add({ base: 'de', en: {
     'Zur Sicherheit bitte dein Passwort eingeben.': 'For safety please enter your password.', 'Passwort': 'Password', 'Gespeichert': 'Saved',
     'Authenticator-App eingeschaltet': 'Authenticator app switched on', 'Schlüssel hinzugefügt': 'Key added', 'Neuer Name': 'New name',
     'App-Passwort gelöscht': 'App password deleted', 'Verbindung beendet': 'Connection ended', 'Passwort für Mailprogramme gesperrt': 'Password for mail programs locked',
-    'Kopiert': 'Copied', 'Zwei-Faktor-Anmeldung von': 'Reset two-factor login of', 'zurücksetzen? Danach reicht wieder das Passwort.': '? Afterwards the password alone works again.',
+    'Kopiert': 'Copied', 'Mit Passwort bestätigen': 'Confirm with your password', 'Weiter': 'Continue',
+    'Angemeldete Geräte': 'Logged-in devices', 'Anmeldungen im Browser': 'Logins in browsers', 'dieses Gerät': 'this device', 'Abmelden': 'Log out',
+    'Wo du gerade angemeldet bist. Unbekanntes Gerät? Abmelden und das Passwort ändern.': 'Where you are logged in right now. Unknown device? Log it out and change the password.',
+    'Alle anderen abmelden': 'Log out all others', 'abgemeldet': 'logged out', 'andere Anmeldungen beendet': 'other logins ended',
+    'Für dein Konto ist die Zwei-Faktor-Anmeldung Pflicht. Richte eine Authenticator-App oder einen Passkey ein – danach geht alles wie gewohnt.': 'Two-factor login is required for your account. Set up an authenticator app or a passkey – then everything works as usual.', 'Zwei-Faktor-Anmeldung von': 'Reset two-factor login of', 'zurücksetzen? Danach reicht wieder das Passwort.': '? Afterwards the password alone works again.',
     'Zurückgesetzt': 'Reset', '2FA': '2FA', '2FA zurücksetzen': 'Reset 2FA',
 } });
 if (window.N8Kit && N8Kit.i18n) N8Kit.i18n.add({ base: 'en', de: {
@@ -227,6 +276,8 @@ if (window.N8Kit && N8Kit.i18n) N8Kit.i18n.add({ base: 'en', de: {
     'The current password is wrong.': 'Das aktuelle Passwort ist falsch.', 'Switch on two-factor login first.': 'Zuerst die Zwei-Faktor-Anmeldung einschalten.',
     'The code is wrong – check the time on the phone and try the next code.': 'Der Code stimmt nicht – Uhrzeit am Handy prüfen und den nächsten Code versuchen.',
     'Start the setup again.': 'Die Einrichtung bitte neu starten.', 'The authenticator app is already set up – switch it off first.': 'Die Authenticator-App ist schon eingerichtet – erst ausschalten.',
+    'Please confirm with your password.': 'Bitte mit dem Passwort bestätigen.', 'Unknown login.': 'Unbekannte Anmeldung.',
+    'Two-factor login is required – please set it up under 🛡️ Security & login.': 'Die Zwei-Faktor-Anmeldung ist Pflicht – bitte unter 🛡️ Sicherheit & Anmeldung einrichten.',
     'Unknown key.': 'Unbekannter Schlüssel.', 'Unknown app password.': 'Unbekanntes App-Passwort.', 'Unknown connection.': 'Unbekannte Verbindung.',
     'At most 10 app passwords – delete old ones first.': 'Höchstens 10 App-Passwörter – zuerst alte löschen.',
 } });

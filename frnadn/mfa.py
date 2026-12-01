@@ -30,6 +30,7 @@ from . import webauthn as wa
 ISSUER = "N8-Portal"
 STEP, DIGITS, WINDOW = 30, 6, 1
 TICKET_TTL, TICKET_TRIES, CHALLENGE_TTL = 300, 5, 300
+CODE_FAILS, CODE_LOCK = 10, 900      # 2.58: 10 wrong codes per account in 15 min → codes paused for 15 min (passkeys still work)
 RECOVERY_COUNT, MAX_PASSKEYS, MAX_APP_PW = 10, 20, 10      # app passwords: one Dovecot passdb each (mailctl.py)
 _ALPHA = "abcdefghjkmnpqrstuvwxyz23456789"           # no 0/o, 1/l/i
 APP_ALPHA = "abcdefghijklmnopqrstuvwxyz"
@@ -107,6 +108,26 @@ class MFA:
         self.db = db
         self._tickets: Dict[str, Dict[str, Any]] = {}
         self._challenges: Dict[str, Dict[str, Any]] = {}
+        self._code_fails: Dict[int, List[float]] = {}
+
+    # ------------------------------------------------------------ 2.58: wrong codes per account (not only per IP)
+    def code_locked(self, uid: int) -> bool:
+        """Too many wrong codes for this account – from whatever addresses. Whoever tries them knows the password."""
+        now = time.time()
+        recent = [t for t in self._code_fails.get(uid, []) if now - t < CODE_LOCK]
+        if recent:
+            self._code_fails[uid] = recent
+        else:
+            self._code_fails.pop(uid, None)
+        return len(recent) >= CODE_FAILS
+
+    def code_failed(self, uid: int) -> bool:
+        """Count a wrong code → True exactly when the account gets locked by this one."""
+        was = self.code_locked(uid)
+        self._code_fails.setdefault(uid, []).append(time.time())
+        if len(self._code_fails) > 5000:
+            self._code_fails.pop(next(iter(self._code_fails)))
+        return not was and self.code_locked(uid)
 
     # ------------------------------------------------------------ state of a user
     def _row(self, uid: int):
@@ -198,6 +219,8 @@ class MFA:
     def check_code(self, uid: int, code: str) -> Optional[str]:
         """TOTP or recovery code → the method used ("totp", "recovery"), else None."""
         c = str(code or "").strip()
+        if self.code_locked(uid):
+            raise MFAError("Too many wrong codes – codes are paused for 15 minutes. A passkey still works.")
         r = self._row(uid)
         if r and r["totp_on"] and re.fullmatch(r"\d{3}\s?\d{3}", c):
             st = totp_match(r["totp_secret"], c, after=r["totp_step"])
@@ -276,6 +299,8 @@ class MFA:
             r = wa.verify_registration(cred, c["ch"], c["rp"], origins)
         except wa.WebAuthnError as e:
             raise MFAError(str(e))
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError, UnicodeError):   # 2.58: broken answers → no 500
+            raise MFAError("Invalid answer of the key")
         if self.db.q("SELECT 1 FROM auth_passkeys WHERE id = ?", (r["id"],)):
             raise MFAError("This key is already registered.")
         first = not self.active(uid)
@@ -314,7 +339,9 @@ class MFA:
     def login_verify(self, cid: str, cred: Dict[str, Any], origins: List[str]) -> Dict[str, Any]:
         """→ {"uid", "ticket"} of the key's owner. Without a ticket (passkey alone) PIN/fingerprint must have been checked."""
         c = self._take(cid, "get")
-        kid = str(cred.get("id") or cred.get("rawId") or "")
+        if not isinstance(cred, dict):
+            raise MFAError("Invalid answer of the key")
+        kid = str(cred.get("id") or cred.get("rawId") or "")[:1400]
         rows = self.db.q("SELECT * FROM auth_passkeys WHERE id = ?", (kid,))
         if not rows or rows[0]["rp_id"] != c["rp"]:
             raise MFAError("This key is not registered here.")
@@ -323,9 +350,12 @@ class MFA:
             raise MFAError("This key belongs to another account.")
         try:
             r = wa.verify_assertion(cred, c["ch"], c["rp"], origins, row["public_key"], row["sign_count"], need_uv=c["uid"] is None)
+            handle = wa.unb64u(r["user_handle"]) if r["user_handle"] else b""
         except wa.WebAuthnError as e:
             raise MFAError(str(e))
-        if r["user_handle"] and wa.unb64u(r["user_handle"]) != f"n8u:{row['user_id']}".encode():
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError, UnicodeError):
+            raise MFAError("Invalid answer of the key")
+        if handle and handle != f"n8u:{row['user_id']}".encode():
             raise MFAError("This key belongs to another account.")
         self.db.x("UPDATE auth_passkeys SET sign_count = ?, last_used = ? WHERE id = ?", (r["count"], time.time(), kid))
         return {"uid": row["user_id"], "ticket": c.get("ticket") or "", "name": row["name"]}
@@ -379,6 +409,8 @@ class MFA:
         self.db.x("DELETE FROM auth_passkeys WHERE user_id = ?", (uid,))
         self.db.x("DELETE FROM auth_recovery WHERE user_id = ?", (uid,))
         self.db.x("DELETE FROM auth_mfa WHERE user_id = ?", (uid,))
+        self.db.x("DELETE FROM mail_app_passwords WHERE user_id = ?", (uid,))    # 2.58: the lost phone had them too
+        self._code_fails.pop(uid, None)
 
     def overview(self) -> Dict[int, Dict[str, Any]]:
         """Admin list: per user id {totp, passkeys, mail_pw_off}."""

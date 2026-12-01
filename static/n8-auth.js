@@ -1,9 +1,10 @@
-/* adn-frn-server 2.57 – 🛡️ N8 Auth: login with second factor (authenticator app, recovery code, security key) and passkeys.
+/* adn-frn-server 2.58 – 🛡️ N8 Auth: login with second factor (authenticator app, recovery code, security key) and passkeys.
  * Used by the dashboard, the portal, N8 Mail and the OAuth page of N8 Mail. German base, English below.
  *   N8Auth.login({username, password, remember})  → user (asks for the second factor itself when needed)
  *   N8Auth.passkeyLogin({remember})               → user (passkey instead of name + password)
  *   N8Auth.createPasskey(name)                    → {id, name, recovery?} (logged in: add a key to the own account)
  *   N8Auth.supported()                            → WebAuthn available in this browser
+ *   N8Auth.autofill(rememberFn)                   → user or null (2.58: passkeys offered in the user name field)
  */
 'use strict';
 (function () {
@@ -36,7 +37,27 @@
         if (e && e.name === 'SecurityError') return T('Passkeys gehen nur über HTTPS mit der eigenen Domain.');
         return (e && e.message) || T('Anmeldung fehlgeschlagen.');
     }
+    // 2.58: passkey autofill ("conditional UI") – the browser offers the passkeys in the user name field
+    let autoCtl = null;
+    function stopAutofill() { if (autoCtl) { const c = autoCtl; autoCtl = null; try { c.abort(); } catch (e) { } } }
+    async function autofill(remember) {
+        if (!supported() || !PublicKeyCredential.isConditionalMediationAvailable) return null;
+        try { if (!await PublicKeyCredential.isConditionalMediationAvailable()) return null; } catch (e) { return null; }
+        stopAutofill();
+        const ctl = autoCtl = new AbortController();
+        let o, c;
+        try {
+            o = await call('/api/auth/passkey/options', {});
+            if (ctl !== autoCtl) return null;
+            c = await navigator.credentials.get({ publicKey: { ...o.publicKey, challenge: toBuf(o.publicKey.challenge) }, mediation: 'conditional', signal: ctl.signal });
+        } catch (e) { if (ctl === autoCtl) autoCtl = null; return null; }      // aborted or not offered – the form stays
+        if (ctl !== autoCtl || !c) return null;
+        autoCtl = null;
+        const r = await call('/api/auth/passkey', { cid: o.cid, credential: credJSON(c), ticket: '', remember: typeof remember === 'function' ? remember() : !!remember });
+        return r.user;
+    }
     async function getAssertion(o) {
+        stopAutofill();
         const pk = { ...o.publicKey, challenge: toBuf(o.publicKey.challenge) };
         if (pk.allowCredentials) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: toBuf(c.id) }));
         const c = await navigator.credentials.get({ publicKey: pk });
@@ -111,6 +132,7 @@
     }
 
     async function login(v, logo) {
+        stopAutofill();
         const r = await call('/api/auth/login', { username: v.username, password: v.password, remember: !!v.remember });
         if (r.mfa) {
             if (window.N8Kit && N8Kit.login) N8Kit.login.close();
@@ -119,7 +141,7 @@
         return r.user;
     }
 
-    window.N8Auth = { login, passkeyLogin, createPasskey, supported, secondStep, call };
+    window.N8Auth = { login, passkeyLogin, createPasskey, supported, secondStep, call, autofill, stopAutofill };
 
     if (window.N8Kit && N8Kit.i18n) N8Kit.i18n.add({ base: 'de', en: {
         'Zwei-Faktor-Anmeldung': 'Two-factor login', 'Gib den 6-stelligen Code aus deiner Authenticator-App ein': 'Enter the 6-digit code of your authenticator app',
@@ -138,6 +160,8 @@
         'This key is not registered here.': 'Dieser Schlüssel ist hier nicht registriert.', 'This key belongs to another account.': 'Dieser Schlüssel gehört zu einem anderen Konto.',
         'Signature of the key is wrong': 'Die Signatur des Schlüssels stimmt nicht', 'The key did not check a PIN or fingerprint': 'Der Schlüssel hat keine PIN bzw. keinen Fingerabdruck geprüft',
         'No security key of this account is registered for this address.': 'Für diese Adresse ist kein Sicherheitsschlüssel dieses Kontos registriert.',
-        'This account is locked.': 'Dieses Konto ist gesperrt.',
+        'This account is locked.': 'Dieses Konto ist gesperrt.', 'Invalid answer of the key': 'Ungültige Antwort des Schlüssels',
+        'Too many wrong codes – codes are paused for 15 minutes. A passkey still works.': 'Zu viele falsche Codes – Codes sind für 15 Minuten gesperrt. Ein Passkey geht weiterhin.',
+        'Too many requests – please wait a little.': 'Zu viele Anfragen – bitte kurz warten.',
     } });
 })();

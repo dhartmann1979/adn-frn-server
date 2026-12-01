@@ -364,6 +364,7 @@
     // opts: title, subtitle, logo, remember (text or false), closable (default true), setup (true → repeat password, minLength),
     //       submit({username, password, password2, remember}) → Promise (throw Error(message) on failure), user (prefill),
     //       passkey({remember}) → Promise (2.57: shows „Mit Passkey anmelden“)
+    //       autofill(rememberFn) → Promise<bool> (2.58: passkey suggestions in the user name field)
     function loginOpen(opts) {
         opts = opts || {};
         loginClose();
@@ -432,6 +433,12 @@
             catch (x) { fail(t((x && x.message) || 'Anmeldung fehlgeschlagen.')); }
             finally { pk.disabled = false; }
         });
+        if (opts.autofill) {                                   // 2.58: passkeys right in the user name field (browser autofill)
+            f.username.setAttribute('autocomplete', 'username webauthn');
+            opts.autofill(() => !!(f.remember && f.remember.checked))
+                .then(ok => { if (ok) loginClose(); })
+                .catch(x => { if (x && x.message) fail(t(x.message)); });
+        }
         setTimeout(() => (opts.user ? pw : f.username).focus(), 30);
         return ov;
     }

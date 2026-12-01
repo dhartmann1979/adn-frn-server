@@ -95,6 +95,7 @@ class Ctx:
         self.db = DB(DATA / "frnadn.db", n8_dbcrypt.load_key(DATA))
         self.auth = Auth(self.db)
         self.auth.resolve = lambda n: mailcfg.login_user(self.db, self.settings.all(), n)   # 2.54.1: login with the mail address
+        self.auth.notify = lambda uid, ev, d="": _sec_notify(uid, ev, ip=d)                # 2.58: security mails
         self.settings = Settings(self.db)
         self.store = Store(self.db, self.settings)
         self.acls = ACLStore(self.db, self.store, FRN_HOME)
@@ -253,7 +254,17 @@ def need_admin(request: Request) -> Dict[str, Any]:
         raise HTTPError(401, "Please log in.")
     if not is_admin(u):
         raise HTTPError(403, "Admins only.")
+    if _mfa_missing(u):                                 # 🛡️ 2.58: two-factor login required for admins
+        raise HTTPError(403, "Two-factor login is required for admins – please set it up under 🛡️ Security & login.")
     return u
+
+
+def _mfa_missing(u) -> bool:
+    """2.58: the rule *Two-factor login required* applies to this user and the account has no second factor yet."""
+    pol = ctx.settings.get("auth.mfa_required") if ctx is not None else "off"
+    if not u or pol not in ("admins", "all") or (pol == "admins" and u.get("role") not in ADMIN_ROLES):
+        return False
+    return not ctx.auth.mfa.active(u["id"])
 
 
 async def body(request: Request) -> Dict[str, Any]:
@@ -606,6 +617,7 @@ async def _mail_after_cert(action: str) -> None:
 def _mail_users_changed() -> None:
     """Users or passwords changed → rewrite the mailbox list (debounced, in the background)."""
     global _mail_task
+    _DAV_AUTH.clear()                                   # 2.58: no cached login of a mail program outlives a change
     s = ctx.settings.all()
     if not s.get("mail.enabled") or not mailcfg.read_state(DATA).get("configured"):
         return
@@ -982,6 +994,8 @@ def _need_mail(request: Request):
     addr = _mail_address(u)
     if not s.get("mail.enabled") or not addr:
         raise HTTPError(404, "No mailbox.")
+    if _mfa_missing(u):                                 # 🛡️ 2.58: rule "everybody" – first the second factor
+        raise HTTPError(403, "Two-factor login is required – please set it up under 🛡️ Security & login.")
     return u, addr
 
 
@@ -3079,6 +3093,8 @@ async def api_info(request: Request):
     i = info_for(u, request.headers.get("host", ""))
     if not u and not i["public"]:
         return {"title": i["title"], "public": False, "user": None, "login_required": True, "setup_needed": i["setup_needed"]}
+    if u and _mfa_missing(u):                           # 🛡️ 2.58: the page opens the setup first
+        u = {**u, "mfa_setup": True}
     return {**i, "user": u, "build": build_info()}
 
 
@@ -3330,7 +3346,11 @@ async def own_password(request: Request):
 
 # ---------------------------------------------------------------- 🛡️ 2.57: second factor, passkeys, app passwords (mfa.py, webauthn.py)
 def _session_resp(request: Request, r: Dict[str, Any], remember: bool) -> JSONResponse:
-    resp = JSONResponse({"user": r["user"]})
+    _confirmed(r["token"])                             # 2.58: a fresh login counts as confirmed for 10 minutes
+    user = r["user"]
+    if user and _mfa_missing(user):
+        user = {**user, "mfa_setup": True}
+    resp = JSONResponse({"user": user})
     resp.set_cookie(COOKIE, r["token"], max_age=r["max_age"] if remember else None, httponly=True,
                     samesite="strict", secure=request.url.scheme == "https", path="/")
     return resp
@@ -3362,6 +3382,94 @@ def _check_pw(request: Request, u: Dict[str, Any], pw: str) -> None:
     if not row or not verify_password(str(pw or ""), row[0]["password_hash"]):
         LOGIN_GUARD.failed(ip, u["username"])
         raise HTTPError(403, "The current password is wrong.")
+    _confirmed(request.cookies.get(COOKIE))
+
+
+# 2.58: "confirm with the password" – what adds a way into the account (authenticator app, passkey, app password) needs the
+# password again, unless the login or the last confirmation of this session is younger than 10 minutes.
+_REAUTH: Dict[str, float] = {}
+REAUTH_TTL = 600
+
+
+def _confirmed(token: Optional[str]) -> None:
+    if not token:
+        return
+    now = time.time()
+    if len(_REAUTH) > 2000:
+        for k in [k for k, t in _REAUTH.items() if now - t > REAUTH_TTL]:
+            _REAUTH.pop(k, None)
+    _REAUTH[hashlib.sha256(token.encode()).hexdigest()] = now
+
+
+def _need_recent(request: Request, u: Dict[str, Any], b: Dict[str, Any]) -> None:
+    if b.get("password"):
+        _check_pw(request, u, b.get("password"))
+        return
+    tok = request.cookies.get(COOKIE) or ""
+    if not tok or time.time() - _REAUTH.get(hashlib.sha256(tok.encode()).hexdigest(), 0) > REAUTH_TTL:
+        raise HTTPError(428, "Please confirm with your password.")
+
+
+def _end_other_sessions(request: Request, uid: int) -> int:
+    """2.58: the first second factor ends every other login of the account (a stolen cookie dies with it)."""
+    tok = request.cookies.get(COOKIE) or ""
+    from .auth import _th
+    return ctx.db.x("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", (uid, _th(tok))).rowcount
+
+
+def _sec_notify(uid: int, event: str, detail: str = "", ip: str = "") -> None:
+    """2.58: 🔔 security mail into the user's own mailbox (N8 Mail) – in the background, never blocks or fails the request."""
+    try:
+        s = ctx.settings.all()
+        if not s.get("auth.notify", True) or not s.get("mail.enabled") or not mailcfg.read_state(DATA).get("configured"):
+            return
+        rows = ctx.db.q("SELECT * FROM users WHERE id = ?", (uid,))
+        addr = _mail_address(ctx.auth.public(rows[0])) if rows else ""
+        if not addr:
+            return
+    except Exception:  # noqa: BLE001
+        return
+    texts = {
+        "totp_on": "Die Authenticator-App wurde als zweiter Faktor eingeschaltet.",
+        "totp_off": "Die Authenticator-App wurde ausgeschaltet.",
+        "passkey_added": f"Ein neuer Passkey bzw. Sicherheitsschlüssel wurde hinzugefügt: {detail}",
+        "passkey_removed": "Ein Passkey bzw. Sicherheitsschlüssel wurde entfernt.",
+        "recovery_new": "Es wurden neue Wiederherstellungscodes erzeugt – die alten gelten nicht mehr.",
+        "app_password": f"Ein neues App-Passwort für Mailprogramme wurde erzeugt: {detail}",
+        "oauth_granted": f"Ein Mailprogramm hat per OAuth Zugriff auf dein Postfach bekommen: {detail}",
+        "mail_pw_locked": "Dein Passwort gilt nicht mehr für Mailprogramme – nur noch App-Passwörter und OAuth.",
+        "mail_pw_unlocked": "Dein Passwort gilt wieder für Mailprogramme.",
+        "mfa_reset": f"Ein Admin ({detail}) hat deine Zwei-Faktor-Anmeldung zurückgesetzt. Passkeys, App-Passwörter und "
+                     "OAuth-Verbindungen wurden entfernt.",
+        "code_lock": "Jemand hat dein Passwort richtig, danach aber 10-mal einen falschen Code eingegeben. Codes sind für "
+                     "15 Minuten gesperrt. Wenn du das nicht warst: Ändere sofort dein Passwort!",
+    }
+    if event not in texts:
+        return
+    when = time.strftime("%d.%m.%Y %H:%M", time.localtime())
+    domain = addr.split("@", 1)[1]
+    title = ctx.settings.get("dashboard.title") or "N8 Mail"
+    body = (f"Hallo,\n\n{texts[event]}\n\nZeit: {when}" + (f"\nAdresse: {ip}" if ip else "") +
+            "\n\nWarst du das? Dann ist alles in Ordnung.\nWenn nicht: Ändere dein Passwort und prüfe im Benutzermenü unter "
+            "🛡️ Sicherheit & Anmeldung deine Passkeys, App-Passwörter und OAuth-Verbindungen.\n\n– " + title + "\n")
+
+    def send() -> None:
+        from email.message import EmailMessage
+        from email.utils import formatdate, make_msgid
+        from . import webmail
+        m = EmailMessage()
+        m["From"] = f"{title} Sicherheit <no-reply@{domain}>"
+        m["To"] = addr
+        m["Subject"] = "🛡️ Sicherheitsmeldung: " + texts[event].split(":")[0].split(" – ")[0][:90]
+        m["Date"] = formatdate(localtime=True)
+        m["Message-ID"] = make_msgid(domain=domain)
+        m["Auto-Submitted"] = "auto-generated"
+        m.set_content(body)
+        try:
+            webmail.send(f"no-reply@{domain}", m, [addr])
+        except Exception as e:  # noqa: BLE001
+            log.info("Sicherheitsmail an %s nicht gesendet: %s", addr, e)
+    threading.Thread(target=send, daemon=True, name="n8-secmail").start()
 
 
 @app.post("/api/auth/mfa")
@@ -3382,12 +3490,22 @@ async def login_second_factor(request: Request):
     return _session_resp(request, r, bool(t and t.get("remember")))
 
 
+_PK_RATE: Dict[str, List[float]] = {}
+
+
 @app.post("/api/auth/passkey/options")
 async def login_passkey_options(request: Request):
     """WebAuthn request: with a ticket (second factor after the password) or without (passkey instead of name + password)."""
     b = await body(request)
     rp, _ = _rp(request)
     tk = str(b.get("ticket", ""))
+    now, ip = time.time(), ip_of(request)              # 2.58: no flooding of the challenge store
+    hits = [t for t in _PK_RATE.get(ip, []) if now - t < 60]
+    if len(hits) >= 30:
+        raise HTTPError(429, "Too many requests – please wait a little.")
+    _PK_RATE[ip] = hits + [now]
+    if len(_PK_RATE) > 5000:
+        _PK_RATE.clear()
     try:
         if tk:
             t = ctx.auth.mfa.ticket_get(tk)
@@ -3450,15 +3568,21 @@ async def account_totp(request: Request):
     act, ip = str(b.get("action", "")), ip_of(request)
     try:
         if act == "begin":
+            _need_recent(request, u, b)                # 2.58: a new way into the account needs the password
             return ctx.auth.mfa.totp_begin(u["id"], _mail_address(u) or u["username"])
         if act == "enable":
+            _need_recent(request, u, b)
+            first = not ctx.auth.mfa.active(u["id"])
             codes = ctx.auth.mfa.totp_enable(u["id"], str(b.get("code", "")))
             ctx.auth.audit("mfa_totp_on", u["username"], "", ip)
-            return {"ok": True, "recovery": codes}
+            ended = _end_other_sessions(request, u["id"]) if first else 0
+            _sec_notify(u["id"], "totp_on", ip=ip)
+            return {"ok": True, "recovery": codes, "sessions_ended": ended}
         if act == "disable":
             _check_pw(request, u, b.get("password"))
             ctx.auth.mfa.totp_disable(u["id"])
             ctx.auth.audit("mfa_totp_off", u["username"], "", ip)
+            _sec_notify(u["id"], "totp_off", ip=ip)
             _mail_users_changed()
             return {"ok": True}
     except fmfa.MFAError as e:
@@ -3474,12 +3598,18 @@ async def account_recovery(request: Request):
     if not ctx.auth.mfa.active(u["id"]):
         raise HTTPError(400, "Switch on two-factor login first.")
     ctx.auth.audit("mfa_recovery_new", u["username"], "", ip_of(request))
+    _sec_notify(u["id"], "recovery_new", ip=ip_of(request))
     return {"recovery": ctx.auth.mfa.recovery_new(u["id"])}
 
 
 @app.post("/api/account/passkeys/options")
 async def account_passkey_options(request: Request):
     u = _me_row(request)
+    try:
+        b = await body(request)
+    except HTTPError:
+        b = {}
+    _need_recent(request, u, b)
     rp, _ = _rp(request)
     try:
         return ctx.auth.mfa.register_options(u["id"], u["username"], u.get("display_name") or "", rp,
@@ -3499,6 +3629,9 @@ async def account_passkey_add(request: Request):
     except fmfa.MFAError as e:
         raise HTTPError(400, str(e))
     ctx.auth.audit("mfa_passkey_added", u["username"], out["name"], ip_of(request))
+    if out.get("recovery"):                            # the first second factor: other logins end
+        out["sessions_ended"] = _end_other_sessions(request, u["id"])
+    _sec_notify(u["id"], "passkey_added", out["name"], ip_of(request))
     return out
 
 
@@ -3511,6 +3644,7 @@ async def account_passkey_change(request: Request, kid: str):
             _check_pw(request, u, b.get("password"))
             ctx.auth.mfa.passkey_delete(u["id"], kid)
             ctx.auth.audit("mfa_passkey_removed", u["username"], kid[:12], ip_of(request))
+            _sec_notify(u["id"], "passkey_removed", ip=ip_of(request))
             _mail_users_changed()
         else:
             ctx.auth.mfa.passkey_rename(u["id"], kid, str(b.get("name", "")))
@@ -3523,11 +3657,13 @@ async def account_passkey_change(request: Request, kid: str):
 async def account_app_password(request: Request):
     u = _me_row(request)
     b = await body(request)
+    _need_recent(request, u, b)                        # 2.58: an app password opens the mailbox – password first
     try:
         out = ctx.auth.mfa.app_password_new(u["id"], str(b.get("name", "")))
     except fmfa.MFAError as e:
         raise HTTPError(400, str(e))
     ctx.auth.audit("mail_app_password", u["username"], out["name"], ip_of(request))
+    _sec_notify(u["id"], "app_password", out["name"], ip_of(request))
     _mail_users_changed()
     return out
 
@@ -3549,6 +3685,7 @@ async def account_oauth_revoke(request: Request, gid: int):
     u = _me_row(request)
     if not fmoauth.revoke_user_grant(ctx.db, u["id"], gid):
         raise HTTPError(404, "Unknown connection.")
+    _DAV_AUTH.clear()                                  # 2.58: also a token cached as password ends now
     ctx.auth.audit("mail_oauth_revoked", u["username"], str(gid), ip_of(request))
     return {"ok": True}
 
@@ -3567,6 +3704,7 @@ async def account_mail_password(request: Request):
         raise HTTPError(400, str(e))
     _DAV_AUTH.clear()
     ctx.auth.audit("mail_password_locked" if off else "mail_password_unlocked", u["username"], "", ip_of(request))
+    _sec_notify(u["id"], "mail_pw_locked" if off else "mail_pw_unlocked", ip=ip_of(request))
     _mail_users_changed()
     return {"ok": True}
 
@@ -3580,11 +3718,47 @@ async def admin_mfa_reset(request: Request, uid: int):
         raise HTTPError(404, "Unknown user.")
     if row[0]["role"] == "superadmin" and a["role"] != "superadmin" or row[0]["role"] == "admin" and a["role"] != "superadmin" and uid != a["id"]:
         raise HTTPError(403, "Only the superadmin resets admins.")
-    ctx.auth.mfa.reset(uid)
+    ctx.auth.mfa.reset(uid)                            # factors, recovery codes, passkeys, app passwords
+    n = fmoauth.revoke_user_all(ctx.db, uid)           # 2.58: and every OAuth connection – the lost phone had them
     ctx.db.x("DELETE FROM sessions WHERE user_id = ?", (uid,))
-    ctx.auth.audit("mfa_reset", a["username"], row[0]["username"], ip_of(request))
+    _DAV_AUTH.clear()
+    ctx.auth.audit("mfa_reset", a["username"], f"{row[0]['username']} ({n} OAuth)", ip_of(request))
+    _sec_notify(uid, "mfa_reset", a["username"], ip_of(request))
     _mail_users_changed()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 2.58: confirm with the password, own logins
+@app.post("/api/account/confirm")
+async def account_confirm(request: Request):
+    u = _me_row(request)
+    b = await body(request)
+    _check_pw(request, u, b.get("password"))
+    return {"ok": True, "valid": REAUTH_TTL}
+
+
+@app.get("/api/account/sessions")
+async def account_sessions(request: Request):
+    """Own logins (browsers) – the current one marked."""
+    u = _me_row(request)
+    from .auth import _th
+    cur = _th(request.cookies.get(COOKIE) or "")
+    rows = ctx.db.q("SELECT * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC", (u["id"], time.time()))
+    return {"sessions": [{"id": r["token_hash"][:12], "created_at": r["created_at"], "expires_at": r["expires_at"], "ip": r["ip"],
+                          "user_agent": r["user_agent"], "current": r["token_hash"] == cur} for r in rows]}
+
+
+@app.delete("/api/account/sessions/{sid}")
+async def account_session_end(request: Request, sid: str):
+    u = _me_row(request)
+    if sid == "others":
+        n = _end_other_sessions(request, u["id"])
+    else:
+        if not re.fullmatch(r"[0-9a-f]{12}", sid):
+            raise HTTPError(404, "Unknown login.")
+        n = ctx.db.x("DELETE FROM sessions WHERE user_id = ? AND substr(token_hash, 1, 12) = ?", (u["id"], sid)).rowcount
+    ctx.auth.audit("sessions_ended", u["username"], str(n), ip_of(request))
+    return {"ok": True, "ended": n}
 
 
 # ---------------------------------------------------------------- 🔐 2.57: OAuth for N8 Mail (mailoauth.py)
@@ -3660,8 +3834,8 @@ async def mail_oauth_authorize(request: Request):
     now = time.time()
     for k in [k for k, v in _moauth_pending.items() if now - v["ts"] > 600]:
         _moauth_pending.pop(k, None)
-    if len(_moauth_pending) > 300:
-        _moauth_pending.clear()
+    while len(_moauth_pending) > 300:                  # 2.58: the oldest go – a flood no longer drops every open login
+        _moauth_pending.pop(next(iter(_moauth_pending)))
     rid = secrets.token_urlsafe(18)
     _moauth_pending[rid] = {"req": req, "csrf": secrets.token_urlsafe(24), "ts": now}
     return _moauth_page(request, rid)
@@ -3707,6 +3881,7 @@ async def mail_oauth_allow(request: Request):
     _moauth_pending.pop(rid, None)
     url = await asyncio.to_thread(fmoauth.issue_code, ctx.db, req, u["id"], days, iss)
     ctx.auth.audit("mail_oauth_granted", u["username"], req["client_name"][:60], ip)
+    _sec_notify(u["id"], "oauth_granted", req["client_name"][:60], ip)
     return RedirectResponse(url, 302)
 
 

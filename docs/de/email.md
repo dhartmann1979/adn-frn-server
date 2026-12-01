@@ -656,6 +656,11 @@ N8 Mail ist ein eigener OAuth-2.0-Server (gleicher Aufbau wie der MCP-Zugang fü
 
 <p align="center"><img src="../images/sicherheit-an-ganz.png" alt="Sicherheit & Anmeldung komplett" width="70%"></p>
 
+**Getestet (2.58):** Dovecot 2.3.21 mit dieser Konfiguration – IMAP-Anmeldung mit App-Passwort, `XOAUTH2` und `OAUTHBEARER`
+funktioniert, ein ungültiges Token und das Token eines anderen Benutzers werden abgelehnt. Seit 2.58 kann ein Autorisierungscode oder
+Refresh-Token auch bei zwei gleichzeitigen Anfragen nur **einmal** eingelöst werden, und jede neue OAuth-Verbindung und jedes neue
+App-Passwort meldet eine [Sicherheits-Mail](sicherheit.md#-sicherheits-mails).
+
 **Mailserver:** Dovecot prüft OAuth-Tokens über eine **Introspection-Adresse nur auf 127.0.0.1** (`FRNADN_MAILAUTH_PORT`, Standard
 `8024`, Pfad `/introspect`) – nie von außen erreichbar. Postfix nutzt die Dovecot-Anmeldung und kann damit XOAUTH2/OAUTHBEARER beim Senden.
 `mailctl` schreibt dafür:

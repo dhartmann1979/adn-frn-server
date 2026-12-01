@@ -244,6 +244,7 @@ async function boot() {
         S.info = info; S.me = info.user || null;
         if (info.login_required && !S.me) { renderHeader(); if (!info.setup_needed) openLogin(true); return; }
         renderHeader(); renderUser(); loadPublicLinks();
+        if (S.me && S.me.mfa_setup && window.openSecurity) setTimeout(openSecurity, 300);    // 🛡️ 2.58: rule – set up the second factor first
         renderFooter(info);
         const live = await api('GET', '/api/live');
         S.live = live; renderLive();
@@ -345,6 +346,7 @@ function openLogin(locked) {
         remember: 'Stay logged in (30 days)', closable: !locked,
         submit: async v => afterLogin(await N8Auth.login(v, '/branding/logo')),     // 🛡️ 2.57: asks for the second factor itself
         passkey: N8Auth.supported() ? async o => afterLogin(await N8Auth.passkeyLogin(o)) : null,
+        autofill: N8Auth.supported() ? async rem => { const u = await N8Auth.autofill(rem); if (u) { afterLogin(u); return true; } return false; } : null,
     });
 }
 function afterLogin(user) {

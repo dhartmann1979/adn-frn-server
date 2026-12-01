@@ -58,7 +58,12 @@ def cbor_decode(data: bytes, pos: int = 0, depth: int = 0) -> Tuple[Any, int]:
         if pos + val > len(data):
             raise WebAuthnError("CBOR truncated")
         raw = data[pos:pos + val]
-        return (bytes(raw) if major == 2 else raw.decode("utf-8")), pos + val
+        if major == 2:
+            return bytes(raw), pos + val
+        try:
+            return raw.decode("utf-8"), pos + val
+        except UnicodeDecodeError:
+            raise WebAuthnError("CBOR: invalid text")
     if major == 4:
         out = []
         for _ in range(val):
@@ -69,6 +74,8 @@ def cbor_decode(data: bytes, pos: int = 0, depth: int = 0) -> Tuple[Any, int]:
         m: Dict[Any, Any] = {}
         for _ in range(val):
             k, pos = cbor_decode(data, pos, depth + 1)
+            if not isinstance(k, (int, str, bytes)):      # 2.58: a list or map as key → refused, not a crash
+                raise WebAuthnError("CBOR: invalid map key")
             v, pos = cbor_decode(data, pos, depth + 1)
             m[k] = v
         return m, pos
@@ -254,7 +261,7 @@ _SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
 
 def rs256_verify(n: int, e: int, msg: bytes, sig: bytes) -> bool:
     k = (n.bit_length() + 7) // 8
-    if len(sig) != k or n.bit_length() < 2048:
+    if len(sig) != k or not 2048 <= n.bit_length() <= 4096 or not 3 <= e < 2 ** 32:
         return False
     em = pow(int.from_bytes(sig, "big"), e, n).to_bytes(k, "big")
     want = _SHA256_PREFIX + hashlib.sha256(msg).digest()
@@ -276,6 +283,8 @@ def cose_check(key: Dict[Any, Any]) -> int:
     if alg == -257 and key.get(1) == 3 and isinstance(key.get(-1), bytes) and isinstance(key.get(-2), bytes):
         if len(key[-1]) * 8 < 2048:
             raise WebAuthnError("RSA key too short")
+        if len(key[-1]) > 512 or not 3 <= int.from_bytes(key[-2], "big") < 2 ** 32:     # 2.58: no huge keys (CPU)
+            raise WebAuthnError("RSA key not supported")
         return alg
     raise WebAuthnError("This kind of key is not supported (ES256, EdDSA or RS256).")
 

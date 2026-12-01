@@ -91,6 +91,12 @@ FIELDS: List[Field] = [
     Field("dashboard.chat", "dashboard", "Room chat", "choice", "admin", "Text messages written in the rooms",
           choices=[("off", "Do not record"), ("admin", "Admins only"), ("users", "Logged-in users"), ("public", "Everybody")]),
     Field("dashboard.session_hours", "dashboard", "Login valid for (hours)", "int", 12, min=1, max=720),
+    # 2.58: 🛡️ two-factor login as a rule, security mails (mfa.py, app.py)
+    Field("auth.mfa_required", "dashboard", "Two-factor login required", "choice", "off",
+          "Who must use an authenticator app or a passkey. Without it the admin area stays closed (admins) or the account shows the setup first (everybody)",
+          choices=[("off", "Nobody (everybody may)"), ("admins", "Admins"), ("all", "Everybody")]),
+    Field("auth.notify", "dashboard", "Security mails", "bool", True,
+          "With N8 Mail: users get a mail into their own mailbox when two-factor login, passkeys, app passwords or OAuth connections change, and when somebody enters many wrong codes"),
     # data
     Field("data.talk_days", "data", "Keep single talks (days)", "int", 400,
           "Daily totals are kept for ever, they are small", min=7, max=3650),

@@ -147,26 +147,40 @@ class Auth:
                 self._fails.pop(key, None)
                 return {"mfa": {"ticket": self.mfa.ticket(row["id"], hours=hours, ip=ip),
                                 "methods": self.mfa.methods(row["id"])}, "user": None}
-            how = self.mfa.check_code(row["id"], code)
+            how = self._code(row, code, ip)
             if not how:
                 self._fails.setdefault(key, []).append(time.time())
-                self.audit("login_2fa_failed", row["username"], "", ip)
                 raise AuthError("Wrong code of the authenticator app.")
             self._fails.pop(key, None)
             return self.start_session(row["id"], ip, ua, hours, how)
         self._fails.pop(key, None)
         return self.start_session(row["id"], ip, ua, hours)
 
+    def _code(self, row, code: str, ip: str) -> Optional[str]:
+        """2.58: check a code – wrong codes count per account; at the limit codes pause and the user gets a security mail."""
+        from .mfa import MFAError
+        try:
+            how = self.mfa.check_code(row["id"], code)
+        except MFAError as e:
+            raise AuthError(str(e))
+        if not how:
+            self.audit("login_2fa_failed", row["username"], "", ip)
+            if self.mfa.code_failed(row["id"]):
+                self.audit("login_2fa_locked", row["username"], "10 wrong codes in 15 min", ip)
+                self.notify(row["id"], "code_lock", ip)
+        return how
+
+    def notify(self, uid: int, event: str, detail: str = "") -> None:
+        """2.58: security mail to the user (app.py replaces it; nothing without N8 Mail)."""
+
     def second_factor(self, ticket: str, code: str, ip: str = "", ua: str = "") -> Dict[str, Any]:
         """2.57: second step of the login with the code of the authenticator app or a recovery code."""
         t = self.mfa.ticket_get(ticket)
         if not t:
             raise AuthError("The login has expired – please enter the password again.")
-        how = self.mfa.check_code(t["uid"], code)
+        how = self._code(self._get(t["uid"]), code, ip)
         if not how:
             self.mfa.ticket_fail(ticket)
-            row = self._get(t["uid"])
-            self.audit("login_2fa_failed", row["username"], "", ip)
             raise AuthError("Wrong code.")
         self.mfa.ticket_done(ticket)
         return self.start_session(t["uid"], ip, ua, t.get("hours") or 12, how)

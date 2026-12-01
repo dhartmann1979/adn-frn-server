@@ -86,6 +86,63 @@ App-Passwörter und OAuth-Verbindungen des Benutzers zurück (Admins nur durch d
 
 <p align="center"><img src="../images/admin-benutzer-2fa.png" alt="Benutzerliste mit 2FA-Spalte" width="85%"></p>
 
+### 🔒 Härtung der Anmeldung (seit 2.58)
+
+<img src="../images/sicherheit-bestaetigen.png" alt="Mit Passwort bestätigen" width="42%" align="right">
+
+- **Mit Passwort bestätigen:** Was einen neuen Weg ins Konto öffnet – Authenticator-App einrichten, Passkey hinzufügen, App-Passwort
+  erzeugen – verlangt das Passwort noch einmal, wenn die Anmeldung älter als 10 Minuten ist („Sudo-Modus“). Ein gestohlenes
+  Sitzungs-Cookie reicht damit nicht, um sich dauerhaft einzunisten. Ausschalten und Löschen verlangten das Passwort schon vorher.
+- **Falsche Codes pro Konto:** Neben der Sperre je IP-Adresse zählt jetzt jedes Konto. 10 falsche Codes in 15 Minuten – egal von
+  welchen Adressen – sperren die **Codes** für 15 Minuten; ein **Passkey geht weiter**. Wer so viele Codes probiert, kennt das Passwort:
+  der Benutzer bekommt sofort eine Sicherheits-Mail.
+- **Erster Faktor beendet andere Anmeldungen:** Sobald die erste Authenticator-App oder der erste Passkey aktiv ist, werden alle
+  anderen Browser-Anmeldungen des Kontos beendet.
+- **💻 Angemeldete Geräte:** Im Fenster *Sicherheit & Anmeldung* stehen alle Browser-Anmeldungen (Browser, System, Adresse, seit
+  wann) – einzeln oder *Alle anderen abmelden*.
+- **🔑 Passkey-Vorschläge im Namensfeld:** Browser mit „Conditional UI“ (Chrome, Edge, Safari, Firefox ab 119) schlagen die
+  gespeicherten Passkeys direkt im Feld *Benutzername* vor – antippen, Fingerabdruck, fertig.
+- **Admin → 2FA zurücksetzen** entfernt jetzt wirklich alles, was das verlorene Handy hatte: Faktoren, Passkeys, App-Passwörter und
+  alle OAuth-Verbindungen.
+
+<br clear="right">
+
+<p align="center"><img src="../images/sicherheit-geraete.png" alt="Angemeldete Geräte" width="60%"></p>
+
+#### 🛡️ Zwei-Faktor-Anmeldung als Pflicht
+
+Unter *Admin → ⚙️ Einstellungen → 🖥️ Dashboard* legt **Zwei-Faktor-Anmeldung Pflicht** fest, wer einen zweiten Faktor braucht:
+
+| Wert | Wirkung |
+|---|---|
+| Niemand (Standard) | alle dürfen, niemand muss |
+| Admins | der Adminbereich bleibt für Admins ohne 2FA zu, bis sie eine App oder einen Passkey eingerichtet haben |
+| Alle | zusätzlich bleibt der Webmailer zu; nach der Anmeldung öffnet sich zuerst *Sicherheit & Anmeldung* |
+
+Das Einrichtungsfenster selbst bleibt immer erreichbar – niemand sperrt sich aus. Mailprogramme sind nicht betroffen.
+
+<p align="center"><img src="../images/admin-2fa-pflicht.png" alt="Einstellung Zwei-Faktor-Anmeldung Pflicht" width="48%"> <img src="../images/sicherheit-pflicht.png" alt="Hinweis Pflicht beim Anmelden" width="48%"></p>
+
+#### 🔔 Sicherheits-Mails
+
+Ist N8 Mail eingerichtet, bekommt jeder Benutzer eine Mail ins **eigene Postfach** (Absender `no-reply@<domain>`, Kennzeichen
+`Auto-Submitted`), wenn
+
+- die Authenticator-App ein- oder ausgeschaltet wird, ein Passkey dazukommt oder entfernt wird, neue Wiederherstellungscodes entstehen,
+- ein App-Passwort erzeugt wird oder ein Mailprogramm per OAuth Zugriff bekommt,
+- das Passwort für Mailprogramme gesperrt oder wieder erlaubt wird,
+- ein Admin die 2FA zurücksetzt,
+- jemand 10-mal einen falschen Code eingibt (das Passwort war dann richtig – sofort ändern!).
+
+Abschaltbar mit *Sicherheits-Mails* in derselben Einstellungsgruppe.
+
+#### Was es bewusst nicht gibt
+
+- **SMS-Codes** – gelten als unsicher (SIM-Tausch) und brauchen einen fremden Dienst.
+- **„Diesem Gerät vertrauen“** – wer angemeldet bleiben will, nutzt *Angemeldet bleiben* oder einen Passkey.
+- **SCRAM-SHA-256 für IMAP** – bräuchte ein klartextgleiches Passwort auf dem Server; App-Passwörter und OAuth sind die bessere Wahl.
+- **Prüfung gegen Passwort-Leaks im Internet** – würde Teile des Passwort-Hashes an einen fremden Dienst schicken.
+
 Mailprogramme und Handys können keinen zweiten Faktor abfragen – dafür gibt es **App-Passwörter** und **OAuth**, siehe
 [E-Mail → 🔐 OAuth, App-Passwörter und 2FA](email.md#-oauth-app-passwörter-und-2fa-für-mailprogramme-seit-257).
 

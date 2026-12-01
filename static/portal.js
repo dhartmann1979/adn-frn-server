@@ -71,6 +71,7 @@ function portalLogin() {
         remember: t('Stay logged in (30 days)'), closable: true,
         submit: async v => { await N8Auth.login(v, '/branding/logo'); N8Kit.login.close(); location.reload(); },   // 🛡️ 2.57
         passkey: N8Auth.supported() ? async o => { await N8Auth.passkeyLogin(o); location.reload(); } : null,
+        autofill: N8Auth.supported() ? async rem => { if (await N8Auth.autofill(rem)) { location.reload(); return true; } return false; } : null,   // 2.58
     });
 }
 function renderHero(i) {
