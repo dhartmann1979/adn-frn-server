@@ -2,6 +2,40 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.65.0 – 2026-12-01
+
+### 🔗 Impressum & Datenschutz vom Portal übernehmen (N8 Legal 1.1)
+
+Impressum und Datenschutzerklärung mussten bisher auf **jedem** N8-System einzeln eingetragen werden. Jetzt übernehmen alle Systeme die
+Angaben **standardmäßig vom N8-Portal** (`https://www.auf-der-nachtschicht.de`) – gepflegt wird nur noch dort, und überall steht dasselbe.
+
+- **Neuer Kasten „🔗 Quelle der Angaben“** unter *⚙️ Admin → 🎨 Darstellung → ⚖️ Impressum & Datenschutz*: **🔗 Vom Portal übernehmen**
+  (Standard) oder **✏️ Eigene Angaben**, Adresse des Portals, **🔄 Jetzt abgleichen** und der Stand (übernommen von, geändert am,
+  zuletzt geprüft, letzter Fehler). Beim Übernehmen sind die Felder gesperrt und nur zum Ansehen; Speichern und „Standard“ sind ausgeblendet.
+- **Synchronisiert wird nur bei Änderung.** Jedes System fragt stündlich (Start nach 1,5–5 Minuten, danach jede Stunde mit etwas Streuung)
+  beim Portal nach und schickt dabei den **ETag** des zuletzt übernommenen Stands mit (`If-None-Match`). Ist am Portal nichts geändert,
+  antwortet es mit **HTTP 304 ohne Inhalt** – nichts wird übertragen oder gespeichert. Nach einer Änderung am Portal kommen die neuen
+  Angaben und werden mit einer **SHA-256-Prüfsumme** geprüft; passt sie nicht, bleibt der alte Stand.
+- **Übernommen werden die Angaben, nicht der fertige Text.** Die Vorlage der Datenschutzerklärung wird weiter auf jedem System aus seinen
+  **eigenen Funktionen** erzeugt (z. B. Zello bei N8 Crosslink, E-Mail-Postfächer beim Portal). Ein eigener Datenschutztext und die
+  Zusatztexte des Portals kommen mit.
+- **Das Portal erkennt sich selbst:** Jedes System hat eine eigene Kennung; bekommt es beim Abruf die eigene zurück, ist es die **Quelle**
+  („🏠 Dieses System ist die Quelle“) und bleibt änderbar. Das gilt auch für den Backup des Portals und verhindert Kreisläufe, wenn zwei
+  Systeme gegenseitig voneinander übernehmen würden.
+- **Bestehende Installationen anderer Betreiber bleiben unangetastet:** Wer schon eigene, bestätigte Angaben hat, die vom Portal abweichen,
+  wird beim ersten Abgleich auf „Eigene Angaben“ gestellt. Alle anderen übernehmen vom Portal.
+- **Fehler** (Portal nicht erreichbar, ungültige Antwort, falsche Prüfsumme): der zuletzt übernommene Stand bleibt, der Fehler steht im
+  Kasten und im Hinweisbalken für Admins sowie im Log.
+- **Neue Adressen:** `GET /api/legal/export` (öffentlich, die Angaben stehen ohnehin im Impressum; mit `ETag`/304),
+  `POST /api/admin/legal/source` und `POST /api/admin/legal/sync` (Admins). Umschalten steht im Admin-Protokoll (`legal_changed`).
+- **Master & Backup:** Der Stand der Übernahme liegt in `kv` unter `n8.legal.sync` und wird wie `n8.legal` zum Backup gespiegelt
+  (Registry-Test ergänzt).
+- **N8 Legal 1.1** (`frnadn/n8_legal.py`, `static/n8-legal.js`) ist abwärtskompatibel: Ohne `sync_load`/`sync_save` verhält sich der
+  Baustein wie 1.0. **Für HBlink4-FreeRadioID, N8 Crosslink, N8-HotSpot und N8-Gateway** müssen die beiden Dateien übernommen und
+  `sync_load`/`sync_save`, `GET /api/legal/export`, `POST /api/admin/legal/source|sync` und der stündliche Abgleich verdrahtet werden.
+
+Doku: [docs/de/impressum-datenschutz.md](docs/de/impressum-datenschutz.md)
+
 ## 2.64.0 – 2026-12-01
 
 ### 📏 Widgets behalten ihre Größe – Räume als schlanke Badges

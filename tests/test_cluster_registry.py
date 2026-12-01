@@ -260,3 +260,8 @@ def test_item_endpoint_and_scope(app_mod):
         assert c.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H).status_code == 200
         sc = c.get("/api/admin/cluster").json()["scope"]
         assert "users" in sc["synced"]["users"] and "dav/" in sc["synced"]["mail"] and "sessions" in sum(sc["local"].values(), [])
+
+
+def test_legal_takeover_state_is_mirrored():
+    """2.65: Übernahme von Impressum & Datenschutz vom Portal – Zustand geht mit zum Backup (erkennt dort den Master als Quelle)."""
+    assert cluster.kv_mode("n8.legal") == cluster.MIRROR and cluster.kv_mode("n8.legal.sync") == cluster.MIRROR

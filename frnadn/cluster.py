@@ -133,6 +133,7 @@ LOCAL_KEYS = {"frn.address", "frn.port", "frn.backup_host", "frn.backup_port",  
               "mail.inbound_tls", "mail.dkim_selector"}
 LOCAL_PREFIXES = ("https.", "cluster.")
 # kv: mirrored by prefix (checked first), everything else listed as local
+# "n8.legal" covers n8.legal (own details) and n8.legal.sync (2.65: taken over from the portal, its instance id, ETag)
 KV_SYNC = ("acl-file-meta:", "branding-theme", "n8.legal", "mcp.release.", "dav.feed.", "dav.feedof.", "mail.bimi_svg")
 KV_LOCAL = ("acl-file-sha:", "cluster.", "chat.", "dbcrypt.", "dbmaint.", "eas.", "mail.", "migr.")
 # folders and files of the data directory

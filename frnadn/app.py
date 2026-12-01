@@ -15,6 +15,7 @@ Environment:
 from __future__ import annotations
 
 import asyncio
+import random
 import contextlib
 import hashlib
 import ipaddress
@@ -482,7 +483,10 @@ from . import n8_legal as _n8legal  # noqa: E402
 
 LEGAL = _n8legal.N8Legal(lambda: json.loads(ctx.db.kv_get("n8.legal") or "null"),
                          lambda d: ctx.db.kv_set("n8.legal", json.dumps(d, ensure_ascii=False)),
-                         system="ADN FRN Server · N8-Portal", features={"accounts", "radio", "news", "mail", "stats"})
+                         system="ADN FRN Server · N8-Portal", features={"accounts", "radio", "news", "mail", "stats"},
+                         # 2.65: Angaben standardmäßig vom N8-Portal übernehmen (abschaltbar), Zustand mit Master→Backup gespiegelt
+                         sync_load=lambda: json.loads(ctx.db.kv_get("n8.legal.sync") or "null"),
+                         sync_save=lambda d: ctx.db.kv_set("n8.legal.sync", json.dumps(d, ensure_ascii=False)))
 LEGAL_CSS = [f"/static/{x}?v={__version__}" for x in ("app.css", "n8-theme.css", "n8-light.css", "n8-kit.css")]
 
 
@@ -505,6 +509,55 @@ async def datenschutz_page():
 @app.get("/api/legal")
 async def legal_public():
     return LEGAL.public()
+
+
+@app.get("/api/legal/export")
+async def legal_export(request: Request):
+    """🔗 2.65: Angaben für andere N8-Systeme – mit ETag; unverändert → 304 ohne Inhalt (nichts wird übertragen)."""
+    exp = LEGAL.export()
+    tag = LEGAL.etag(exp)
+    hdr = {"ETag": tag, "Cache-Control": "no-cache"}
+    if tag in [x.strip() for x in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers=hdr)
+    return Response(json.dumps(exp, ensure_ascii=False), media_type="application/json", headers=hdr)
+
+
+@app.post("/api/admin/legal/source")
+async def admin_legal_source(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        r = LEGAL.sync_set(b.get("mode"), b.get("url"))
+    except _n8legal.LegalError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("legal_changed", u["username"], "Impressum & Datenschutz: " + (
+        "vom Portal übernehmen" if r["sync"]["mode"] == "portal" else "eigene Angaben") + f" ({r['sync']['url']})", ip_of(request))
+    if r["sync"]["mode"] == "portal":
+        res = await asyncio.to_thread(LEGAL.sync)
+        r = dict(LEGAL.admin_get(), last=res)
+    return r
+
+
+@app.post("/api/admin/legal/sync")
+async def admin_legal_sync(request: Request):
+    need_admin(request)
+    res = await asyncio.to_thread(LEGAL.sync)
+    return dict(LEGAL.admin_get(), last=res)
+
+
+async def legal_sync_loop() -> None:
+    """🔗 2.65: stündlich beim Portal nachsehen – bedingter Abruf, ohne Änderung wird nichts übertragen."""
+    await asyncio.sleep(90 + random.randint(0, 240))
+    while True:
+        try:
+            res = await asyncio.to_thread(LEGAL.sync)
+            if res.get("result") in ("updated", "kept_local"):
+                log.info("Impressum & Datenschutz vom Portal: %s", res["result"])
+            elif res.get("result") == "error":
+                log.warning("Impressum & Datenschutz: %s", res.get("error"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Impressum & Datenschutz: Abgleich fehlgeschlagen: %s", e)
+        await asyncio.sleep(3600 + random.randint(0, 300))
 
 
 @app.get("/api/admin/legal")
@@ -6829,6 +6882,8 @@ async def _startup() -> None:
     _standby_cache()
     ctx.tasks.append(asyncio.ensure_future(widget_loop()))
     ctx.tasks.append(asyncio.ensure_future(author_daily()))
+    if not DEMO:
+        ctx.tasks.append(asyncio.ensure_future(legal_sync_loop()))     # ⚖️ 2.65: Impressum & Datenschutz vom Portal
     pend = _cluster_get("cluster.return_pending")
     if pend:                                           # dashboard restarted while stations were sent back: start FRN again
         ctx.tasks.append(asyncio.ensure_future(_return_restart(float(pend.get("start_at") or 0))))
