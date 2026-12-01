@@ -151,6 +151,9 @@ async function loadPortalAdmin() {
             <div class="actions" style="justify-content:flex-start"><button type="button" class="btn" onclick="showAdmin('users')">👥 Users</button><button type="button" class="btn" onclick="showAdmin('news')">📝 News</button></div>
             <h3 style="margin-top:18px">📡 RSS</h3>
             <div class="subt">Published news as a feed: <a href="/portal/rss.xml" target="_blank" rel="noopener"><code>/portal/rss.xml</code></a></div>
+            <h3 style="margin-top:18px">📰 News ticker</h3>
+            <div class="subt">The newest headlines run under the header of the live dashboard. Other N8 systems show them with N8 Kit 1.7 – one line in their page:</div>
+            <pre class="n8-code" translate="no" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(`<script>N8Kit.ticker({ src: '${(PORTAL.url || '/portal').replace(/\/?(portal)?\/?$/, '')}/api/portal/ticker' });</script>`)}</pre>
         </div></div>`;
 }
 async function savePortalSettings(form) {

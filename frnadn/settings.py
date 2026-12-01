@@ -178,6 +178,10 @@ FIELDS: List[Field] = [
           "Side box with the rooms, stations online and who is on air (only when the dashboard is public)"),
     Field("portal.show_stats", "portal", "Show today's figures", "bool", True, "Talks, airtime and stations of today"),
     Field("portal.per_page", "portal", "News per page", "int", 8, "", min=3, max=30),
+    # 2.63: 📰 news ticker under the header of the dashboard and of the other N8 systems (N8Kit.ticker, /api/portal/ticker)
+    Field("portal.ticker", "portal", "News ticker under the header", "bool", True,
+          "The newest headlines run in a slim bar under the header of the live dashboard – other N8 systems show it too (N8 Kit)"),
+    Field("portal.ticker_count", "portal", "Headlines in the ticker", "int", 6, "", min=1, max=15),
     Field("portal.widgets_side", "portal", "Widgets", "choice", "right", "Where the widgets stand next to the news (order: 🧩 Widgets)",
           choices=[("right", "Right of the news"), ("left", "Left of the news")]),
     Field("portal.widget_interval", "portal", "Fetch live data every (seconds)", "int", 30,

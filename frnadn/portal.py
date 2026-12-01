@@ -115,6 +115,14 @@ def list_public(db, offset: int = 0, limit: int = 10, category: str = "") -> Dic
     return {"total": total, "news": [_public(_row(r), db) for r in rows]}
 
 
+def ticker(db, limit: int = 6) -> List[Dict[str, Any]]:
+    """2.63: the newest published headlines for the news ticker – pinned ones first, only what a visitor may see."""
+    rows = db.q("SELECT id, title, category, icon, pinned, published_at FROM news WHERE published = 1 "
+                "ORDER BY pinned DESC, published_at DESC, id DESC LIMIT ?", (max(1, min(int(limit), 15)),))
+    return [{"id": r["id"], "title": r["title"], "category": r["category"], "icon": r["icon"], "pinned": bool(r["pinned"]),
+             "published_at": r["published_at"]} for r in rows]
+
+
 def get(db, nid: int, public: bool = False) -> Optional[Dict[str, Any]]:
     r = db.q(f"SELECT {COLS} FROM news WHERE id = ?" + (" AND published = 1" if public else ""), (int(nid),))
     if not r:

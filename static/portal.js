@@ -173,7 +173,7 @@ function renderSide(i) {
 }
 
 // 📻 2.59: the box „FRN“ – everything of the own server in the look of a radio display
-function lhRows(list, n) {                                // 2.63: always n rows – the widget keeps its size when entries come and go
+function lhRows(list, n) {                                // 2.64: always n rows – the widget keeps its size when entries come and go
     const rows = (list || []).slice(0, n).map(x => `<div class="rx-lh-r" data-k="${esc((x.call || '') + '|' + (x.ts || ''))}">
         <span class="c" translate="no">${esc(x.call)}</span><span class="w" translate="no">${esc(x.name ? x.name + ' · ' : '')}${esc(x.where || '')}</span>
         <span class="a">${esc(ago(x.ts))}</span></div>`);
@@ -201,7 +201,7 @@ function frnCard(i, w) {
     const lh = L ? L.last_heard || [] : [];
     const on = L ? L.online : null;
     const led = !L ? '' : L.running ? (air.length ? 'rx' : 'ok') : 'down';
-    // 2.63: the display always has the same two lines – nothing jumps when somebody starts or stops talking
+    // 2.64: the display always has the same two lines – nothing jumps when somebody starts or stops talking
     let top;
     if (air.length) {
         const r = air[0], a = r.talking;
@@ -217,7 +217,7 @@ function frnCard(i, w) {
     else if (L) k.push(['ON', t('online'), on]);
     const kpis = k.length ? `<div class="rx-kpis">${k.map(([s, l, v]) => `<div class="rx-k" data-k="${s}" title="${esc(l)}${td ? ' · ' + esc(t('Today')) : ''}"><span class="l">${esc(l)}</span><span class="v" data-v>${esc(v)}</span></div>`).join('')}</div>` : '';
     const rooms = L ? L.rooms.filter(r => !r.parrot || r.stations) : [];
-    // 2.63: rooms as slim badges in one line, always in the same order (the one on air glows); more than fit → „+n“
+    // 2.64: rooms as slim badges in one line, always in the same order (the one on air glows); more than fit → „+n“
     const rs = rooms;
     const chips = L ? `<div class="rx-rooms" data-k="rooms">${rs.slice(0, 6).map(r => `<span class="rx-room${r.talking ? ' talk' : ''}${r.stations ? '' : ' rx-idle'}" data-k="${esc(r.name)}" title="${esc(r.name)}: ${r.stations} ${esc(t('online'))}"><span translate="no">${esc(r.name)}</span><b data-v>${r.stations}</b></span>`).join('')}${rs.length > 6 ? `<span class="rx-room more" title="${esc(rs.slice(6).map(r => r.name + ' ' + r.stations).join(', '))}">+${rs.length - 6}</span>` : ''}</div>` : '';
     const lhH = L ? `<div class="rx-lh"><div class="rx-lh-h">${esc(t('Last heard'))}</div>${lhRows(lh, 4)}</div>` : '';
@@ -327,16 +327,18 @@ function renderCats(i) {
 // (image_w/image_h from the server): a banner logo (e.g. 1200×360) is always shown whole, a photo fills its frame.
 const CAT_IC = { info: 'ℹ️', important: '⚠️', tech: '🛠️', event: '📅', net: '📻' };
 const isNew = n => n.published_at && Date.now() / 1000 - n.published_at < 3 * 86400;
+// 2.63: calmer look – category as a small label with a coloured dot (no emoji on the picture), meta as plain text
+const catName = n => t(catOf(n.category).label).replace(/^[\p{Extended_Pictographic}️‍\s]+/u, '');
+const catTag = n => `<span class="nc-cat ${esc(n.category)}">${esc(catName(n))}</span>`;
 function media(n, lead) {
-    const c = catOf(n.category);
-    const badges = `<div class="nc-badges">${n.pinned ? `<span class="nc-pin">📌 ${esc(t('Pinned'))}</span>` : ''}<span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>${isNew(n) ? `<span class="nc-new">${esc(t('New'))}</span>` : ''}</div>`;
+    const badges = `<div class="nc-badges">${n.pinned ? `<span class="nc-pin">${esc(t('Pinned'))}</span>` : ''}${catTag(n)}${isNew(n) ? `<span class="nc-new">${esc(t('New'))}</span>` : ''}</div>`;
     if (!n.image_url) return lead ? '' : `<div class="nc-img nc-ph ph-${esc(n.category)}" aria-hidden="true"><span>${esc(n.icon || CAT_IC[n.category] || '📰')}</span>${badges}</div>`;
     const w = +n.image_w || 0, h = +n.image_h || 0, r = w && h ? w / h : 16 / 9;
     const img = `<img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" loading="${lead ? 'eager' : 'lazy'}" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"${w && h ? ` width="${w}" height="${h}"` : ''}>`;
     // lead: a wide picture (banner, logo) keeps its own shape – nothing is cut; a photo gets the 21:9 frame
     if (lead) return r >= 2 ? `<div class="nc-img fit-whole" style="aspect-ratio:${w} / ${h}">${img}${badges}</div>` : `<div class="nc-img fit-cover">${img}${badges}</div>`;
-    // card (2:1 frame): pictures much wider or taller than the frame are shown whole on a blurred copy of themselves
-    const fit = r > 2.25 || r < 1.45 ? 'fit-contain' : 'fit-cover';
+    // card (12:5 frame): pictures much wider or taller than the frame are shown whole on a calm, blurred copy of themselves
+    const fit = r > 2.65 || r < 1.6 ? 'fit-contain' : 'fit-cover';
     return `<div class="nc-img ${fit}">${fit === 'fit-contain' ? `<div class="nc-bg" style="background-image:url('${esc(n.image_url)}')"></div>` : ''}${img}${badges}</div>`;
 }
 function teaserOf(n, max) {
@@ -346,24 +348,38 @@ function teaserOf(n, max) {
     return p.length > max ? p.slice(0, max).replace(/\s+\S*$/, '') + ' …' : p;
 }
 function footer(n) {
-    return `<div class="nc-foot"><span>📅 ${esc(fmtDate(n.published_at))}</span>${n.author_name ? `<span>✍️ <span translate="no">${esc(n.author_name)}</span></span>` : ''}${n.read_min ? `<span>⏱️ ${esc(String(n.read_min))} ${esc(t('min read'))}</span>` : ''}</div>`;
+    const parts = [esc(fmtDate(n.published_at))];
+    if (n.author_name) parts.push(`<span translate="no">${esc(n.author_name)}</span>`);
+    if (n.read_min) parts.push(`${esc(String(n.read_min))} ${esc(t('min read'))}`);
+    return `<div class="nc-foot">${parts.map(x => `<span>${x}</span>`).join('')}</div>`;
+}
+// 2.63: older news as a calm list – small picture, label, date, title and one line of the teaser
+function row(n) {
+    const w = +n.image_w || 0, h = +n.image_h || 0, r = w && h ? w / h : 16 / 9;
+    const thumb = n.image_url ? `<img src="${esc(n.image_url)}" alt="" loading="lazy" class="${r > 2.65 || r < 1.6 ? 'fit-contain' : 'fit-cover'}" style="object-position:center ${esc(n.image_focus || 'center')}">`
+        : `<span>${esc(n.icon || CAT_IC[n.category] || '📰')}</span>`;
+    return `<article class="news-row cat-${esc(n.category)}" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
+        <div class="nr-thumb ${n.image_url ? '' : 'nc-ph ph-' + esc(n.category)}">${thumb}</div>
+        <div class="nr-txt"><div class="nr-meta">${catTag(n)}<span>${esc(fmtDate(n.published_at))}</span>${n.read_min ? `<span>${esc(String(n.read_min))} ${esc(t('min read'))}</span>` : ''}</div>
+            <h4 translate="no">${esc(n.title)}</h4><div class="nr-teaser" translate="no">${esc(teaserOf(n, 160))}</div></div>
+        <span class="nr-go" aria-hidden="true">›</span>
+    </article>`;
 }
 function card(n) {
     return `<article class="card news-card ${n.pinned ? 'pinned' : ''} cat-${esc(n.category)}" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
         ${media(n, false)}
         <div class="nc-txt">
-            <h3>${n.icon && n.image_url ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h3>
+            <h3><span translate="no">${esc(n.title)}</span></h3>
             <div class="teaser" translate="no">${esc(teaserOf(n, 220))}</div>
             ${footer(n)}
         </div>
     </article>`;
 }
 function leadCard(n) {
-    const c = catOf(n.category);
     return `<article class="card news-card news-lead ${n.image_url ? 'has-img' : 'no-img'} cat-${esc(n.category)}" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
         ${media(n, true)}
         <div class="nc-txt">
-            <div class="nl-kicker">${esc(n.pinned ? t('Top story') : t('Latest report'))}${n.image_url ? '' : ` · <span class="nc-cat ${esc(n.category)}">${esc(t(c.label))}</span>${isNew(n) ? ` <span class="nc-new">${esc(t('New'))}</span>` : ''}`}</div>
+            <div class="nl-kicker">${esc(n.pinned ? t('Top story') : t('Latest report'))}${n.image_url ? '' : ` ${catTag(n)}${isNew(n) ? ` <span class="nc-new">${esc(t('New'))}</span>` : ''}`}</div>
             <h2>${n.icon ? `<span class="ic">${esc(n.icon)}</span>` : ''}<span translate="no">${esc(n.title)}</span></h2>
             <div class="teaser" translate="no">${esc(teaserOf(n, 360))}</div>
             <div class="nl-row">${footer(n)}<span class="btn nl-go">${esc(t('Read more'))} →</span></div>
@@ -377,9 +393,11 @@ function plain(n) {
 }
 function renderList() {
     $('newsHead').textContent = t('Latest news');
-    const [lead, ...rest] = P.items;
-    $('newsList').innerHTML = lead ? `${leadCard(lead)}${rest.length ? `<div class="pn-sub"><h3>${esc(t('More news'))}</h3><span class="pn-count">${esc(String(P.total - 1))}</span></div>
-        <div class="news-list">${rest.map(card).join('')}</div>` : ''}`
+    // 2.63: lead story, then four cards, then everything older as a calm list – easy to take in at a glance
+    const [lead, ...rest] = P.items, grid = rest.slice(0, 4), older = rest.slice(4);
+    const head = (txt, n) => `<div class="pn-sub"><h3>${esc(t(txt))}</h3>${n ? `<span class="pn-count">${esc(String(n))}</span>` : ''}</div>`;
+    $('newsList').innerHTML = lead ? `${leadCard(lead)}${grid.length ? `${head('More news')}<div class="news-list">${grid.map(card).join('')}</div>` : ''}
+        ${older.length ? `${head('Older news', Math.max(0, P.total - 5))}<div class="news-rows">${older.map(row).join('')}</div>` : ''}`
         : `<div class="card empty">📭 ${esc(t('No news yet.'))}</div>`;
     $('moreBtn').hidden = P.items.length >= P.total;
 }
@@ -501,8 +519,8 @@ $('linksMenu').querySelector('.links-trigger').addEventListener('click', e => { 
 document.addEventListener('click', e => { if (!$('linksMenu').contains(e.target)) $('linksMenu').classList.remove('open'); });
 $('catFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.category = b.dataset.c; P.offset = 0; load(false); });
 $('moreBtn').addEventListener('click', () => { P.offset = P.items.length; load(true); });
-$('newsList').addEventListener('click', e => { const c = e.target.closest('.news-card'); if (c) location.href = '/news/' + c.dataset.id; });
-$('newsList').addEventListener('keydown', e => { const c = e.target.closest('.news-card'); if (c && e.key === 'Enter') location.href = '/news/' + c.dataset.id; });
+$('newsList').addEventListener('click', e => { const c = e.target.closest('.news-card, .news-row'); if (c) location.href = '/news/' + c.dataset.id; });
+$('newsList').addEventListener('keydown', e => { const c = e.target.closest('.news-card, .news-row'); if (c && e.key === 'Enter') location.href = '/news/' + c.dataset.id; });
 window.addEventListener('n8:lang', () => load(false));
 load(false).then(liveOpen); loadLinks(); loadDownloads(); startBeacon();
 // news: asked every 2 minutes – the widgets come live over the stream

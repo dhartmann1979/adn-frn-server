@@ -70,6 +70,62 @@ Nachher (2.50) – Aufmacher, Raster, ganze Logos:
 Auf dem Handy rutscht die Kategorie-Leiste seitlich, statt die Seite breiter zu machen. Die Lesezeit (`read_min`) rechnet mit etwa
 200 Wörtern pro Minute.
 
+### 👁️ Ruhiger und übersichtlicher (seit 2.63)
+
+Die Übersicht ist augenfreundlicher geworden – weniger Glanz, mehr Ordnung:
+
+- **Ruhige Flächen** statt Glas und Leuchten: Karten und Liste haben einen festen, dunklen Grund mit feiner Linie. Titel stehen in
+  gedämpftem Weiß, Texte in einem weichen Grau mit mehr Zeilenabstand (1,65) – auf hellem Thema entsprechend dunkel auf weiß.
+- **Kategorie als kleines Etikett mit Farbpunkt** (Info blau, Wichtig orange, Technik blau, Termin violett, Netz & Räume grün) statt
+  bunter Flächen. Die Metazeile ist reiner Text: *Datum · Autor · Lesezeit*.
+- **Nichts springt mehr**: Karten heben sich beim Überfahren nur leicht ab, Bilder zoomen nicht.
+- **Klare Gliederung in drei Stufen**: Aufmacher → **Weitere Meldungen** (vier Karten, Bildrahmen 12:5, Titel höchstens zwei Zeilen) →
+  **Ältere News** als ruhige Liste mit kleinem Bild, Etikett, Datum, Titel und einer Zeile Anreißer. Unten lädt *Ältere News* weitere
+  Einträge in diese Liste.
+- Bannerlogos bleiben wie seit 2.50 immer ganz sichtbar.
+
+<p align="center"><img src="../images/portal-uebersicht-ruhig.png" alt="News-Übersicht 2.63: Aufmacher, vier Karten, Liste der älteren News" width="70%"> <img src="../images/portal-uebersicht-ruhig-mobil.png" alt="Die Übersicht auf dem Handy" width="24%"></p>
+
+### 📰 News-Ticker unter der Kopfzeile (seit 2.63)
+
+Unter der Kopfzeile des **Live-Dashboards** läuft eine schmale Leiste über die ganze Seitenbreite – mit etwas Abstand zur Kopfzeile und
+zum Inhalt – mit den neuesten Schlagzeilen des Portals: Symbol, Datum, Titel. Angeheftete News stehen vorne, *Wichtig* ist orange.
+
+<p align="center"><img src="../images/n8-ticker-dashboard.png" alt="News-Ticker unter der Kopfzeile des Live-Dashboards" width="95%"></p>
+
+- Sie läuft langsam von rechts nach links und **hält an**, sobald die Maus darüber steht oder eine Schlagzeile den Fokus hat.
+  Wer im System „Bewegung reduzieren“ eingestellt hat, bekommt eine stehende Leiste zum seitlichen Wischen.
+- Passen alle Schlagzeilen hinein, steht sie still. Klick auf eine Schlagzeile öffnet den Artikel, **📰 News** links und **Alle News →**
+  rechts öffnen die Portal-Seite (bei eigener Portal-Domain dort).
+- Alle 5 Minuten holt sie neue Schlagzeilen. Gibt es keine veröffentlichten News, ist sie unsichtbar.
+- Auf dem Handy nur Symbol und Titel, etwas flacher:
+
+<p align="center"><img src="../images/n8-ticker-mobil.png" alt="News-Ticker auf dem Handy" width="40%"></p>
+
+**Einstellungen** (✍️ Autorensystem → ⚙️ Portal-Seite): *News-Ticker unter der Kopfzeile* (an/aus, Standard an) und
+*Schlagzeilen im Ticker* (1–15, Standard 6).
+
+**In den anderen N8-Systemen** (N8 Crosslink, HBlink4-FreeRadioID, N8-HotSpot, N8 Gateway …) steckt der Ticker im gemeinsamen
+**N8 Kit 1.7.0** (`static/n8-kit.js`, Aussehen in `static/n8-header.css`). Beide Dateien in das andere Projekt kopieren und am Ende der
+Seite eine Zeile ergänzen:
+
+```html
+<script>N8Kit.ticker({ src: 'https://www.example.org/api/portal/ticker' });</script>
+```
+
+Optionen: `after` (wohinter die Leiste kommt, Standard `.n8-topbar`), `speed` (Pixel pro Sekunde, Standard 45), `refresh` (Sekunden,
+Standard 300). Die genaue Zeile für dieses Portal steht unter ⚙️ Portal-Seite. Hat das andere System eine Content-Security-Policy, muss
+sie `connect-src` für die Portal-Domain erlauben.
+
+**API:** `GET /api/portal/ticker` – öffentlich, nur veröffentlichte Titel, darf von jeder Herkunft gelesen werden
+(`Access-Control-Allow-Origin: *`), eine Minute zwischenspeicherbar:
+
+```json
+{"enabled": true, "title": "…", "portal": "https://www.example.org",
+ "items": [{"id": 12, "title": "…", "category": "tech", "category_label": "🛠️ Technology", "icon": "🚀",
+            "pinned": false, "published_at": 1796000000, "url": "https://www.example.org/news/12"}]}
+```
+
 ## Nur Admins sind Autoren
 
 Für Admins steht oben in der Kopfzeile **✍️ Autorensystem** (seit 2.41, siehe [✍️ Autorensystem-Zentrale](#️-autorensystem-zentrale-mit-besucherstatistik-seit-241)) mit 📊 Übersicht, 📝 News, 🗂️ Galerie, ⬇️ Downloads, ⚙️ Portal-Seite, 🧩 Widgets und 🤖 Claude & MCP.
@@ -662,7 +718,7 @@ Seit **2.26.0** wählst du unter **🌐 Netz, Ports & Domains → 🔒 Domains &
   magenta Linie = Stationen online, Maus auf einen Balken zeigt die Werte der Stunde), **Zuletzt gehört** (4 Einträge), die Räume als
   schlanke Badges in einer Zeile (der Raum mit Sendung leuchtet, „+n“ für weitere), die FRN-Adresse mit **⧉ Kopieren** und der Knopf
   **▶ Live-Ansicht**.
-- **Feste Größe (seit 2.63):** Die Widgets ändern beim Live-Aktualisieren ihre Höhe nicht. *Wer spricht* hat immer zwei Zeilen
+- **Feste Größe (seit 2.64):** Die Widgets ändern beim Live-Aktualisieren ihre Höhe nicht. *Wer spricht* hat immer zwei Zeilen
   (mehrere Sprecher: „+1 RX“), *Zuletzt gehört* immer dieselbe Zahl Zeilen (fehlende als „–“), lange Texte werden mit „…“ gekürzt.
   Er ersetzt die drei Kästen *Heute*, *Räume* und *Verbinden*: beim Update auf 2.59 steht **FRN** an der Stelle von *Heute*, die
   drei alten werden ausgeschaltet – unter ✍️ Autorensystem → 🧩 Widgets lassen sie sich wieder einschalten. Der Titel ist frei

@@ -2,13 +2,13 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
-## 2.63.0 – 2026-12-01
+## 2.64.0 – 2026-12-01
 
 ### 📏 Widgets behalten ihre Größe – Räume als schlanke Badges
 
 <p align="center"><img src="docs/images/portal-frn-widget.png" alt="Der Kasten FRN mit fester Größe und schlanken Raum-Badges" width="42%"></p>
 
-Nachbesserung zu 2.59: Beim Live-Aktualisieren haben sich die Widgets bisher manchmal in der Höhe verändert – etwa, wenn
+Nachbesserung zu 2.59 (Kasten FRN und Funkdisplay-Widgets): Beim Live-Aktualisieren haben sich die Widgets bisher manchmal in der Höhe verändert – etwa, wenn
 jemand zu sprechen begann oder aufhörte, wenn ein zweiter Raum Sendung hatte, wenn neue Einträge unter *Zuletzt gehört* kamen
 oder wenn viele Räume umbrachen. Die Seite darunter rutschte dann mit.
 
@@ -24,6 +24,45 @@ oder wenn viele Räume umbrachen. Die Seite darunter rutschte dann mit.
 - **Fehler behoben:** Leere Räume und leere Zeilen bekamen durch eine allgemeine Regel der Portal-Seite (`.empty`) einen großen
   Innenabstand und machten den Kasten unerwartet hoch.
 - Doku `docs/de/portal.md` und Screenshots aktualisiert.
+
+## 2.63.0 – 2026-12-01
+
+### 👁️ News-Übersicht augenfreundlicher und übersichtlicher – und ein 📰 News-Ticker unter der Kopfzeile
+
+**Ruhigere Optik der News-Übersicht**
+- Karten, Aufmacher und Liste stehen auf **ruhigen, festen Flächen** mit feiner Linie statt auf Glas mit Leuchten und Farbverläufen.
+  Titel in gedämpftem Weiß, Texte in weichem Grau, größerer Zeilenabstand (1,65) – angenehmer zu lesen, besonders abends. Eigene
+  Farbwerte für das helle Thema.
+- **Kategorie als kleines Etikett mit Farbpunkt** (Info, Wichtig, Technik, Termin, Netz & Räume) – auch auf den Bildern, ohne bunte
+  Flächen und ohne Emoji. Die Marke *Neu* ist dezent in der Akzentfarbe.
+- **Metazeile als reiner Text** – *Datum · Autor · Lesezeit* statt drei Symbolen.
+- **Nichts springt**: Karten heben sich beim Überfahren nur leicht ab, Bilder zoomen nicht mehr; Fokus mit der Tastatur deutlich sichtbar.
+- Weichgezeichneter Hintergrund hinter Bannerlogos dunkler und weniger bunt; Platzhalter für News ohne Bild in ruhigen Tönen.
+
+**Mehr Struktur**
+- Drei klare Stufen: **Aufmacher** → **Weitere Meldungen** (vier Karten) → **Ältere News** als ruhige Liste (kleines Bild, Etikett,
+  Datum, Lesezeit, Titel, eine Zeile Anreißer, Pfeil). *Ältere News* lädt weitere Einträge in diese Liste.
+- Kartenbilder im flacheren Rahmen 12:5 (bisher 2:1) – die Seite wird kürzer, Bannerlogos füllen die Breite und bleiben ganz.
+- Titel auf den Karten höchstens zwei Zeilen; Aufmacher-Bild höchstens 380 px hoch.
+- Handy: Liste mit kleinem Bild und zweizeiligem Titel.
+
+**📰 News-Ticker unter der Kopfzeile**
+- Neu im **Live-Dashboard**: eine schmale Leiste direkt unter Kopfzeile und Statusleiste über die ganze Seitenbreite, mit kleinem
+  Abstand zu allem – links **📰 News**, in der Mitte die neuesten Schlagzeilen (Symbol, Datum, Titel), rechts **Alle News →**.
+- Läuft langsam, **hält unter der Maus** und bei Tastaturfokus an, steht still, wenn alles hineinpasst, und ohne Bewegung bei
+  „Bewegung reduzieren“. Angeheftete News vorne, *Wichtig* in Orange. Holt alle 5 Minuten neue Schlagzeilen; ohne News unsichtbar.
+- Für **alle N8-Systeme**: Der Ticker steckt in **N8 Kit 1.7.0** (`N8Kit.ticker({ src })`, Aussehen in `n8-header.css`). Andere
+  Projekte kopieren die beiden gemeinsamen Dateien und ergänzen eine Zeile – die passende Zeile steht unter ✍️ Autorensystem →
+  ⚙️ Portal-Seite.
+- Neue öffentliche API `GET /api/portal/ticker` (nur veröffentlichte Titel, `Access-Control-Allow-Origin: *`, 60 s Cache), Links
+  zeigen auf die Portal-Domain.
+- Neue Einstellungen: *News-Ticker unter der Kopfzeile* (Standard an), *Schlagzeilen im Ticker* (1–15, Standard 6).
+
+**Sonstiges**
+- Neue Texte auf Deutsch (Einstellungen, Hinweis im Autorensystem); der Ticker selbst spricht Deutsch und Englisch über das N8 Kit.
+- Doku: [Portal](docs/de/portal.md) – Abschnitte *Ruhiger und übersichtlicher* und *News-Ticker* mit Screenshots,
+  [Dashboard](docs/de/dashboard.md) – Hinweis unter *Kopfzeile und Menü*.
+- Tests: Ticker-API (angeheftete zuerst, keine Entwürfe, CORS, Anzahl, abschaltbar), Dashboard lädt den Ticker, N8 Kit 1.7.0.
 
 ## 2.62.0 – 2026-12-01
 
