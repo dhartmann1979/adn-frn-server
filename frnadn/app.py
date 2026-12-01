@@ -2226,6 +2226,22 @@ async def api_portal(request: Request, offset: int = 0, category: str = ""):
     return out
 
 
+@app.get("/api/portal/ticker")
+async def api_portal_ticker(request: Request):
+    """Public (2.63): headlines for the 📰 news ticker under the header – here in the dashboard and in the other N8 systems
+    (N8Kit.ticker loads it from the portal, so the answer may be read by any origin; it holds only published titles)."""
+    s = ctx.settings.all()
+    on = bool(s.get("portal.enabled")) and bool(s.get("portal.ticker"))
+    items = await asyncio.to_thread(fportal.ticker, ctx.db, s.get("portal.ticker_count") or 6) if on else []
+    portal = next((d for d, t in web_hosts(s) if t == "portal"), "")
+    base = _url_of(portal).rstrip("/") if portal else ""
+    cats = dict(fportal.CATEGORIES)
+    return JSONResponse({"enabled": on, "title": s["portal.title"] or s["dashboard.title"], "portal": base or "/portal",
+                         "items": [{**n, "category_label": cats.get(n["category"], n["category"]), "url": f"{base}/news/{n['id']}"}
+                                   for n in items]},
+                        headers={"Cache-Control": "public, max-age=60", "Access-Control-Allow-Origin": "*"})
+
+
 # ---------------------------------------------------------------- ⚡ 2.59: widgets of the portal page live (portalpush.py)
 def _portal_live() -> Dict[str, Any]:
     rooms = ctx.live.rooms(False, False)

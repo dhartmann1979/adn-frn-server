@@ -49,6 +49,10 @@ Zustand der Dienste zeigt. Beides bleibt beim Scrollen oben stehen.
 
 <p align="center"><img src="../images/header-desktop.png" alt="Kopfzeile mit Menü und Statusleiste" width="95%"></p>
 
+**📰 News-Ticker (seit 2.63):** Unter Kopfzeile und Statusleiste läuft eine schmale Leiste mit den neuesten Schlagzeilen der
+Portal-Seite – anhalten mit der Maus, Klick öffnet den Artikel. Ein- und ausschalten unter ✍️ Autorensystem → ⚙️ Portal-Seite, Details in
+[Portal → News-Ticker](portal.md#-news-ticker-unter-der-kopfzeile-seit-263).
+
 **Rolle hinter dem Titel:** `[Master]` (grün), `[Backup]` (gelb) oder `[Standalone]` (grau, Einzelserver) – je nach
 *Einstellungen → 🔁 Master & Backup*, auch im Browser-Tab. So ist sofort klar, auf welchem Server man gerade ist.
 

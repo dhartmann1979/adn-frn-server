@@ -244,3 +244,31 @@ def test_public_news_carries_image_size_and_reading_time(client, tmp_path):
     plain = client.post("/api/admin/news", json={"title": "Ohne Bild", "published": True}, headers=H).json()["item"]
     p = client.get(f"/api/portal/news/{plain['id']}").json()["item"]
     assert (p["image_w"], p["image_h"], p["read_min"]) == (0, 0, 0)
+
+
+# 2.63: 📰 news ticker for the dashboard and the other N8 systems
+def test_ticker_headlines_public_and_switchable(client):
+    login(client)
+    a = client.post("/api/admin/news", json={"title": "Erste", "published": True}, headers=H).json()["item"]
+    client.post("/api/admin/news", json={"title": "Entwurf", "published": False}, headers=H)
+    b = client.post("/api/admin/news", json={"title": "Angeheftet", "published": True, "pinned": True, "category": "important"}, headers=H).json()["item"]
+    client.post("/api/auth/logout", json={}, headers=H)
+    r = client.get("/api/portal/ticker")
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
+    d = r.json()
+    assert d["enabled"] and [n["id"] for n in d["items"]] == [b["id"], a["id"]]          # pinned first, no draft
+    assert d["items"][0]["url"].endswith(f"/news/{b['id']}") and d["items"][0]["category"] == "important"
+    assert set(d["items"][0]) >= {"title", "icon", "published_at", "category_label", "pinned"}
+    login(client)
+    assert client.post("/api/admin/portal/settings", json={"changes": {"portal.ticker_count": 1}}, headers=H).json()["ok"]
+    assert len(client.get("/api/portal/ticker").json()["items"]) == 1
+    client.post("/api/admin/portal/settings", json={"changes": {"portal.ticker": False}}, headers=H)
+    d = client.get("/api/portal/ticker").json()
+    assert d["enabled"] is False and d["items"] == []
+
+
+def test_dashboard_page_loads_the_ticker(client):
+    html = client.get("/dashboard").text
+    assert "N8Kit.ticker(" in html
+    kit = client.get("/static/n8-kit.js").text
+    assert "function ticker(" in kit and "version: '1.7.0'" in kit
