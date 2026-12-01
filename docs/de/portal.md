@@ -660,7 +660,10 @@ Seit **2.26.0** wählst du unter **🌐 Netz, Ports & Domains → 🔒 Domains &
   Raum und eine mitlaufende Zeit `00:42`); spricht niemand, steht dort **QRV · Ruhe** und *zuletzt: Rufzeichen · vor x Min.* Darunter
   **Durchgänge, Sendezeit, Stationen und Spitze von heute**, eine **Grafik der letzten 24 Stunden** (Balken = Sendezeit je Stunde,
   magenta Linie = Stationen online, Maus auf einen Balken zeigt die Werte der Stunde), **Zuletzt gehört** (4 Einträge), die Räume als
-  kleine Chips (der Raum mit Sendung leuchtet), die FRN-Adresse mit **⧉ Kopieren** und der Knopf **▶ Live-Ansicht**.
+  schlanke Badges in einer Zeile (der Raum mit Sendung leuchtet, „+n“ für weitere), die FRN-Adresse mit **⧉ Kopieren** und der Knopf
+  **▶ Live-Ansicht**.
+- **Feste Größe (seit 2.63):** Die Widgets ändern beim Live-Aktualisieren ihre Höhe nicht. *Wer spricht* hat immer zwei Zeilen
+  (mehrere Sprecher: „+1 RX“), *Zuletzt gehört* immer dieselbe Zahl Zeilen (fehlende als „–“), lange Texte werden mit „…“ gekürzt.
   Er ersetzt die drei Kästen *Heute*, *Räume* und *Verbinden*: beim Update auf 2.59 steht **FRN** an der Stelle von *Heute*, die
   drei alten werden ausgeschaltet – unter ✍️ Autorensystem → 🧩 Widgets lassen sie sich wieder einschalten. Der Titel ist frei
   wählbar (leer = „FRN“).

@@ -2,6 +2,29 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.63.0 – 2026-12-01
+
+### 📏 Widgets behalten ihre Größe – Räume als schlanke Badges
+
+<p align="center"><img src="docs/images/portal-frn-widget.png" alt="Der Kasten FRN mit fester Größe und schlanken Raum-Badges" width="42%"></p>
+
+Nachbesserung zu 2.59: Beim Live-Aktualisieren haben sich die Widgets bisher manchmal in der Höhe verändert – etwa, wenn
+jemand zu sprechen begann oder aufhörte, wenn ein zweiter Raum Sendung hatte, wenn neue Einträge unter *Zuletzt gehört* kamen
+oder wenn viele Räume umbrachen. Die Seite darunter rutschte dann mit.
+
+- **Feste Größe:** Jedes Widget hat jetzt in allen Zuständen dieselbe Höhe. Im Kasten **FRN** und bei HBlink4, Crosslink, Hotspot
+  und Gateway hat das Display immer genau **zwei Zeilen** für *wer spricht* (RX/QRV und darunter Name, Raum oder *zuletzt: …*).
+  Sprechen mehrere gleichzeitig, steht **„+1 RX“** in der zweiten Zeile (Maus darauf zeigt, wer), statt dass weitere Zeilen dazukommen.
+- **Zuletzt gehört hat feste Zeilen:** Im Kasten FRN immer 4 Zeilen, bei den anderen Systemen so viele, wie das System schickt
+  (höchstens 5). Fehlende Einträge stehen als blasses „–“ da. Lange Namen werden mit „…“ gekürzt, statt umzubrechen.
+- Ziffern haben gleiche Breite (Laufzeit, Zahlen, „vor x Min.“), damit nichts zur Seite springt.
+- **Räume als schlanke Badges:** eine einzige Zeile mit kleinen Pillen (18 px hoch, Name und Anzahl), in fester Reihenfolge.
+  Der Raum mit Sendung leuchtet magenta, leere Räume sind blass. Passen nicht alle hinein, steht „+n“ am Ende (Maus darauf zeigt
+  die übrigen), und der Rand blendet weich aus.
+- **Fehler behoben:** Leere Räume und leere Zeilen bekamen durch eine allgemeine Regel der Portal-Seite (`.empty`) einen großen
+  Innenabstand und machten den Kasten unerwartet hoch.
+- Doku `docs/de/portal.md` und Screenshots aktualisiert.
+
 ## 2.62.0 – 2026-12-01
 
 ### 🗂️ Download-Center mit Kategorien: Projekt → Software / Handbuch

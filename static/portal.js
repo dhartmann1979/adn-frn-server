@@ -173,11 +173,14 @@ function renderSide(i) {
 }
 
 // 📻 2.59: the box „FRN“ – everything of the own server in the look of a radio display
-function lhRows(list, n) {
-    return (list || []).slice(0, n).map(x => `<div class="rx-lh-r" data-k="${esc((x.call || '') + '|' + (x.ts || ''))}">
+function lhRows(list, n) {                                // 2.63: always n rows – the widget keeps its size when entries come and go
+    const rows = (list || []).slice(0, n).map(x => `<div class="rx-lh-r" data-k="${esc((x.call || '') + '|' + (x.ts || ''))}">
         <span class="c" translate="no">${esc(x.call)}</span><span class="w" translate="no">${esc(x.name ? x.name + ' · ' : '')}${esc(x.where || '')}</span>
-        <span class="a">${esc(ago(x.ts))}</span></div>`).join('');
+        <span class="a">${esc(ago(x.ts))}</span></div>`);
+    for (let k = rows.length; k < n; k++) rows.push(`<div class="rx-lh-r rx-void" data-k="e${k}"><span class="c">–</span><span class="w"></span><span class="a"></span></div>`);
+    return rows.join('');
 }
+const LH_ROWS = {};                                         // remote widgets: the most rows a widget ever had (at most 5)
 function graphHtml(g) {
     const n = (g.minutes || []).length;
     if (!n) return '';
@@ -198,24 +201,26 @@ function frnCard(i, w) {
     const lh = L ? L.last_heard || [] : [];
     const on = L ? L.online : null;
     const led = !L ? '' : L.running ? (air.length ? 'rx' : 'ok') : 'down';
+    // 2.63: the display always has the same two lines – nothing jumps when somebody starts or stops talking
     let top;
     if (air.length) {
         const r = air[0], a = r.talking;
         top = `<div class="rx-air on" data-k="air"><span class="rx-mode">RX</span><span class="rx-call" translate="no">${esc(a.callsign || '')}</span>
             <span class="rx-timer" data-start="${esc(a.start || '')}">${clock(Date.now() / 1000 - (a.start || Date.now() / 1000))}</span>
-            <div class="rx-who" translate="no">${esc(a.name || '')}${a.city ? ' · ' + esc(a.city) : ''} · ${esc(r.name)}</div></div>`
-            + air.slice(1).map(r => `<div class="rx-air2" data-k="${esc('a2' + r.name)}">🎙️ <b translate="no">${esc(r.talking.callsign || '')}</b> <span translate="no">${esc(r.name)}</span></div>`).join('');
+            <div class="rx-who" translate="no">${esc(a.name || '')}${a.city ? ' · ' + esc(a.city) : ''} · ${esc(r.name)}${air.length > 1 ? `<b class="rx-plus" title="${esc(air.slice(1).map(x => x.talking.callsign + ' · ' + x.name).join(', '))}">+${air.length - 1} RX</b>` : ''}</div></div>`;
     } else if (L) {
         top = `<div class="rx-air" data-k="air"><span class="rx-mode">${L.running ? 'QRV' : 'OFF'}</span><span class="rx-call dim">${esc(L.running ? t('Quiet') : t('FRN server off'))}</span>
-            ${lh[0] ? `<div class="rx-who">${esc(t('last'))}: <b translate="no">${esc(lh[0].call)}</b> · ${esc(ago(lh[0].ts))}</div>` : ''}</div>`;
+            <span class="rx-timer"></span><div class="rx-who">${lh[0] ? `${esc(t('last'))}: <b translate="no">${esc(lh[0].call)}</b> · ${esc(ago(lh[0].ts))}` : '&nbsp;'}</div></div>`;
     } else top = '';
     const k = [];
     if (td) k.push(['TX', t('Talks'), td.talks ?? 0], ['TOT', t('Airtime'), fmtDur(td.duration)], ['STN', t('Stations'), td.stations ?? 0], ['PK', t('Peak'), td.peak_online ?? 0]);
     else if (L) k.push(['ON', t('online'), on]);
     const kpis = k.length ? `<div class="rx-kpis">${k.map(([s, l, v]) => `<div class="rx-k" data-k="${s}" title="${esc(l)}${td ? ' · ' + esc(t('Today')) : ''}"><span class="l">${esc(l)}</span><span class="v" data-v>${esc(v)}</span></div>`).join('')}</div>` : '';
     const rooms = L ? L.rooms.filter(r => !r.parrot || r.stations) : [];
-    const chips = rooms.length ? `<div class="rx-rooms">${rooms.slice(0, 8).map(r => `<span class="rx-room${r.talking ? ' talk' : ''}${r.stations ? '' : ' empty'}" data-k="${esc(r.name)}"><span translate="no">${esc(r.name)}</span><b data-v>${r.stations}</b></span>`).join('')}${rooms.length > 8 ? `<span class="rx-room more">+${rooms.length - 8}</span>` : ''}</div>` : '';
-    const lhH = lh.length ? `<div class="rx-lh"><div class="rx-lh-h">${esc(t('Last heard'))}</div>${lhRows(lh, 4)}</div>` : '';
+    // 2.63: rooms as slim badges in one line, always in the same order (the one on air glows); more than fit → „+n“
+    const rs = rooms;
+    const chips = L ? `<div class="rx-rooms" data-k="rooms">${rs.slice(0, 6).map(r => `<span class="rx-room${r.talking ? ' talk' : ''}${r.stations ? '' : ' rx-idle'}" data-k="${esc(r.name)}" title="${esc(r.name)}: ${r.stations} ${esc(t('online'))}"><span translate="no">${esc(r.name)}</span><b data-v>${r.stations}</b></span>`).join('')}${rs.length > 6 ? `<span class="rx-room more" title="${esc(rs.slice(6).map(r => r.name + ' ' + r.stations).join(', '))}">+${rs.length - 6}</span>` : ''}</div>` : '';
+    const lhH = L ? `<div class="rx-lh"><div class="rx-lh-h">${esc(t('Last heard'))}</div>${lhRows(lh, 4)}</div>` : '';
     const dash = (i.dashboard_url || '/dashboard');
     return `<h3 class="rx-head" data-k="h"><span class="rx-ico">📻</span><span class="rx-name" translate="no">${esc(w.title || 'FRN')}</span>
             ${on != null ? `<span class="rx-tag" data-v>${esc(on)} ${esc(t('online'))}</span>` : ''}<span class="rx-led ${led}" title="${esc(t('FRN server'))}"></span></h3>
@@ -238,12 +243,13 @@ function widgetCard(w) {
     const stTxt = w.stale ? `${t('no current data')} · ${t('as of')} ${ago(d.time)}` : d.status_text || (d.status === 'ok' ? t('online') : '');
     const air = d.on_air || [];
     const top = air.length
-        ? `<div class="rx-air on" data-k="air"><span class="rx-mode">RX</span><span class="rx-call" translate="no">${esc(air[0].call)}</span>
-            <div class="rx-who" translate="no">${esc(air[0].name ? air[0].name + ' · ' : '')}${esc(air[0].where || '')}</div></div>`
-          + air.slice(1).map(a => `<div class="rx-air2" data-k="${esc('a2' + a.call + a.where)}">🎙️ <b translate="no">${esc(a.call)}</b> <span translate="no">${esc(a.where)}</span></div>`).join('')
-        : `<div class="rx-air" data-k="air"><span class="rx-mode">${st === 'ok' ? 'QRV' : st === 'stale' ? '···' : '!'}</span><span class="rx-call dim">${esc(stTxt || t('Quiet'))}</span></div>`;
+        ? `<div class="rx-air on" data-k="air"><span class="rx-mode">RX</span><span class="rx-call" translate="no">${esc(air[0].call)}</span><span class="rx-timer"></span>
+            <div class="rx-who" translate="no">${esc(air[0].name ? air[0].name + ' · ' : '')}${esc(air[0].where || '')}${air.length > 1 ? `<b class="rx-plus" title="${esc(air.slice(1).map(a => a.call + ' · ' + a.where).join(', '))}">+${air.length - 1} RX</b>` : ''}</div></div>`
+        : `<div class="rx-air" data-k="air"><span class="rx-mode">${st === 'ok' ? 'QRV' : st === 'stale' ? '···' : '!'}</span><span class="rx-call dim">${esc(st === 'ok' ? t('Quiet') : stTxt)}</span><span class="rx-timer"></span>
+            <div class="rx-who">${st === 'ok' && stTxt && stTxt !== t('online') ? esc(stTxt) : '&nbsp;'}</div></div>`;
     const kpis = (d.kpis || []).slice(0, 4).map(k => `<div class="rx-k" data-k="${esc(k.label)}" title="${esc(t(k.label))}"><span class="l">${esc(t(k.label))}</span><span class="v" data-v>${esc(k.value)}</span></div>`).join('');
-    const lh = lhRows(d.last_heard, 5);
+    const nLh = LH_ROWS[w.id] = Math.min(5, Math.max(LH_ROWS[w.id] || 0, (d.last_heard || []).length));
+    const lh = nLh ? lhRows(d.last_heard, nLh) : '';
     return `<h3 class="rx-head" data-k="h"><span class="rx-ico">${W_ICON[d.system] || '🧩'}</span><span class="rx-name" translate="no">${esc(title)}</span>
             <span class="rx-led ${esc(air.length && st === 'ok' ? 'rx' : st)}" title="${esc(stTxt)}"></span></h3>
         <div class="rx-lcd" data-k="lcd">${top}${kpis ? `<div class="rx-kpis">${kpis}</div>` : ''}
