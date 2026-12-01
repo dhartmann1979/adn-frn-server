@@ -512,7 +512,7 @@ CREATE TABLE IF NOT EXISTS mail_perms (          -- 2.49: 🔑 who may do what i
 );
 CREATE TABLE IF NOT EXISTS portal_widgets (     -- portal page: widgets at the side (widgets.py), cache of the live data of other N8 systems
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,                         -- frn_today | frn_rooms | frn_connect | downloads | hblink4 | crosslink | hotspot | gateway
+    kind TEXT NOT NULL,                         -- frn (2.59) | frn_today | frn_rooms | frn_connect | downloads | hblink4 | crosslink | hotspot | gateway
     title TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL DEFAULT '',               -- dashboard address of the other system (asked over n8feed.py)
     key TEXT NOT NULL DEFAULT '',               -- sync key of that system

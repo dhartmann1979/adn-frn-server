@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -45,7 +45,7 @@ from . import sysman as fsysman
 from . import portal as fportal
 from . import mailcfg, mailrules
 from . import webmail as fwebmail
-from . import cluster, n8feed, widgets as fwidgets
+from . import cluster, n8feed, portalpush, widgets as fwidgets
 from . import frn_errorlog
 from . import n8_dbcrypt
 from . import n8_dbmaint as fdbmaint
@@ -280,6 +280,8 @@ async def body(request: Request) -> Dict[str, Any]:
 async def push(ev: Dict[str, Any]) -> None:
     """Send one event to every browser that may see it."""
     t = ev.get("type")
+    if t in ("room", "rooms", "heard", "server", "visit"):
+        portal_poke()                                  # ⚡ 2.59: the widgets of the portal page follow at once
     room = ev.get("room") if isinstance(ev.get("room"), str) else (ev.get("entry") or {}).get("room") or (ev.get("entry") or {}).get("net")
     hidden = room in ctx.live.hidden_rooms() if room else False
     cache: Dict[Any, Any] = {}
@@ -2210,20 +2212,89 @@ async def api_portal(request: Request, offset: int = 0, category: str = ""):
     info = _portal_info(request)
     news = await asyncio.to_thread(fportal.list_public, ctx.db, offset, info["per_page"], category)
     out: Dict[str, Any] = {**info, **news}
+    side = await _portal_side()
     if info["show_live"]:
-        rooms = ctx.live.rooms(False, False)
-        out["live"] = {"online": sum(len([c for c in r["clients"] if not c.get("parrot")]) for r in rooms),
-                       "rooms": [{"name": r["name"], "parrot": r["parrot"], "stations": len([c for c in r["clients"] if not c.get("parrot")]),
-                                  "talking": ({"callsign": r["talking"].get("callsign"), "name": r["talking"].get("name")} if r["talking"] else None)}
-                                 for r in rooms],
-                       "running": bool((ctx.server.state() or {}).get("running"))}
+        out["live"] = side["live"]
     if info["show_stats"]:
-        t = (await asyncio.to_thread(ctx.stats.summary, "today", ctx.live.hidden_rooms())).get("totals", {})
-        out["today"] = {k: t.get(k) for k in ("talks", "duration", "stations", "peak_online")}
+        out["today"], out["graph"] = side["today"], side["graph"]
     # 🧩 widgets at the side: order and choice of the admins, live data of other N8 systems from the SQLite cache
-    out["widgets"] = await asyncio.to_thread(fwidgets.public, ctx.db, int(ctx.settings.get("portal.widget_interval") or 30))
-    out["widgets_side"] = ctx.settings.get("portal.widgets_side")
+    out["widgets"], out["widgets_side"] = side["widgets"], side["side"]
     return out
+
+
+# ---------------------------------------------------------------- ⚡ 2.59: widgets of the portal page live (portalpush.py)
+def _portal_live() -> Dict[str, Any]:
+    rooms = ctx.live.rooms(False, False)
+    hidden = ctx.live.hidden_rooms()
+    return {"online": sum(len([c for c in r["clients"] if not c.get("parrot")]) for r in rooms),
+            "rooms": [{"name": r["name"], "parrot": r["parrot"], "stations": len([c for c in r["clients"] if not c.get("parrot")]),
+                       "talking": ({"callsign": r["talking"].get("callsign"), "name": r["talking"].get("name"),
+                                   "start": r["talking"].get("start"), "city": r["talking"].get("city") or ""} if r["talking"] else None)}
+                      for r in rooms],
+            "running": bool((ctx.server.state() or {}).get("running")),
+            # 📻 2.59: who spoke last – for the display of the FRN widget
+            "last_heard": [{"call": x.get("callsign") or "", "name": x.get("name") or "", "where": x.get("room") or "", "ts": x.get("ts"),
+                            "duration": round(float(x.get("duration") or 0), 1)}
+                           for x in list(ctx.live.last_heard) if (x.get("room") or "") not in hidden][:LH_PORTAL]}
+
+
+LH_PORTAL = 6
+
+
+def _portal_graph(hidden: set) -> Dict[str, Any]:
+    """📻 the FRN widget: the last 24 hours per hour – talks, airtime (minutes) and the most stations online."""
+    d = ctx.stats.summary("24h", hidden)
+    n = len(d.get("buckets") or [])
+    ser = d.get("series") or []
+    t = d.get("totals") or {}
+    return {"buckets": d.get("buckets") or [], "talks": [sum(s["talks"][i] for s in ser) for i in range(n)],
+            "minutes": [round(sum(s["duration"][i] for s in ser) / 60, 1) for i in range(n)], "online": d.get("online") or [0] * n,
+            "talks_24h": t.get("talks", 0), "stations_24h": t.get("stations", 0), "peak_24h": t.get("peak_online", 0)}
+
+
+def _portal_side_sync() -> Dict[str, Any]:
+    hidden = ctx.live.hidden_rooms()
+    t = ctx.stats.summary("today", hidden).get("totals", {})
+    return {"today": {k: t.get(k) for k in ("talks", "duration", "stations", "peak_online")}, "graph": _portal_graph(hidden),
+            "widgets": fwidgets.public(ctx.db, int(ctx.settings.get("portal.widget_interval") or 30)),
+            "side": ctx.settings.get("portal.widgets_side")}
+
+
+async def _portal_side() -> Dict[str, Any]:
+    """Every section of the side of the portal page, not yet filtered for the viewer."""
+    return {"live": _portal_live(), **await asyncio.to_thread(_portal_side_sync)}
+
+
+_HUB: Optional[portalpush.Hub] = None
+
+
+def portal_hub() -> portalpush.Hub:
+    global _HUB
+    if _HUB is None:
+        _HUB = portalpush.Hub(_portal_side)
+    return _HUB
+
+
+def portal_poke() -> None:
+    if _HUB is not None:
+        _HUB.poke()
+
+
+@app.get("/api/portal/live")
+async def api_portal_live(request: Request, once: int = 0):
+    """⚡ Public: the side of the portal page as a stream (Server-Sent Events) – first everything, then only what changed.
+    ``?once=1`` answers once with JSON (fallback for browsers or proxies without streams)."""
+    if not ctx.settings.get("portal.enabled"):
+        raise HTTPError(404, "The portal page is switched off.")
+    info = _portal_info(request)
+    hub, ip = portal_hub(), ip_of(request)
+    if once or not hub.can_open(ip):
+        s = portalpush.Stream(ip, info["show_live"], info["show_stats"])
+        snap = s.filtered(await hub.snapshot(fresh=not hub.streams))
+        return JSONResponse({**snap, "full": True, "poll": 15}, headers={"Cache-Control": "no-store"})
+    s = hub.open(ip, info["show_live"], info["show_stats"])
+    return StreamingResponse(portalpush.events(hub, s), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
 @app.get("/api/portal/news/{nid}/image")
@@ -2977,6 +3048,7 @@ async def admin_widget_save(request: Request):
     except fwidgets.WidgetError as e:
         raise HTTPError(400, str(e))
     ctx.auth.audit("widget_saved", u["username"], f"#{w['id']} {w['kind']} {w['title']}".strip(), ip_of(request))
+    portal_poke()
     if not w["builtin"] and w["enabled"]:
         w = {**w, "test": await asyncio.to_thread(fwidgets.fetch_one, ctx.db, w["id"], "adn-frn-server", _portal_self())}
     await push({"type": "news"})
@@ -2992,6 +3064,7 @@ async def admin_widget_order(request: Request):
     except fwidgets.WidgetError as e:
         raise HTTPError(400, str(e))
     ctx.auth.audit("widget_order", u["username"], ",".join(str(i) for i in b.get("ids") or [])[:200], ip_of(request))
+    portal_poke()
     await push({"type": "news"})
     return {"ok": True}
 
@@ -3021,6 +3094,7 @@ async def admin_widget_delete(wid: int, request: Request):
     except fwidgets.WidgetError as e:
         raise HTTPError(400, str(e))
     ctx.auth.audit("widget_deleted", u["username"], f"#{wid}", ip_of(request))
+    portal_poke()
     await push({"type": "news"})
     return {"ok": True}
 
@@ -3034,6 +3108,7 @@ async def widget_loop() -> None:
                 ids = await asyncio.to_thread(fwidgets.due, ctx.db)
                 agent, me = f"adn-frn-server/{__version__} (portal)", _portal_self()
                 await asyncio.gather(*(asyncio.to_thread(fwidgets.fetch_one, ctx.db, i, agent, me) for i in ids), return_exceptions=True)
+                portal_poke()                          # ⚡ 2.59: new data of the other systems goes out at once
         except Exception:  # noqa: BLE001 – never stop the dashboard
             log.exception("portal widgets")
         await asyncio.sleep(max(15, int(ctx.settings.get("portal.widget_interval") or 30)))
@@ -3976,6 +4051,7 @@ async def save_settings(request: Request):
             raise HTTPError(400, f"This FRN account is already used by the {other} – every server needs its own FRN account "
                                  f"(📧 FRN password {other.capitalize()} / Backup).")
     changed = ctx.settings.update(changes, u["username"])
+    portal_poke()                                  # ⚡ 2.59: e.g. widgets left/right, live box on/off
     keys = [f.key for f in changed]
     if any(k.startswith("https.") for k in keys):
         ctx.dashboard_restart_needed = True
@@ -6584,6 +6660,7 @@ class _Server:
         kwargs.setdefault("loop", "asyncio")
         kwargs.setdefault("proxy_headers", True)
         kwargs.setdefault("forwarded_allow_ips", "127.0.0.1")
+        kwargs.setdefault("timeout_graceful_shutdown", 5)   # ⚡ 2.59: open live streams of the portal page do not hold a restart
         for k, v in _sec.UVICORN_KWARGS.items():
             kwargs.setdefault(k, v)          # no "server: uvicorn" header
         return Server(uvicorn.Config(app_, **kwargs))

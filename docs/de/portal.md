@@ -25,9 +25,10 @@ und die News können **Bilder im Text** haben – siehe [🏠 Startseite](#-star
   (ℹ️ Info · ⚠️ Wichtig · 🛠️ Technik · 📅 Termin · 📻 Netz & Räume), Datum, Autor, Lesezeit, Symbol, Titel und Anreißer.
   Oben lässt sich nach Kategorie filtern, unten lädt **Ältere News** nach.
 - **Artikel-Seite** `/news/<Nummer>` mit dem ganzen Text.
-- **Widgets am Rand** (ab 2.33.0, siehe [🧩 Widgets](#-widgets-am-rand-live-daten-der-anderen-n8-systeme)): Zahlen von heute, Räume mit
-  Stationen online (wer gerade sendet, blinkt magenta), *Verbinden* (FRN-Server, Betreiber, Webseite) **und die Live-Daten von
-  HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway** – in der Reihenfolge, die die Admins wählen, links oder rechts.
+- **Widgets am Rand** (ab 2.33.0, seit 2.59 live und im Funkdisplay-Look, siehe [🧩 Widgets](#-widgets-am-rand-live-daten-der-anderen-n8-systeme)):
+  der Kasten **📻 FRN** (wer gerade spricht mit laufender Zeit, wer zuletzt gesprochen hat, Zahlen von heute, Grafik der letzten 24 Stunden,
+  Räume, Adresse und Knopf **▶ Live-Ansicht**) **und die Live-Daten von HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway** –
+  in der Reihenfolge, die die Admins wählen, links oder rechts. Änderungen kommen **sofort** (Push), ohne Flackern.
   Räume und Zahlen nur, wenn das Dashboard öffentlich ist (oder man angemeldet ist); versteckte Räume nie.
 - **RSS-Feed** `/portal/rss.xml` mit den letzten 30 veröffentlichten News.
 - Auf dem Handy eine Spalte. Die Seite lädt alle 30 s neu.
@@ -605,14 +606,56 @@ Seit **2.26.0** wählst du unter **🌐 Netz, Ports & Domains → 🔒 Domains &
 
 ## 🧩 Widgets am Rand: Live-Daten der anderen N8-Systeme
 
-<p align="center"><img src="../images/portal-widgets.png" alt="Widgets am Rand der Portal-Seite" width="30%"> <img src="../images/admin-widgets.png" alt="Admin → Portal → Widgets" width="66%"></p>
+### ⚡📻 Live und im Funkdisplay-Look (seit 2.59)
 
-Seit **2.33.0** zeigt die Portal-Seite am Rand **Widgets** – die drei Kästen des eigenen FRN-Servers und die **Live-Daten der anderen
+<p align="center"><img src="../images/portal-frn-widget.png" alt="Der Kasten FRN im Funkdisplay-Look" width="42%"> <img src="../images/portal-widgets.png" alt="Alle Widgets live am Rand" width="34%"></p>
+
+- **📻 FRN – ein Kasten für den eigenen Server:** oben das Display mit **RX** und dem Rufzeichen, das **gerade spricht** (Name, Ort,
+  Raum und eine mitlaufende Zeit `00:42`); spricht niemand, steht dort **QRV · Ruhe** und *zuletzt: Rufzeichen · vor x Min.* Darunter
+  **Durchgänge, Sendezeit, Stationen und Spitze von heute**, eine **Grafik der letzten 24 Stunden** (Balken = Sendezeit je Stunde,
+  magenta Linie = Stationen online, Maus auf einen Balken zeigt die Werte der Stunde), **Zuletzt gehört** (4 Einträge), die Räume als
+  kleine Chips (der Raum mit Sendung leuchtet), die FRN-Adresse mit **⧉ Kopieren** und der Knopf **▶ Live-Ansicht**.
+  Er ersetzt die drei Kästen *Heute*, *Räume* und *Verbinden*: beim Update auf 2.59 steht **FRN** an der Stelle von *Heute*, die
+  drei alten werden ausgeschaltet – unter ✍️ Autorensystem → 🧩 Widgets lassen sie sich wieder einschalten. Der Titel ist frei
+  wählbar (leer = „FRN“).
+- **Alle Widgets im selben Look:** Kopf mit Symbol, Name und LED (🟢 läuft · 🟣 blinkt, wenn gesprochen wird · 🟡/🔴 Störung ·
+  ⚪ keine aktuellen Daten), dunkles Display mit Leuchtschrift, *wer spricht*, Kennzahlen, *Zuletzt gehört* und **▶ Live-Ansicht**.
+  **Alle Knöpfe öffnen im selben Tab.**
+- **Live per Push statt alle 30 Sekunden neu laden:** Die Seite öffnet einen Datenstrom (Server-Sent Events, `GET /api/portal/live`).
+  Der Server schickt zuerst alles und danach **nur die Teile, die sich geändert haben** – spätestens ~0,4 s nach einem Ereignis
+  (Durchgang beginnt/endet, Station kommt/geht, neue Daten eines anderen Systems, Admin verschiebt ein Widget). Mehrere Ereignisse
+  kurz hintereinander geben ein Update.
+- **Ohne Flackern:** Die Seite baut nichts neu auf, sie ändert nur die Stellen, die anders sind. Geänderte Zahlen leuchten kurz auf,
+  neue Zeilen blenden weich ein, die Balken der Grafik wachsen weich. Laufzeit und „vor x Min.“ zählen im Browser weiter, ohne den
+  Server zu fragen. Wer *Bewegung reduzieren* eingestellt hat, bekommt keine Animationen.
+- **Sparsam:** Der Server baut die Daten einmal für alle Besucher, nicht je Besucher. Ein Tab im Hintergrund gibt seinen Datenstrom
+  nach einer Minute ab und holt ihn beim Zurückkommen wieder. Die News werden nur noch alle 2 Minuten geprüft und nur neu gezeichnet,
+  wenn sich etwas geändert hat.
+- **Grenzen und Rückfall:** höchstens 6 Datenströme je Adresse und 2000 insgesamt; darüber (oder hinter einem Proxy, der keine Ströme
+  durchlässt) fragt die Seite alle 15 Sekunden `GET /api/portal/live?once=1` – gleiche Daten, gleiche Darstellung – und versucht es nach
+  2 Minuten wieder mit dem Strom.
+- **Hinter nginx:** nichts nötig – die Antwort trägt `X-Accel-Buffering: no`. Bei anderen Proxys ggf. das Puffern für
+  `/api/portal/live` ausschalten.
+
+| Schnittstelle | wer | was |
+|---|---|---|
+| `GET /api/portal/live` | alle (wenn die Portal-Seite an ist) | Datenstrom `text/event-stream`, Ereignis `side` mit den Teilen `live`, `today`, `graph`, `widgets`, `side` (beim ersten Mal `full: true`) |
+| `GET /api/portal/live?once=1` | alle | dasselbe einmal als JSON (Rückfall) |
+
+`live`, `today` und `graph` gehen nur an Seiten, die sie sehen dürfen (*Live-Räume zeigen* / *Statistik zeigen* und öffentliches
+Dashboard oder Anmeldung) – genau wie bei `/api/portal`.
+
+### Die Widgets
+
+<p align="center"><img src="../images/admin-widgets.png" alt="Admin → Portal → Widgets" width="66%"></p>
+
+Seit **2.33.0** zeigt die Portal-Seite am Rand **Widgets** – den Kasten des eigenen FRN-Servers und die **Live-Daten der anderen
 N8-Systeme**:
 
 | Widget | woher | Inhalt |
 |---|---|---|
-| 📊 Heute · 🎙️ Räume · 📻 Verbinden | dieser FRN-Server | wie bisher |
+| 📻 **FRN** (seit 2.59) | dieser FRN-Server | wer spricht, zuletzt gehört, Zahlen von heute, Grafik 24 h, Räume, Adresse, ▶ Live-Ansicht |
+| 📊 Heute · 🎙️ Räume · 📻 Verbinden | dieser FRN-Server | die einzelnen Kästen von früher (seit 2.59 aus, lassen sich einschalten) |
 | 📡 **HBlink4 DMR** | HBlink4-FreeRadioID (ab 1.19.0) | Repeater & Hotspots, wer gerade spricht, Durchgänge und Sprechzeit heute, zuletzt gehört |
 | 🔀 **N8 Crosslink** | N8 Crosslink (ab 1.28.0) | Netze online (FRN/DMR/Zello), wer gerade spricht und wohin, Durchgänge/Sprechzeit/Stationen heute, zuletzt gehört |
 | 📶 **N8 Hotspot** | N8 Hotspot (ab 1.13.0) – **nur im lokalen Netz** | Netz, wer gerade spricht (RF oder Netz), Durchgänge/Sprechzeit/Stationen heute, zuletzt gehört |
@@ -634,17 +677,17 @@ dort „Stand …“ mit der Zeit der letzten Daten).
 
 <p align="center"><img src="../images/admin-widget-edit.png" alt="Widget bearbeiten" width="55%"></p>
 
-- **Reihenfolge:** mit **▲ ▼** – von oben nach unten so, wie es auf der Portal-Seite erscheint. Die eigenen Kästen (Heute, Räume,
+- **Reihenfolge:** mit **▲ ▼** – von oben nach unten so, wie es auf der Portal-Seite erscheint. Die eigenen Kästen (FRN, Heute, Räume,
   Verbinden) lassen sich genauso verschieben und ausschalten, aber nicht löschen.
-- **An/Aus:** der Schalter je Widget. **Titel** frei wählbar (leer = Titel des Systems), **Link** für den Knopf „… öffnen“
-  (leer = kein Knopf; die Abrufadresse sehen Besucher nie), **Zuletzt gehört** an/aus und Anzahl (3–8).
+- **An/Aus:** der Schalter je Widget. **Titel** frei wählbar (leer = Titel des Systems), **Link** für den Knopf „▶ Live-Ansicht“
+  (öffnet im selben Tab; leer = kein Knopf; die Abrufadresse sehen Besucher nie), **Zuletzt gehört** an/aus und Anzahl (3–8).
 - **Seite und Abruf-Abstand** unter ⚙️ Portal-Seite: *Widgets* rechts oder links der News, *Live-Daten abrufen alle* 15–600 s (Standard 30 s).
 - **🔄 Jetzt abrufen** fragt sofort; Fehler stehen in der Liste mit Zeit der letzten guten Daten.
 
 ### Wie die Daten fließen
 
-- Das Portal fragt jedes eingeschaltete System im eingestellten Abstand (Standard **30 s**) und **speichert die Antwort in SQLite**
-  (Tabelle `portal_widgets`). Besucher bekommen immer die **gespeicherte Kopie** – ein langsames oder ausgeschaltetes System bremst die
+- Das Portal fragt jedes eingeschaltete System im eingestellten Abstand (Standard **30 s**), **speichert die Antwort in SQLite**
+  (Tabelle `portal_widgets`) und schickt sie seit 2.59 sofort per Push an die offenen Portal-Seiten. Besucher bekommen immer die **gespeicherte Kopie** – ein langsames oder ausgeschaltetes System bremst die
   Portal-Seite nie. Bleibt ein System stumm, bleiben die letzten Daten mit „keine aktuellen Daten · Stand …“ stehen.
 - **Verschlüsselt mit dem Sync-Schlüssel** des Systems – wie bei Master & Backup, zusätzlich zu HTTPS. Der Schlüssel wird nie
   übertragen; jede Anfrage gilt nur einmal und höchstens 5 Minuten. Ohne Schlüssel bekommt niemand die Daten.

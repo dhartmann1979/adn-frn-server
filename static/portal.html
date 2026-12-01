@@ -79,23 +79,24 @@
                 <div class="pn-more"><button class="btn" id="moreBtn" hidden>Older news</button></div>
             </section>
             <aside class="portal-side">
-                <div class="card ps-box" id="todayBox" hidden>
-                    <h3>📊 Today</h3>
-                    <div class="ps-stats" id="todayStats"></div>
+                <div class="card ps-box rx rx-frn" id="frnBox" hidden aria-live="polite"></div>
+                <div class="card ps-box rx" id="todayBox" hidden>
+                    <h3 class="rx-head">📊 Today</h3>
+                    <div class="rx-lcd"><div class="ps-stats" id="todayStats"></div></div>
                 </div>
-                <div class="card ps-box" id="liveBox" hidden>
-                    <h3>🎙️ Rooms <span class="badge" id="liveOnline"></span></h3>
-                    <div id="liveRooms"></div>
-                    <a class="btn ps-cta" id="liveBtn" href="/">🎙️ Open the live dashboard</a>
+                <div class="card ps-box rx" id="liveBox" hidden>
+                    <h3 class="rx-head">🎙️ Rooms <span class="badge" id="liveOnline"></span></h3>
+                    <div class="rx-lcd"><div id="liveRooms"></div></div>
+                    <a class="btn ps-cta rx-btn" id="liveBtn" href="/">🎙️ Open the live dashboard</a>
                 </div>
-                <div class="card ps-box" id="dlBox" hidden>
-                    <h3>⬇️ Downloads</h3>
-                    <div id="dlSide"></div>
-                    <a class="btn ps-cta" href="/downloads">⬇️ All downloads</a>
+                <div class="card ps-box rx" id="dlBox" hidden>
+                    <h3 class="rx-head">⬇️ Downloads</h3>
+                    <div class="rx-lcd rx-soft"><div id="dlSide"></div></div>
+                    <a class="btn ps-cta rx-btn" href="/downloads">⬇️ All downloads</a>
                 </div>
-                <div class="card ps-box" id="connectBox">
-                    <h3>📻 Connect</h3>
-                    <div id="connectInfo"></div>
+                <div class="card ps-box rx" id="connectBox">
+                    <h3 class="rx-head">📻 Connect</h3>
+                    <div class="rx-lcd rx-soft"><div id="connectInfo"></div></div>
                 </div>
             </aside>
         </div>

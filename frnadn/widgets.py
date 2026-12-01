@@ -2,7 +2,9 @@
 
 Two kinds:
 
-* the own FRN server – „Today“, „Rooms“ and „Connect“ (built in, can be switched off and moved)
+* the own FRN server – 📻 2.59: one compact box „FRN“ in the look of a radio display (who talks, who spoke last, numbers of the
+  day, a graph of the last 24 hours, the address and a button to the live view). The older single boxes „Today“, „Rooms“ and
+  „Connect“ are still there (switched off when „FRN“ comes) and can be switched on again.
 * other N8 systems – HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot and N8 Gateway. The portal asks each of them every
   ``portal.widget_interval`` seconds for a short summary (n8feed.py, encrypted with the sync key of that system) and keeps
   the answer in SQLite (table ``portal_widgets``). Visitors only ever get the cached copy – a slow or switched-off system
@@ -18,7 +20,7 @@ from urllib.parse import urlparse
 
 from . import n8feed
 
-BUILTIN = {"frn_today": "📊 Today", "frn_rooms": "🎙️ Rooms", "frn_connect": "📻 Connect", "downloads": "⬇️ Downloads"}
+BUILTIN = {"frn": "📻 FRN", "frn_today": "📊 Today", "frn_rooms": "🎙️ Rooms", "frn_connect": "📻 Connect", "downloads": "⬇️ Downloads"}
 REMOTE = {"hblink4": "📡 HBlink4 DMR", "crosslink": "🔀 N8 Crosslink", "hotspot": "📶 N8 Hotspot", "gateway": "🛰️ N8 Gateway"}
 LOCAL_ONLY = ("hotspot", "gateway")
 KINDS = {**BUILTIN, **REMOTE}
@@ -29,14 +31,31 @@ class WidgetError(Exception):
     """Shown to the admin."""
 
 
+OLD_FRN = ("frn_today", "frn_rooms", "frn_connect")     # the single boxes before 2.59
+
+
 def ensure_builtin(db) -> None:
-    """The built-in boxes (own FRN server, downloads) exist once – the first time in the order of before."""
-    have = {r["kind"] for r in db.q("SELECT kind FROM portal_widgets")}
-    pos = (db.q("SELECT COALESCE(MAX(position), -1) p FROM portal_widgets")[0]["p"] or 0) + 1 if have else 0
+    """The built-in boxes (own FRN server, downloads) exist once – the first time in the order of before.
+
+    📻 2.59: the box „FRN“ holds everything of the three single boxes. When it comes (new server or update), it takes the place
+    of the first of them and the three are switched off – the admins can switch them on again in 📰 Portal → 🧩 Widgets."""
+    rows = db.q("SELECT id, kind, position FROM portal_widgets ORDER BY position, id")
+    have = {r["kind"] for r in rows}
+    if "frn" not in have:
+        old = [r for r in rows if r["kind"] in OLD_FRN]
+        at = old[0]["position"] if old else 0
+        db.tx([("UPDATE portal_widgets SET position=position+1 WHERE position>=?", (at,))] +
+              [("UPDATE portal_widgets SET enabled=0 WHERE kind IN (%s)" % ",".join("?" * len(OLD_FRN)), OLD_FRN)] +
+              [("INSERT INTO portal_widgets (kind, title, enabled, position, created_at) VALUES (?,?,?,?,?)", ("frn", "", 1, at, time.time()))])
+        have.add("frn")
+        fresh = not rows
+    else:
+        fresh = False
+    pos = (db.q("SELECT COALESCE(MAX(position), -1) p FROM portal_widgets")[0]["p"] or 0) + 1
     for kind in BUILTIN:
         if kind not in have:
             db.x("INSERT INTO portal_widgets (kind, title, enabled, position, created_at) VALUES (?,?,?,?,?)",
-                 (kind, "", 1, pos, time.time()))
+                 (kind, "", 0 if fresh and kind in OLD_FRN else 1, pos, time.time()))
             pos += 1
 
 

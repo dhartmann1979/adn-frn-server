@@ -78,43 +78,155 @@ function renderHero(i) {
     $('heroTitle').textContent = i.title;
     $('heroKicker').textContent = '📰 ' + (i.subtitle || t('News'));
     $('heroIntro').innerHTML = PortalMD.render(i.intro || '');
+}
+// ⚡ 2.59: the side follows live – the server pushes changes (Server-Sent Events), the page changes only what changed (morph):
+// no flicker, no rebuild, numbers blink briefly when they change, new rows fade in.
+function morph(el, html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    patchKids(el, tpl.content);
+}
+const keyOf = n => n.nodeType === 1 ? n.getAttribute('data-k') || '' : '';
+function patchKids(par, src) {
+    let cur = par.firstChild;
+    const anim = !!cur;                                   // new rows in a box that showed something already fade in
+    for (const n of [...src.childNodes]) {
+        if (cur && cur.nodeType === n.nodeType && cur.nodeName === n.nodeName && keyOf(cur) === keyOf(n)) {
+            patchNode(cur, n); cur = cur.nextSibling; continue;
+        }
+        let m = null;
+        if (keyOf(n)) for (let c = cur; c; c = c.nextSibling) if (c.nodeName === n.nodeName && keyOf(c) === keyOf(n)) { m = c; break; }
+        if (m) { par.insertBefore(m, cur); patchNode(m, n); cur = m.nextSibling; continue; }
+        const add = document.importNode(n, true);
+        if (anim && add.nodeType === 1) add.classList.add('rx-new');
+        par.insertBefore(add, cur);
+    }
+    while (cur) { const nx = cur.nextSibling; par.removeChild(cur); cur = nx; }
+}
+function patchNode(a, b) {
+    if (a.nodeType === 3 || a.nodeType === 8) {
+        if (a.nodeValue !== b.nodeValue) {
+            a.nodeValue = b.nodeValue;
+            const v = a.parentNode && a.parentNode.closest && a.parentNode.closest('[data-v]');
+            if (v) { v.classList.remove('rx-blink'); void v.offsetWidth; v.classList.add('rx-blink'); }
+        }
+        return;
+    }
+    if (a.nodeType !== 1) return;
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && at.name !== 'hidden') a.removeAttribute(at.name);
+    for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    patchKids(a, b);
+}
+
+const S = { live: null, today: null, graph: null, widgets: null, side: null };      // what the side shows now
+function setSide(d, full) {
+    if (full) { S.live = d.live || null; S.today = d.today || null; S.graph = d.graph || null; }
+    ['live', 'today', 'graph', 'widgets'].forEach(k => { if (k in d) S[k] = d[k]; });
+    if ('widgets_side' in d) S.side = d.widgets_side;
+    if ('side' in d) S.side = d.side;
+}
+const view = () => ({ ...(P.info || {}), live: S.live, today: S.today, graph: S.graph, widgets: S.widgets, widgets_side: S.side });
+function paintSide() {
+    const i = view();
+    renderFacts(i); renderSide(i); renderWidgets(i);
+}
+function clock(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function renderFacts(i) {
     const f = [];
     if (i.live) f.push([t('Online now'), i.live.online]);
     if (i.today) f.push([t('Talks today'), i.today.talks ?? '–']);
-    $('heroFacts').innerHTML = f.map(([k, v]) => `<div class="ph-fact"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+    morph($('heroFacts'), f.map(([k, v]) => `<div class="ph-fact" data-k="${esc(k)}"><div class="k">${esc(k)}</div><div class="v" data-v>${esc(v)}</div></div>`).join(''));
     $('heroFacts').hidden = !f.length;
 }
 function renderSide(i) {
-    $('todayBox').hidden = !i.today;
+    $('todayBox').hidden = !i.today || $('todayBox').dataset.off === '1';
     if (i.today) {
         const d = i.today;
-        $('todayStats').innerHTML = [[t('Talks'), d.talks ?? 0], [t('Airtime'), fmtDur(d.duration)], [t('Stations'), d.stations ?? 0], [t('Peak online'), d.peak_online ?? 0]]
-            .map(([k, v]) => `<div class="ps-stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+        morph($('todayStats'), [[t('Talks'), d.talks ?? 0], [t('Airtime'), fmtDur(d.duration)], [t('Stations'), d.stations ?? 0], [t('Peak online'), d.peak_online ?? 0]]
+            .map(([k, v]) => `<div class="ps-stat" data-k="${esc(k)}"><div class="k">${esc(k)}</div><div class="v" data-v>${esc(v)}</div></div>`).join(''));
     }
-    $('liveBox').hidden = !i.live;
+    $('liveBox').hidden = !i.live || $('liveBox').dataset.off === '1';
     if (i.live) {
         $('liveOnline').textContent = `${i.live.online} ${t('online')}`;
         const rooms = i.live.rooms.filter(r => !r.parrot || r.stations);
-        $('liveRooms').innerHTML = rooms.length ? rooms.map(r => `<div class="ps-room ${r.talking ? 'talking' : ''}">
+        morph($('liveRooms'), rooms.length ? rooms.map(r => `<div class="ps-room ${r.talking ? 'talking' : ''}" data-k="${esc(r.name)}">
             <div class="nm">${esc(r.name)}${r.talking ? `<span class="air">🎙️ ${esc(r.talking.callsign || '')} ${esc(r.talking.name || '')}</span>` : ''}</div>
-            <div class="n">${r.stations}</div></div>`).join('') : `<div class="dim">${esc(t('No rooms'))}</div>`;
+            <div class="n" data-v>${r.stations}</div></div>`).join('') : `<div class="dim">${esc(t('No rooms'))}</div>`);
     }
     const kv = [];
     if (i.address) kv.push([t('FRN server'), `<code>${esc(i.address)}</code>`]);
     if (i.owner) kv.push([t('Operator'), esc(i.owner)]);
     if (i.website) kv.push([t('Website'), `<a href="${esc(i.website)}" target="_blank" rel="noopener">${esc(i.website.replace(/^https?:\/\//, ''))}</a>`]);
-    $('connectInfo').innerHTML = kv.length ? `<div class="ps-kv">${kv.map(([k, v]) => `<span class="k">${esc(k)}</span><span>${v}</span>`).join('')}</div>` : '';
-    $('connectBox').hidden = !kv.length;
+    morph($('connectInfo'), kv.length ? `<div class="ps-kv">${kv.map(([k, v]) => `<span class="k">${esc(k)}</span><span>${v}</span>`).join('')}</div>` : '');
+    $('connectBox').hidden = !kv.length || $('connectBox').dataset.off === '1';
     // the slim status line like on the dashboard
     if (i.live) {
         const air = i.live.rooms.find(r => r.talking);
+        $('statusStrip').hidden = false;
         $('chipServer').className = 'n8-ss ' + (i.live.running ? 'ok' : 'bad'); $('chipServer').textContent = t('FRN server');
         $('chipOnline').className = 'n8-ss ok'; $('chipOnline').textContent = `${i.live.online} ${t('online')}`;
         $('chipAir').className = 'n8-ss ' + (air ? 'rx' : ''); $('chipAir').textContent = air ? `🎙️ ${air.talking.callsign} · ${air.name}` : t('Quiet');
     } else $('statusStrip').hidden = true;
 }
+
+// 📻 2.59: the box „FRN“ – everything of the own server in the look of a radio display
+function lhRows(list, n) {
+    return (list || []).slice(0, n).map(x => `<div class="rx-lh-r" data-k="${esc((x.call || '') + '|' + (x.ts || ''))}">
+        <span class="c" translate="no">${esc(x.call)}</span><span class="w" translate="no">${esc(x.name ? x.name + ' · ' : '')}${esc(x.where || '')}</span>
+        <span class="a">${esc(ago(x.ts))}</span></div>`).join('');
+}
+function graphHtml(g) {
+    const n = (g.minutes || []).length;
+    if (!n) return '';
+    const mx = Math.max(1, ...g.minutes), mo = Math.max(1, ...(g.online || [0]));
+    const bars = g.minutes.map((m, k) => {
+        const h = new Date((g.buckets[k] || 0) * 1000).getHours();
+        const tip = `${String(h).padStart(2, '0')}:00 · ${g.talks[k] || 0} ${t('Talks')} · ${fmtDur(m * 60)} · ${(g.online || [])[k] || 0} ${t('online')}`;
+        return `<i data-k="${k}" title="${esc(tip)}" style="height:${m ? Math.max(6, Math.round(m / mx * 100)) : 2}%"${k === n - 1 ? ' class="now"' : ''}></i>`;
+    }).join('');
+    const pts = (g.online || []).map((o, k) => `${(k + .5) / n * 100},${(100 - o / mo * 92).toFixed(1)}`).join(' ');
+    return `<div class="rx-graph" title="${esc(t('Last 24 hours'))}"><div class="rx-bars">${bars}</div>
+        <svg class="rx-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg></div>
+        <div class="rx-axis"><span>−24 h</span><span><b class="lg-b"></b>${esc(t('Airtime'))} <b class="lg-l"></b>${esc(t('online'))}</span><span>${esc(t('now'))}</span></div>`;
+}
+function frnCard(i, w) {
+    const L = i.live, td = i.today, g = i.graph;
+    const air = L ? L.rooms.filter(r => r.talking) : [];
+    const lh = L ? L.last_heard || [] : [];
+    const on = L ? L.online : null;
+    const led = !L ? '' : L.running ? (air.length ? 'rx' : 'ok') : 'down';
+    let top;
+    if (air.length) {
+        const r = air[0], a = r.talking;
+        top = `<div class="rx-air on" data-k="air"><span class="rx-mode">RX</span><span class="rx-call" translate="no">${esc(a.callsign || '')}</span>
+            <span class="rx-timer" data-start="${esc(a.start || '')}">${clock(Date.now() / 1000 - (a.start || Date.now() / 1000))}</span>
+            <div class="rx-who" translate="no">${esc(a.name || '')}${a.city ? ' · ' + esc(a.city) : ''} · ${esc(r.name)}</div></div>`
+            + air.slice(1).map(r => `<div class="rx-air2" data-k="${esc('a2' + r.name)}">🎙️ <b translate="no">${esc(r.talking.callsign || '')}</b> <span translate="no">${esc(r.name)}</span></div>`).join('');
+    } else if (L) {
+        top = `<div class="rx-air" data-k="air"><span class="rx-mode">${L.running ? 'QRV' : 'OFF'}</span><span class="rx-call dim">${esc(L.running ? t('Quiet') : t('FRN server off'))}</span>
+            ${lh[0] ? `<div class="rx-who">${esc(t('last'))}: <b translate="no">${esc(lh[0].call)}</b> · ${esc(ago(lh[0].ts))}</div>` : ''}</div>`;
+    } else top = '';
+    const k = [];
+    if (td) k.push(['TX', t('Talks'), td.talks ?? 0], ['TOT', t('Airtime'), fmtDur(td.duration)], ['STN', t('Stations'), td.stations ?? 0], ['PK', t('Peak'), td.peak_online ?? 0]);
+    else if (L) k.push(['ON', t('online'), on]);
+    const kpis = k.length ? `<div class="rx-kpis">${k.map(([s, l, v]) => `<div class="rx-k" data-k="${s}" title="${esc(l)}${td ? ' · ' + esc(t('Today')) : ''}"><span class="l">${esc(l)}</span><span class="v" data-v>${esc(v)}</span></div>`).join('')}</div>` : '';
+    const rooms = L ? L.rooms.filter(r => !r.parrot || r.stations) : [];
+    const chips = rooms.length ? `<div class="rx-rooms">${rooms.slice(0, 8).map(r => `<span class="rx-room${r.talking ? ' talk' : ''}${r.stations ? '' : ' empty'}" data-k="${esc(r.name)}"><span translate="no">${esc(r.name)}</span><b data-v>${r.stations}</b></span>`).join('')}${rooms.length > 8 ? `<span class="rx-room more">+${rooms.length - 8}</span>` : ''}</div>` : '';
+    const lhH = lh.length ? `<div class="rx-lh"><div class="rx-lh-h">${esc(t('Last heard'))}</div>${lhRows(lh, 4)}</div>` : '';
+    const dash = (i.dashboard_url || '/dashboard');
+    return `<h3 class="rx-head" data-k="h"><span class="rx-ico">📻</span><span class="rx-name" translate="no">${esc(w.title || 'FRN')}</span>
+            ${on != null ? `<span class="rx-tag" data-v>${esc(on)} ${esc(t('online'))}</span>` : ''}<span class="rx-led ${led}" title="${esc(t('FRN server'))}"></span></h3>
+        <div class="rx-lcd" data-k="lcd">${top}${kpis}${g ? graphHtml(g) : ''}${lhH}</div>
+        ${chips}
+        <div class="rx-foot" data-k="f">${i.address ? `<code translate="no" title="${esc(t('FRN server'))}">${esc(i.address)}</code><button type="button" class="rx-copy" data-copy="${esc(i.address)}" title="${esc(t('Copy'))}">⧉</button>` : ''}
+            <a class="btn rx-btn" href="${esc(dash)}">▶ ${esc(t('Live view'))}</a></div>`;
+}
+
 // 🧩 widgets at the side: order and choice from the admin area (📰 Portal → 🧩 Widgets), live data of other N8 systems cached
-const BUILTIN_BOX = { frn_today: 'todayBox', frn_rooms: 'liveBox', frn_connect: 'connectBox', downloads: 'dlBox' };
+const BUILTIN_BOX = { frn: 'frnBox', frn_today: 'todayBox', frn_rooms: 'liveBox', frn_connect: 'connectBox', downloads: 'dlBox' };
 const W_ICON = { hblink4: '📡', crosslink: '🔀', hotspot: '📶', gateway: '🛰️' };
 function ago(ts) {
     const s = Math.max(0, Date.now() / 1000 - (ts || 0));
@@ -124,14 +236,19 @@ function widgetCard(w) {
     const d = w.data || {}, st = w.stale ? 'stale' : d.status || 'ok';
     const title = w.title || d.title || '';
     const stTxt = w.stale ? `${t('no current data')} · ${t('as of')} ${ago(d.time)}` : d.status_text || (d.status === 'ok' ? t('online') : '');
-    const kpis = (d.kpis || []).map(k => `<div class="ps-stat"><div class="k">${esc(t(k.label))}</div><div class="v">${esc(k.value)}</div></div>`).join('');
-    const air = (d.on_air || []).map(a => `<div class="pw-air">🎙️ <b translate="no">${esc(a.call)}</b> <span translate="no">${esc(a.name)}</span><small translate="no">${esc(a.where)}</small></div>`).join('');
-    const lh = (d.last_heard || []).map(x => `<div class="pw-lh-r"><span class="c" translate="no">${esc(x.call)}</span><span class="w" translate="no">${esc(x.name ? x.name + ' · ' : '')}${esc(x.where)}</span><span class="a">${esc(ago(x.ts))}</span></div>`).join('');
-    return `<h3><span>${W_ICON[d.system] || '🧩'}</span><span translate="no">${esc(title)}</span><span class="pw-dot ${esc(st)}" title="${esc(stTxt)}"></span></h3>
-        ${stTxt ? `<div class="pw-sub ${esc(st)}">${esc(stTxt)}</div>` : ''}
-        ${kpis ? `<div class="ps-stats">${kpis}</div>` : ''}${air}
-        ${lh ? `<div class="pw-lh"><div class="pw-lh-h">${esc(t('Last heard'))}</div>${lh}</div>` : ''}
-        ${w.link ? `<a class="btn ps-cta" href="${esc(w.link)}" target="_blank" rel="noopener">${esc(t('Open ' + title))} ↗</a>` : ''}`;
+    const air = d.on_air || [];
+    const top = air.length
+        ? `<div class="rx-air on" data-k="air"><span class="rx-mode">RX</span><span class="rx-call" translate="no">${esc(air[0].call)}</span>
+            <div class="rx-who" translate="no">${esc(air[0].name ? air[0].name + ' · ' : '')}${esc(air[0].where || '')}</div></div>`
+          + air.slice(1).map(a => `<div class="rx-air2" data-k="${esc('a2' + a.call + a.where)}">🎙️ <b translate="no">${esc(a.call)}</b> <span translate="no">${esc(a.where)}</span></div>`).join('')
+        : `<div class="rx-air" data-k="air"><span class="rx-mode">${st === 'ok' ? 'QRV' : st === 'stale' ? '···' : '!'}</span><span class="rx-call dim">${esc(stTxt || t('Quiet'))}</span></div>`;
+    const kpis = (d.kpis || []).slice(0, 4).map(k => `<div class="rx-k" data-k="${esc(k.label)}" title="${esc(t(k.label))}"><span class="l">${esc(t(k.label))}</span><span class="v" data-v>${esc(k.value)}</span></div>`).join('');
+    const lh = lhRows(d.last_heard, 5);
+    return `<h3 class="rx-head" data-k="h"><span class="rx-ico">${W_ICON[d.system] || '🧩'}</span><span class="rx-name" translate="no">${esc(title)}</span>
+            <span class="rx-led ${esc(air.length && st === 'ok' ? 'rx' : st)}" title="${esc(stTxt)}"></span></h3>
+        <div class="rx-lcd" data-k="lcd">${top}${kpis ? `<div class="rx-kpis">${kpis}</div>` : ''}
+            ${lh ? `<div class="rx-lh"><div class="rx-lh-h">${esc(t('Last heard'))}</div>${lh}</div>` : ''}</div>
+        ${w.link ? `<div class="rx-foot" data-k="f"><span class="rx-sub ${esc(st)}">${esc(st !== 'ok' && air.length ? stTxt : '')}</span><a class="btn rx-btn" href="${esc(w.link)}">▶ ${esc(t('Live view'))}</a></div>` : ''}`;
 }
 function renderWidgets(i) {
     if (!Array.isArray(i.widgets)) return;               // older server: the three boxes as before
@@ -140,20 +257,62 @@ function renderWidgets(i) {
     const shown = new Set();
     i.widgets.forEach(w => {
         let el;
-        if (BUILTIN_BOX[w.kind]) {
+        if (w.kind === 'frn') {
+            el = $('frnBox');
+            if (!i.live && !i.today && !i.address) { el.hidden = true; return; }
+            morph(el, frnCard(i, w));
+            el.hidden = false;
+        } else if (BUILTIN_BOX[w.kind]) {
             el = $(BUILTIN_BOX[w.kind]);
             if (w.title) { const h = el.querySelector('h3'); if (h && !h.dataset.orig) h.dataset.orig = h.innerHTML; if (h) h.firstChild.textContent = w.title + ' '; }
         } else {
-            el = $('pw' + w.id) || Object.assign(document.createElement('div'), { id: 'pw' + w.id, className: 'card ps-box pw' });
-            el.innerHTML = widgetCard(w);
+            el = $('pw' + w.id) || Object.assign(document.createElement('div'), { id: 'pw' + w.id, className: 'card ps-box rx pw' });
+            morph(el, widgetCard(w));
             el.classList.toggle('stale', !!w.stale);
             el.hidden = false;
         }
         shown.add(el.id);
-        side.appendChild(el);                             // in the chosen order
+        if (el.parentNode !== side || side.children[shown.size - 1] !== el) side.insertBefore(el, side.children[shown.size - 1] || null);   // in the chosen order, moved only when needed
     });
     [...side.children].forEach(c => { c.dataset.off = shown.has(c.id) ? '' : '1'; if (!shown.has(c.id)) c.hidden = true; });
 }
+document.addEventListener('click', e => {               // ⧉ copy the address of the FRN server
+    const b = e.target.closest('.rx-copy');
+    if (!b) return;
+    try { navigator.clipboard.writeText(b.dataset.copy); b.textContent = '✓'; setTimeout(() => { b.textContent = '⧉'; }, 1200); } catch (x) { }
+});
+
+// the stream: first everything, then only what changed; fallback: ask every 15 s
+const LIVE = { es: null, poll: null, fails: 0, hiddenAt: 0 };
+function liveMsg(d) { setSide(d, !!d.full); paintSide(); }
+function liveOpen() {
+    if (LIVE.es || document.hidden) return;
+    if (!window.EventSource) return livePoll();
+    const es = new EventSource('/api/portal/live');
+    LIVE.es = es;
+    es.addEventListener('side', ev => { LIVE.fails = 0; try { liveMsg(JSON.parse(ev.data)); } catch (x) { } });
+    es.onerror = () => {
+        if (es.readyState === 2) {                        // closed for good (e.g. too many streams, a proxy without streams)
+            liveClose();
+            if (++LIVE.fails >= 2) { livePoll(); setTimeout(() => { if (LIVE.poll) { clearInterval(LIVE.poll); LIVE.poll = null; LIVE.fails = 0; liveOpen(); } }, 120000); }
+            else setTimeout(liveOpen, 3000);
+        }
+    };
+}
+function liveClose() { if (LIVE.es) { LIVE.es.close(); LIVE.es = null; } }
+function livePoll() {
+    if (LIVE.poll) return;
+    const ask = async () => { if (!document.hidden) try { liveMsg(await api('/api/portal/live?once=1')); } catch (x) { } };
+    ask(); LIVE.poll = setInterval(ask, 15000);
+}
+document.addEventListener('visibilitychange', () => {   // a hidden tab gives its stream back after a minute
+    if (document.hidden) { LIVE.hiddenAt = Date.now(); setTimeout(() => { if (document.hidden && Date.now() - LIVE.hiddenAt >= 59000) liveClose(); }, 60000); }
+    else if (!LIVE.poll) liveOpen();
+});
+setInterval(() => {                                     // ⏱️ the talk timer runs on the page, without asking
+    document.querySelectorAll('.rx-timer[data-start]').forEach(x => { const s = +x.dataset.start; if (s) x.textContent = clock(Date.now() / 1000 - s); });
+}, 1000);
+setInterval(() => { if (!document.hidden && S.widgets) paintSide(); }, 20000);   // „3 min“ → „4 min“ without asking the server
 function renderCats(i) {
     const cats = [{ id: '', label: '🗂️ ' + t('All') }, ...(i.categories || [])];
     $('catFilter').innerHTML = cats.map(c => `<button data-c="${esc(c.id)}" class="${c.id === P.category ? 'active' : ''}">${esc(t(c.label))}</button>`).join('');
@@ -282,28 +441,30 @@ function startBeacon() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) beaconTime('leave'); else BEACON.since = Date.now(); });
     window.addEventListener('pagehide', () => beaconTime('leave'));
 }
-async function load(append) {
+let NEWS_SIG = '';
+async function load(append, quiet) {
     const m = location.pathname.match(/^\/news\/(\d+)/);
     try {
         const [branding, d] = await Promise.all([P.info ? null : api('/api/branding').catch(() => null),
             m ? api(`/api/portal/news/${m[1]}`) : api(`/api/portal?offset=${P.offset}&category=${encodeURIComponent(P.category)}`)]);
         if (branding) applyTheme(branding.theme);
         P.info = d;
-        renderHeader(d);
+        if (!quiet) renderHeader(d);
         if (location.pathname.startsWith('/downloads')) {
-            renderHero(d); renderSide(d); renderWidgets(d);
+            renderHero(d); setSide(d, true); paintSide();
             await loadDownloads(); renderDownloads();
         } else if (m) {
             const s = await api('/api/portal?offset=0').catch(() => null);
-            if (s) { renderHero({ ...d, ...s }); renderSide(s); renderWidgets(s); }
+            if (s) { P.info = { ...s, ...d }; renderHero(P.info); setSide(s, true); paintSide(); }
             renderArticle(d.item);
         } else {
-            renderHero(d); renderSide(d); renderWidgets(d); renderCats(d);
-            P.items = append ? P.items.concat(d.news) : d.news; P.total = d.total;
-            renderList();
+            renderHero(d); setSide(d, true); paintSide(); if (!quiet) renderCats(d);
+            const items = append ? P.items.concat(d.news) : d.news, sig = JSON.stringify([items, d.total]);
+            if (!quiet || sig !== NEWS_SIG) { P.items = items; P.total = d.total; renderList(); }   // ⚡ 2.59: the news list only when something changed
+            NEWS_SIG = sig;
         }
     } catch (e) {
-        $('newsList').innerHTML = `<div class="card empty">⚠️ ${esc(e.message)}</div>`;
+        if (!quiet) $('newsList').innerHTML = `<div class="card empty">⚠️ ${esc(e.message)}</div>`;
     }
 }
 async function loadLinks() {
@@ -323,8 +484,9 @@ $('moreBtn').addEventListener('click', () => { P.offset = P.items.length; load(t
 $('newsList').addEventListener('click', e => { const c = e.target.closest('.news-card'); if (c) location.href = '/news/' + c.dataset.id; });
 $('newsList').addEventListener('keydown', e => { const c = e.target.closest('.news-card'); if (c && e.key === 'Enter') location.href = '/news/' + c.dataset.id; });
 window.addEventListener('n8:lang', () => load(false));
-load(false); loadLinks(); loadDownloads(); startBeacon();
-setInterval(() => { if (!location.pathname.startsWith('/news/') && !location.pathname.startsWith('/downloads') && !document.hidden && P.offset === 0) load(false); }, 30000);
+load(false).then(liveOpen); loadLinks(); loadDownloads(); startBeacon();
+// news: asked every 2 minutes – the widgets come live over the stream
+setInterval(() => { if (!location.pathname.startsWith('/news/') && !location.pathname.startsWith('/downloads') && !document.hidden && P.offset === 0) load(false, true); }, 120000);
 
 // 🖼️ 2.34: pictures in the text open large (lightbox) – arrows/keys walk through the pictures of the article
 document.addEventListener('click', e => {

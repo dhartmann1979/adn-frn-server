@@ -39,13 +39,30 @@ def fake_system(summary, key=KEY, got=None):
 
 def test_builtin_widgets_and_order(client):
     w = client.get("/api/admin/portal/widgets").json()["widgets"]
-    assert [x["kind"] for x in w] == ["frn_today", "frn_rooms", "frn_connect", "downloads"]
+    assert [x["kind"] for x in w] == ["frn", "frn_today", "frn_rooms", "frn_connect", "downloads"]
+    assert [x["enabled"] for x in w] == [1, 0, 0, 0, 1]                 # 📻 2.59: one box „FRN“, the single boxes off
+    assert [x["kind"] for x in client.get("/api/portal").json()["widgets"]] == ["frn", "downloads"]
     assert client.delete(f"/api/admin/portal/widgets/{w[0]['id']}", headers=H).status_code == 400   # only switched off
-    ids = [w[2]["id"], w[0]["id"], w[1]["id"]]
+    for x in w[1:4]:
+        client.post("/api/admin/portal/widgets", json={"id": x["id"], "enabled": True}, headers=H)
+    ids = [w[3]["id"], w[1]["id"], w[2]["id"]]
     assert client.post("/api/admin/portal/widgets/order", json={"ids": ids}, headers=H).status_code == 200
-    assert [x["kind"] for x in client.get("/api/portal").json()["widgets"]] == ["frn_connect", "frn_today", "frn_rooms", "downloads"]
-    client.post("/api/admin/portal/widgets", json={"id": w[1]["id"], "enabled": False}, headers=H)
+    assert [x["kind"] for x in client.get("/api/portal").json()["widgets"]] == ["frn_connect", "frn_today", "frn_rooms", "frn", "downloads"]
+    client.post("/api/admin/portal/widgets", json={"id": w[2]["id"], "enabled": False}, headers=H)
     assert "frn_rooms" not in [x["kind"] for x in client.get("/api/portal").json()["widgets"]]
+
+
+def test_frn_box_takes_the_place_of_the_single_boxes(app_mod):
+    """Update from 2.58: „FRN“ comes where „Today“ stood, the three single boxes are switched off, the rest keeps its order."""
+    db = app_mod.ctx.db
+    db.x("DELETE FROM portal_widgets")
+    for n, k in enumerate(["downloads", "frn_today", "frn_rooms", "frn_connect"]):
+        db.x("INSERT INTO portal_widgets (kind, title, enabled, position, created_at) VALUES (?,?,?,?,?)", (k, "", 1, n, 0))
+    widgets.ensure_builtin(db)
+    rows = widgets.list_all(db)
+    assert [(r["kind"], r["enabled"]) for r in rows] == [("downloads", 1), ("frn", 1), ("frn_today", 0), ("frn_rooms", 0), ("frn_connect", 0)]
+    widgets.ensure_builtin(db)                                          # only once
+    assert len(widgets.list_all(db)) == 5
 
 
 def test_remote_widget_fetch_cache_and_public(client, monkeypatch):

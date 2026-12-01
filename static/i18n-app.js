@@ -1274,3 +1274,14 @@ N8Kit.i18n.add({ base: 'en', de: {
     'Counting is switched off (Portal page → Count visitors (all domains)).': 'Das Zählen ist abgeschaltet (Portal-Seite → Besucher zählen (alle Domains)).',
     'Without cookies and without storing IP addresses: visitors per day of every domain (www, frn, mail …) and area, opened articles, time on the page, country/region': 'Ohne Cookies und ohne gespeicherte IP-Adressen: Besucher je Tag für jede Domain (www, frn, mail …) und jeden Bereich, geöffnete Artikel, Verweildauer, Land/Region',
 } });
+// 2.59: ⚡📻 widgets of the portal page live, the box „FRN“ in the look of a radio display
+N8Kit.i18n.add({ base: 'en',
+    de: { 'Live view': 'Live-Ansicht', 'Last 24 hours': 'Letzte 24 Stunden', 'now': 'jetzt', 'last': 'zuletzt', 'Copy': 'Kopieren',
+          'FRN server off': 'FRN-Server aus', '📻 FRN': '📻 FRN', 'Peak': 'Spitze' },
+    fr: { 'Live view': 'Vue en direct', 'Last 24 hours': 'Dernières 24 heures', 'now': 'maintenant', 'last': 'dernier', 'Copy': 'Copier', 'FRN server off': 'Serveur FRN arrêté' },
+    es: { 'Live view': 'Vista en directo', 'Last 24 hours': 'Últimas 24 horas', 'now': 'ahora', 'last': 'último', 'Copy': 'Copiar', 'FRN server off': 'Servidor FRN apagado' },
+    it: { 'Live view': 'Vista live', 'Last 24 hours': 'Ultime 24 ore', 'now': 'ora', 'last': 'ultimo', 'Copy': 'Copia', 'FRN server off': 'Server FRN spento' },
+    nl: { 'Live view': 'Live-weergave', 'Last 24 hours': 'Laatste 24 uur', 'now': 'nu', 'last': 'laatst', 'Copy': 'Kopiëren', 'FRN server off': 'FRN-server uit' },
+    sv: { 'Live view': 'Livevy', 'Last 24 hours': 'Senaste 24 timmarna', 'now': 'nu', 'last': 'senast', 'Copy': 'Kopiera', 'FRN server off': 'FRN-servern av' },
+    hu: { 'Live view': 'Élő nézet', 'Last 24 hours': 'Utolsó 24 óra', 'now': 'most', 'last': 'utoljára', 'Copy': 'Másolás', 'FRN server off': 'FRN-szerver kikapcsolva' },
+});

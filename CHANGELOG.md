@@ -2,6 +2,67 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.59.0 – 2026-12-01
+
+### ⚡ Widgets der Portal-Seite laufen jetzt flüssig live
+
+Bisher hat die Portal-Seite alle 30 Sekunden **alles** neu geladen und neu gezeichnet – Widgets, Kennzahlen und sogar die ganze
+News-Liste. Das gab Sprünge, kurzes Flackern, und wer gerade sprach, tauchte im schlechtesten Fall eine halbe Minute zu spät auf.
+
+- **Push statt Abfragen:** Die Seite hält einen Datenstrom offen (Server-Sent Events, `GET /api/portal/live`). Der Server schickt
+  zuerst alles und danach **nur die Teile, die sich geändert haben** (`live`, `today`, `graph`, `widgets`, `side`). Ein Durchgang,
+  eine Station, die kommt oder geht, neue Daten von HBlink4/Crosslink/Hotspot/Gateway, ein verschobenes Widget oder eine geänderte
+  Einstellung stehen nach **etwa 0,4 Sekunden** auf jeder offenen Portal-Seite. Viele Ereignisse kurz hintereinander geben ein Update.
+- **Kein Flackern, kein Neuaufbau:** Die Seite vergleicht das Neue mit dem, was sie zeigt, und ändert **nur die Stellen, die anders
+  sind** – Kästen, Zeilen und Bilder bleiben stehen. Geänderte Zahlen leuchten kurz auf, neue Zeilen blenden weich ein, die Balken
+  der Grafik wachsen weich. Mit *Bewegung reduzieren* im System gibt es keine Animationen.
+- **Zählt im Browser weiter:** Die Sprechzeit (`00:42`) läuft jede Sekunde, „vor 3 Min.“ wird ohne Anfrage zu „vor 4 Min.“.
+- **Sparsam für Server und Leitung:** Die Daten werden **einmal für alle Besucher** gebaut, nicht je Besucher. Ein Tab im Hintergrund
+  gibt seinen Strom nach einer Minute ab. Die News werden nur noch alle 2 Minuten geprüft und nur neu gezeichnet, wenn es etwas Neues gibt.
+- **Rückfall:** Höchstens 6 Ströme je Adresse und 2000 insgesamt; darüber oder hinter einem Proxy ohne Ströme fragt die Seite alle
+  15 Sekunden `GET /api/portal/live?once=1` (gleiche Daten) und versucht es später wieder mit dem Strom. Für nginx steht
+  `X-Accel-Buffering: no` in der Antwort – keine Änderung an der Konfiguration nötig.
+- Ein Neustart wartet höchstens 5 Sekunden auf offene Ströme (vorher hätte uvicorn auf offene Verbindungen gewartet).
+
+### 📻 Neuer Kasten „FRN“ – kompakt, mit Statistik und Grafik
+
+<p align="center"><img src="docs/images/portal-frn-widget.png" alt="Der Kasten FRN" width="42%"></p>
+
+Die drei Kästen *Heute*, *Räume* und *Verbinden* sind jetzt **ein** Kasten mit dem Namen **FRN**:
+
+- **Wer gerade spricht:** **RX** und Rufzeichen groß, darunter Name, Ort und Raum, rechts die laufende Zeit. Sprechen in mehreren
+  Räumen Stationen, stehen die weiteren darunter. Spricht niemand: **QRV · Ruhe** und *zuletzt: Rufzeichen · vor x Min.*
+- **Zahlen von heute:** Durchgänge, Sendezeit, Stationen, Spitze online.
+- **Grafik der letzten 24 Stunden:** Balken = Sendezeit je Stunde, magenta Linie = Stationen online; Maus auf einen Balken zeigt
+  Uhrzeit, Durchgänge, Sendezeit und Stationen dieser Stunde. Die aktuelle Stunde leuchtet.
+- **Zuletzt gehört:** die letzten vier Durchgänge mit Rufzeichen, Name, Raum und „vor x Min.“ (versteckte Räume nie).
+- **Räume als Chips** mit Anzahl – der Raum mit Sendung leuchtet magenta; Räume ohne Stationen sind blasser.
+- **FRN-Adresse mit ⧉ Kopieren** und der Knopf **▶ Live-Ansicht** zum Live-Dashboard.
+- **Beim Update** steht *FRN* an der Stelle von *Heute*, die drei alten Kästen werden ausgeschaltet (nicht gelöscht) – unter
+  ✍️ Autorensystem → 🧩 Widgets lassen sie sich wieder einschalten und verschieben. Der Titel ist frei wählbar (leer = „FRN“).
+
+### 🎛️ Alle Widgets im Funkdisplay-Look
+
+<p align="center"><img src="docs/images/portal-widgets.png" alt="Alle Widgets im Funkdisplay-Look" width="34%"></p>
+
+- Jedes Widget (FRN, HBlink4 DMR, N8 Crosslink, N8 Hotspot, N8 Gateway und die alten Einzelkästen) sieht aus wie ein Funkgerät:
+  **Kopf** mit Symbol, Name und **LED** (grün läuft · magenta blinkend bei Sendung · gelb/rot Störung · grau keine aktuellen Daten),
+  darunter ein **dunkles Display** mit Leuchtschrift in der Akzentfarbe des Themes, feinen Rasterlinien und Monospace-Ziffern.
+- Klein und trotzdem alles drauf: **wer gerade spricht** (RX), **Kennzahlen**, **Zuletzt gehört** und der Knopf **▶ Live-Ansicht**.
+- **Alle Knöpfe öffnen im selben Tab** (vorher öffneten die Knöpfe der anderen N8-Systeme einen neuen Tab).
+
+### Technik
+
+- Neues Modul `frnadn/portalpush.py` (Hub mit Entprellung, Vergleich je Teil per Hash, Filter je Seite, Grenzen, Neu-Synchronisierung
+  für Seiten, die nicht mitlesen). `GET /api/portal` und der Strom nutzen dieselben Daten (`_portal_side`).
+- `live` hat neu `last_heard` und beim Sprecher `start` und `city`; neu ist `graph` (24 Stunden: `buckets`, `talks`, `minutes`, `online`).
+- Neue Widget-Art `frn` in `portal_widgets` (Migration in `widgets.ensure_builtin`); keine neuen Tabellen oder Einstellungen – der
+  Master→Backup-Abgleich nimmt den Kasten wie alle Widgets mit.
+- Texte neu auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Schwedisch und Ungarisch.
+- Tests: `tests/test_portal_live.py` (nur Geändertes wird geschickt, Filter je Seite, Grenzen, Neu-Synchronisierung, Strom-Aufbau,
+  `once`, versteckte Live-Daten, zuletzt gehört), `tests/test_widgets.py` (Kasten FRN und Migration von 2.58).
+- Doku: `docs/de/portal.md` – *Live und im Funkdisplay-Look*.
+
 ## 2.58.0 – 2026-12-01
 
 ### 🔒 Sicherheitsprüfung der Anmeldung und von N8 Mail
