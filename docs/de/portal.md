@@ -70,6 +70,28 @@ Nachher (2.50) – Aufmacher, Raster, ganze Logos:
 Auf dem Handy rutscht die Kategorie-Leiste seitlich, statt die Seite breiter zu machen. Die Lesezeit (`read_min`) rechnet mit etwa
 200 Wörtern pro Minute.
 
+### 🗞️ Aufgebaut wie eine Tageszeitung (seit 2.67)
+
+Die News-Übersicht ist eine ruhige **Zeitungsseite**:
+
+- **Zeitungskopf**: oben das heutige Datum, der Name des Portals und die Zahl der Meldungen, darunter groß **Nachrichten** in
+  Serifenschrift und die **Rubriken** (Alle · Info · Wichtig · Technik · Termin · Netz & Räume) als Leiste zwischen zwei Linien –
+  ein Klick filtert.
+- **Titelseite**: links der **Aufmacher** (zwei Drittel der Breite) mit **schlanker Grafik** (Rahmen 3:1, höchstens 220 px hoch –
+  Bannerlogos bleiben ganz, auf einer weichgezeichneten Kopie), Rubrik, Schlagzeile, Anreißer und *Weiterlesen*; rechts, durch eine
+  Spaltenlinie getrennt, **Kurz gemeldet** mit den nächsten drei Meldungen ohne Bild.
+- **Weitere Meldungen** in **drei Spalten mit Spaltenlinien** – kleines Bild, Rubrik, Schlagzeile, kurzer Anreißer, Datum.
+- **Archiv**: alles Weitere zweispaltig als Einzeiler (Datum · Rubrik · Titel); *Ältere News* lädt mehr dazu.
+- Schlagzeilen in Serifenschrift, Rubriken als farbige Großbuchstaben, keine Symbole – wie im Druck.
+- Auf dem Handy eine Spalte in derselben Reihenfolge.
+- *News je Seite* steht jetzt auf **13** (1 Aufmacher + 3 Kurzmeldungen + 6 in Spalten + 3 im Archiv).
+- **Schlankere Grafiken im Artikel**: Ein Kopfbild als Banner ist höchstens 240 px hoch, das Systemlogo oben in Release-News
+  höchstens 220 px – nicht mehr über die volle Breite.
+
+<p align="center"><img src="../images/portal-zeitung.png" alt="News-Übersicht als Tageszeitung" width="70%"> <img src="../images/portal-zeitung-mobil.png" alt="Zeitungsseite auf dem Handy" width="24%"></p>
+
+<p align="center"><img src="../images/portal-artikel-logo-schlank.png" alt="Release-News mit schlankem Logo" width="80%"></p>
+
 ### 👁️ Ruhiger und übersichtlicher (seit 2.63)
 
 Die Übersicht ist augenfreundlicher geworden – weniger Glanz, mehr Ordnung:

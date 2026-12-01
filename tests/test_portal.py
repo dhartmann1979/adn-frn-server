@@ -272,3 +272,12 @@ def test_dashboard_page_loads_the_ticker(client):
     assert "N8Kit.ticker(" in html
     kit = client.get("/static/n8-kit.js").text
     assert "function ticker(" in kit and "version: '1.7.0'" in kit
+
+
+# 2.67: 📰 the overview as a daily paper
+def test_portal_page_is_laid_out_like_a_paper(client):
+    html = client.get("/portal").text
+    assert 'id="paperLine"' in html and 'id="catFilter"' in html
+    js = client.get("/static/portal.js").text
+    assert "function renderPaperHead(" in js and "pp-briefs" in js and "pp-archive" in js
+    assert client.A.ctx.settings.get("portal.per_page") == 13       # lead + 3 in brief + 6 in columns + 3 in the archive

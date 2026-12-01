@@ -2,6 +2,38 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.67.0 – 2026-12-01
+
+### 🗞️ News-Übersicht wie eine Tageszeitung – und schlankere Grafiken
+
+**Zeitungskopf und Rubriken**
+- Über den News steht ein **Zeitungskopf**: heutiges Datum (z. B. *Dienstag, 1. Dezember 2026*), Name des Portals und Zahl der
+  Meldungen, darunter groß **Nachrichten** in Serifenschrift.
+- Die Kategorien sind jetzt **Rubriken**: eine schlichte Leiste in Großbuchstaben zwischen Doppel- und Einfachlinie, ohne Symbole,
+  durch feine Linien getrennt.
+
+**Titelseite**
+- **Aufmacher** auf zwei Dritteln der Breite mit **schlanker Grafik** (3:1, höchstens 220 px statt bisher bis zu 380 px), Rubrik,
+  Schlagzeile in Serifenschrift, Anreißer, Datum · Autor · Lesezeit und *Weiterlesen*. Bannerlogos bleiben ganz sichtbar.
+- Daneben, durch eine **Spaltenlinie** getrennt: **Kurz gemeldet** – die nächsten drei Meldungen ohne Bild, je Rubrik, Schlagzeile,
+  zwei Zeilen Text und Datum.
+- **Weitere Meldungen** in **drei Spalten mit Spaltenlinien** (bis zu sechs), mit kleinem Bild, Rubrik, Schlagzeile und kurzem Anreißer.
+- **Archiv**: alle weiteren Meldungen zweispaltig als Einzeiler – Datum, Rubrik, Titel. *Ältere News* lädt weitere ins Archiv.
+- Alles auf **einer ruhigen Zeitungsseite** statt vieler einzelner Kästen; Rubriken als farbige Großbuchstaben (Info blau,
+  Wichtig orange, Technik blau, Termin violett, Netz & Räume grün).
+- Handy: eine Spalte in derselben Reihenfolge; Rubrikleiste wischbar.
+- Standard für *News je Seite* jetzt **13** (Aufmacher + 3 Kurzmeldungen + 6 in Spalten + 3 im Archiv).
+
+**Schlankere Grafiken**
+- Aufmacher-Grafik deutlich flacher (siehe oben).
+- Im Artikel: Kopfbild als Banner höchstens 240 px hoch; das **Systemlogo oben in Release-News** höchstens 220 px statt über die
+  volle Breite – gilt auch für alle bereits veröffentlichten Release-News.
+
+**Sonstiges**
+- Neue Texte auf Deutsch: *Nachrichten*, *Kurz gemeldet*, *Archiv*, *Meldung/Meldungen*.
+- Doku: [Portal](docs/de/portal.md) – neuer Abschnitt *Aufgebaut wie eine Tageszeitung* mit Screenshots.
+- Test: Zeitungsaufbau der Portal-Seite und Standard *News je Seite*.
+
 ## 2.66.0 – 2026-12-01
 
 ### ⚡ Widgets der anderen N8-Systeme live – die Systeme schicken selbst, bei wenig Verkehr

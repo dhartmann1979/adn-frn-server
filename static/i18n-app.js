@@ -393,6 +393,8 @@ N8Kit.i18n.add({
         'Users': 'Benutzer', 'Published news as a feed:': 'Veröffentlichte News als Feed:',
         'Portal page on': 'Portal-Seite an', 'Title of the portal': 'Titel des Portals', 'Subtitle': 'Untertitel', 'Welcome text': 'Begrüßungstext',
         'Show rooms and stations online': 'Räume und Stationen online zeigen', "Show today's figures": 'Zahlen von heute zeigen', 'News per page': 'News je Seite',
+        // 2.67: 📰 the overview as a daily paper
+        'Newsroom': 'Nachrichten', 'In brief': 'Kurz gemeldet', 'Archive': 'Archiv', 'report': 'Meldung', 'reports': 'Meldungen',
         // 2.63: 📰 news ticker
         'News ticker under the header': 'News-Ticker unter der Kopfzeile', 'Headlines in the ticker': 'Schlagzeilen im Ticker', 'News ticker': 'News-Ticker',
         'The newest headlines run in a slim bar under the header of the live dashboard – other N8 systems show it too (N8 Kit)': 'Die neuesten Schlagzeilen laufen in einer schmalen Leiste unter der Kopfzeile des Live-Dashboards – andere N8-Systeme zeigen sie auch (N8 Kit)',

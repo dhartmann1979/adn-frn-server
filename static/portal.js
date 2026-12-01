@@ -321,7 +321,8 @@ setInterval(() => {                                     // ⏱️ the talk timer
 setInterval(() => { if (!document.hidden && S.widgets) paintSide(); }, 20000);   // „3 min“ → „4 min“ without asking the server
 function renderCats(i) {
     const cats = [{ id: '', label: '🗂️ ' + t('All') }, ...(i.categories || [])];
-    $('catFilter').innerHTML = cats.map(c => `<button data-c="${esc(c.id)}" class="${c.id === P.category ? 'active' : ''}">${esc(t(c.label))}</button>`).join('');
+    // 2.67: sections of the paper – plain words, no symbols
+    $('catFilter').innerHTML = cats.map(c => `<button data-c="${esc(c.id)}" class="${c.id === P.category ? 'active' : ''}">${esc(t(c.label).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, ''))}</button>`).join('');
 }
 // 2.50: the overview – a lead story on top, the other news in an even grid. Header images are framed by their real size
 // (image_w/image_h from the server): a banner logo (e.g. 1200×360) is always shown whole, a photo fills its frame.
@@ -391,17 +392,64 @@ function plain(n) {
     if (n.body_format !== 'html') return n.body.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[#*>`_\[\]{}]/g, '').replace(/\/(klein|groß|riesig)/g, '');
     const d = document.createElement('div'); d.innerHTML = n.body; return d.textContent.replace(/\s+/g, ' ').trim();
 }
+// 📰 2.67: the overview as a daily paper – masthead with date, sections (rubrics), the lead story with a slim picture next to
+// "In brief", then three columns with column rules, then the archive as a two-column list
+const RUB = n => `<span class="pp-rub ${esc(n.category)}">${esc(catName(n))}</span>`;
+function slimPic(n, cls) {
+    if (!n.image_url) return '';
+    const w = +n.image_w || 0, h = +n.image_h || 0, r = w && h ? w / h : 16 / 9;
+    const wide = r >= 2;                       // banner / logo: whole, on a calm blurred copy of itself
+    return `<div class="pp-pic ${cls} ${wide ? 'whole' : 'cover'}">${wide ? `<div class="nc-bg" style="background-image:url('${esc(n.image_url)}')"></div>` : ''}<img src="${esc(n.image_url)}" alt="${esc(n.image_alt || '')}" loading="${cls === 'lead' ? 'eager' : 'lazy'}" translate="no" style="object-position:center ${esc(n.image_focus || 'center')}"></div>`;
+}
+function meta(n, author) {
+    const parts = [esc(fmtDate(n.published_at))];
+    if (author && n.author_name) parts.push(`<span translate="no">${esc(n.author_name)}</span>`);
+    if (n.read_min) parts.push(`${esc(String(n.read_min))} ${esc(t('min read'))}`);
+    return `<div class="pp-meta">${parts.map(x => `<span>${x}</span>`).join('')}</div>`;
+}
+const kicker = n => `<div class="pp-kick">${n.pinned ? `<span class="pp-pin">${esc(t('Pinned'))}</span>` : ''}${RUB(n)}${isNew(n) ? `<span class="nc-new">${esc(t('New'))}</span>` : ''}</div>`;
+function leadStory(n) {
+    return `<article class="pp-lead news-item" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
+        ${slimPic(n, 'lead')}${kicker(n)}
+        <h2 translate="no">${esc(n.title)}</h2>
+        <p class="pp-teaser" translate="no">${esc(teaserOf(n, 320))}</p>
+        <div class="pp-row">${meta(n, true)}<span class="pp-more">${esc(t('Read more'))} →</span></div>
+    </article>`;
+}
+function brief(n) {
+    return `<article class="pp-brief news-item" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">${kicker(n)}
+        <h4 translate="no">${esc(n.title)}</h4><p translate="no">${esc(teaserOf(n, 120))}</p>${meta(n)}</article>`;
+}
+function column(n) {
+    return `<article class="pp-story news-item" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">${slimPic(n, 'col')}${kicker(n)}
+        <h3 translate="no">${esc(n.title)}</h3><p class="pp-teaser" translate="no">${esc(teaserOf(n, 180))}</p>${meta(n)}</article>`;
+}
+function archiveRow(n) {
+    return `<article class="pp-arch news-item" data-id="${n.id}" tabindex="0" aria-label="${esc(n.title)}">
+        <span class="pp-adate">${esc(new Date(n.published_at * 1000).toLocaleDateString(N8Kit.locale(), { day: '2-digit', month: '2-digit', year: '2-digit' }))}</span>
+        ${RUB(n)}<span class="pp-atitle" translate="no">${esc(n.title)}</span></article>`;
+}
+function renderPaperHead() {
+    const d = new Date();
+    $('paperLine').innerHTML = `<span>${esc(d.toLocaleDateString(N8Kit.locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</span>
+        <span translate="no">${esc((P.info && P.info.title) || '')}</span><span>${esc(String(P.total))} ${esc(t(P.total === 1 ? 'report' : 'reports'))}</span>`;
+}
 function renderList() {
-    $('newsHead').textContent = t('Latest news');
-    // 2.63: lead story, then four cards, then everything older as a calm list – easy to take in at a glance
-    const [lead, ...rest] = P.items, grid = rest.slice(0, 4), older = rest.slice(4);
-    const head = (txt, n) => `<div class="pn-sub"><h3>${esc(t(txt))}</h3>${n ? `<span class="pn-count">${esc(String(n))}</span>` : ''}</div>`;
-    $('newsList').innerHTML = lead ? `${leadCard(lead)}${grid.length ? `${head('More news')}<div class="news-list">${grid.map(card).join('')}</div>` : ''}
-        ${older.length ? `${head('Older news', Math.max(0, P.total - 5))}<div class="news-rows">${older.map(row).join('')}</div>` : ''}`
+    document.querySelector('.portal-news').classList.add('paper');
+    $('newsHead').textContent = t('Newsroom');
+    renderPaperHead();
+    const it = P.items, lead = it[0], briefs = it.slice(1, 4), rest = it.slice(4);
+    const nGrid = Math.min(6, rest.length >= 3 ? Math.floor(rest.length / 3) * 3 : rest.length), grid = rest.slice(0, nGrid), arch = rest.slice(nGrid);
+    const sec = txt => `<h3 class="pp-sec"><span>${esc(t(txt))}</span></h3>`;
+    $('newsList').innerHTML = lead ? `<div class="pp-front${briefs.length ? '' : ' solo'}">${leadStory(lead)}
+            ${briefs.length ? `<aside class="pp-briefs"><h3 class="pp-bhead">${esc(t('In brief'))}</h3>${briefs.map(brief).join('')}</aside>` : ''}</div>
+        ${grid.length ? `${sec('More news')}<div class="pp-cols">${grid.map(column).join('')}</div>` : ''}
+        ${arch.length ? `${sec('Archive')}<div class="pp-archive">${arch.map(archiveRow).join('')}</div>` : ''}`
         : `<div class="card empty">📭 ${esc(t('No news yet.'))}</div>`;
     $('moreBtn').hidden = P.items.length >= P.total;
 }
 function renderArticle(n) {
+    document.querySelector('.portal-news').classList.remove('paper');
     const c = catOf(n.category);
     document.title = `${n.title} – ${P.info.title}`;
     $('newsHead').textContent = t('News');
@@ -441,6 +489,7 @@ async function loadDownloads() {
 // /downloads/<project> shows one project. Per project and part only the newest versions stay (keep).
 let DLT = null;
 function renderDownloads() {
+    document.querySelector('.portal-news').classList.remove('paper');
     const proj = (location.pathname.match(/^\/downloads\/([a-z0-9]+)/) || [])[1] || '';
     const all = (DLT && DLT.projects) || [], keep = (DLT && DLT.keep) || 0;
     const pid = p => p.id || 'allgemein', shown = proj ? all.filter(p => pid(p) === proj) : all;
@@ -519,8 +568,8 @@ $('linksMenu').querySelector('.links-trigger').addEventListener('click', e => { 
 document.addEventListener('click', e => { if (!$('linksMenu').contains(e.target)) $('linksMenu').classList.remove('open'); });
 $('catFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.category = b.dataset.c; P.offset = 0; load(false); });
 $('moreBtn').addEventListener('click', () => { P.offset = P.items.length; load(true); });
-$('newsList').addEventListener('click', e => { const c = e.target.closest('.news-card, .news-row'); if (c) location.href = '/news/' + c.dataset.id; });
-$('newsList').addEventListener('keydown', e => { const c = e.target.closest('.news-card, .news-row'); if (c && e.key === 'Enter') location.href = '/news/' + c.dataset.id; });
+$('newsList').addEventListener('click', e => { const c = e.target.closest('.news-card, .news-row, .news-item'); if (c) location.href = '/news/' + c.dataset.id; });
+$('newsList').addEventListener('keydown', e => { const c = e.target.closest('.news-card, .news-row, .news-item'); if (c && e.key === 'Enter') location.href = '/news/' + c.dataset.id; });
 window.addEventListener('n8:lang', () => load(false));
 load(false).then(liveOpen); loadLinks(); loadDownloads(); startBeacon();
 // news: asked every 2 minutes – the widgets come live over the stream
