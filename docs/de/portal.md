@@ -297,7 +297,7 @@ Er öffnet die **Zentrale**: links nur der Baum des Autorensystems, rechts die �
 | 📊 **Übersicht** | Schnellknöpfe (＋ Neue News, Galerie, Downloads, Claude, Portal-Seite öffnen), Eckdaten (veröffentlicht/Entwürfe, Bilder in der Galerie, Downloads und Klicks, Tokens) und die **Besucherstatistik** |
 | 📝 News | schreiben, bearbeiten, veröffentlichen ([Schreiben](#schreiben)) |
 | 🗂️ Galerie | Bilder, Icons und das N8schicht-Logo-Set ([Galerie](#️-galerie-bilder-icons-und-logos-seit-239)) |
-| ⬇️ Downloads | die [Download-Datenbank](#️-downloads-link-oder-datei-seit-241) |
+| ⬇️ Downloads | die [Download-Center](#️-download-center-mit-projekten-und-bereichen-seit-241-kategorien-seit-262) |
 | ⚙️ Portal-Seite · 🧩 Widgets | Einstellungen der Seite und die Kästen am Rand |
 | 🤖 Claude & MCP | [Claude anbinden](#-claude--mcp-releases-automatisch-vorstellen-seit-240) |
 
@@ -381,28 +381,74 @@ Technik: Module `frnadn/pstats.py` (Zählen, Bericht) und `frnadn/geoip.py`, Tab
 Weltkarte `static/worldmap.json` (Natural Earth über *world-atlas*, Equal-Earth-Projektion, erzeugt mit `tools/worldmap/make.py`).
 Jeder Server zählt, was bei ihm ankommt; der Master zeigt die Domains des Backups mit an (siehe oben).
 
-## ⬇️ Downloads: Link oder Datei (seit 2.41)
+## ⬇️ Download-Center mit Projekten und Bereichen (seit 2.41, Kategorien seit 2.62)
 
-Unter **✍️ Autorensystem → ⬇️ Downloads** liegt eine **Download-Datenbank** für Programme, Images, Firmware, Handbücher und Konfigurationen.
+Unter **✍️ Autorensystem → ⬇️ Downloads** liegt die **Download-Datenbank** für Programme, Handbücher, Firmware, Images und Konfigurationen.
+Seit **2.62** ist sie in **zwei Ebenen** sortiert:
 
-<p align="center"><img src="../images/autorensystem-downloads.png" alt="Downloads im Autorensystem" width="95%"></p>
+| Ebene | Was | Beispiele |
+|---|---|---|
+| **Oberkategorie: Projekt** | das N8schicht-System (Logo aus dem Logo-Set) | ADN-FRN-Server, N8 Mail, N8 Crosslink, HBlink4 DMR … · *Allgemein* ohne Projekt |
+| **Unterkategorie: Bereich** | was es ist | 💾 Software · 📘 Handbuch · 🔧 Firmware · 💿 System-Image · ⚙️ Konfiguration · 🖼️ Bilder & Medien · 📦 Sonstiges |
 
-- **＋ Neuer Download:** Titel, Version, **Kategorie** (💾 Software · 🔧 Firmware · 💿 System-Image · 📘 Handbuch & Doku · ⚙️ Konfiguration ·
-  🖼️ Bilder & Medien · 📦 Sonstiges), **System** (dann steht das Logo aus dem N8schicht-Logo-Set davor), Beschreibung und die **Art**:
+<p align="center"><img src="../images/autorensystem-downloads.png" alt="Downloads im Autorensystem, nach Projekt gruppiert" width="95%"></p>
+
+- **＋ Neuer Download:** Titel, Version, **Bereich**, **Projekt**, Beschreibung und die **Art**:
   - **🔗 Link (Standard)** – nur die Adresse wird gespeichert (z. B. ein GitHub-Release), `http(s)://`.
   - **📄 Datei** – die Datei liegt in der Datenbank des Servers, **höchstens 50 MB**; größere Dateien als Link. Der Server merkt sich
     Größe, Typ und **SHA-256** (steht auf der Seite und im Header `X-SHA256`).
 - *🚀 Veröffentlicht* bringt den Eintrag auf die Portal-Seite; Entwürfe sieht nur ein Admin.
-- Jeder Download hat eine feste Adresse **`/dl/<Nummer>`** – ein Link leitet weiter, eine Datei wird als Anhang geliefert
-  (mit `Content-Security-Policy: sandbox` und `nosniff`). Jeder Klick wird gezählt (nicht von Admins).
-- Auf der Portal-Seite steht am Rand der Kasten **⬇️ Downloads** mit den neuesten fünf (Reihenfolge und An/Aus unter 🧩 Widgets) und
-  **Alle Downloads** führt zu **`/downloads`**, nach Kategorie gruppiert. In News lassen sich `/dl/<Nummer>` direkt verlinken.
+- *📌 Immer behalten* nimmt den Eintrag von der Versionsgrenze aus (z. B. eine allgemeine Kurzanleitung).
+- Oben filtern Knöpfe nach Projekt; die Tabelle ist nach Projekt gruppiert und zeigt je Zeile den Bereich, die neueste Version zuerst.
 
-<p align="center"><img src="../images/autorensystem-download-neu.png" alt="Neuer Download" width="62%"></p>
-<p align="center"><img src="../images/portal-downloads.png" alt="Downloads auf der Portal-Seite" width="62%"> <img src="../images/portal-downloads-box.png" alt="Download-Kasten am Rand" width="34%"></p>
+<p align="center"><img src="../images/autorensystem-download-neu.png" alt="Download bearbeiten mit Bereich, Projekt und Immer behalten" width="70%"></p>
+
+### 🧹 Höchstens 5 Versionen je Projekt und Bereich
+
+Je Projekt und Bereich bleiben nur die **neuesten 5 Versionen**. Kommt eine neue Version dazu, entfernt der Server die älteste **samt
+Datei** und vermerkt das im Protokoll (`download_pruned`). Regeln:
+
+- Die Versionsnummer wird richtig sortiert (2.10.0 ist neuer als 2.9.1). Mehrere Dateien derselben Version zählen als **eine** Version.
+- Einträge ohne Version oder ohne Projekt und mit 📌 markierte bleiben immer; der gerade gespeicherte Eintrag wird nie entfernt.
+- Die Zahl stellt man unter *Portal-Seite → Downloads: Versionen je Projekt und Bereich behalten* ein – oder im Autorensystem über
+  **Ändern** in der Zeile 🧹 über der Tabelle. **0** = alle Versionen behalten.
+
+### 🚀 Releases sortieren sich selbst ein
+
+Stellt Claude eine Release über MCP vor (`release_announce`), landen ihre Downloads automatisch im richtigen Fach:
+
+1. **Projekt** = das System der News (z. B. `frn` → ADN-FRN-Server).
+2. **Bereich**: ein Handbuch (Titel/Adresse mit *Handbuch*, *Anleitung*, *Manual*, `.pdf` oder `/docs/`) wird 📘 Handbuch, alles andere 💾 Software.
+3. Ist ein **GitHub-Link** angegeben und fehlt ein Bereich, legt Claude ihn selbst an: das **Quellpaket** des Tags
+   (`…/archive/refs/tags/v<Version>.tar.gz`) als Software und das **Handbuch** `docs/de` des Tags als Handbuch.
+   (`auto_downloads: false` schaltet das ab, `tag` nimmt einen anderen Tag-Namen.)
+4. Danach greift die Grenze von 5 Versionen – das Download-Center bleibt aufgeräumt, ohne dass jemand alte Einträge löschen muss.
+
+Der Artikel bekommt den Abschnitt *⬇️ Downloads* mit Symbol je Bereich und einem Link auf das Projekt im Download-Center.
+
+### Auf der Portal-Seite
+
+Am Rand steht der Kasten **⬇️ Downloads** mit den neuesten fünf (Reihenfolge und An/Aus unter 🧩 Widgets); **Alle Downloads** führt
+zum **Download-Center** `/downloads`. Oben stehen Knöpfe je Projekt, darunter eine Karte je Projekt mit den Bereichen nebeneinander –
+die **neueste Version** hervorgehoben, ältere zum Aufklappen.
+
+<p align="center"><img src="../images/portal-downloadcenter.png" alt="Download-Center mit allen Projekten" width="70%"></p>
+
+Jedes Projekt hat eine eigene Adresse, z. B. **`/downloads/frn`** oder **`/downloads/mail`** – dort sind die älteren Versionen gleich
+aufgeklappt. Auf dem Handy stehen die Bereiche untereinander.
+
+<p align="center"><img src="../images/portal-downloadcenter-projekt.png" alt="Ein Projekt im Download-Center" width="62%"> <img src="../images/portal-downloadcenter-mobil.png" alt="Download-Center auf dem Handy" width="26%"></p>
+
+- Jeder Download hat eine feste Adresse **`/dl/<Nummer>`** – ein Link leitet weiter, eine Datei wird als Anhang geliefert
+  (mit `Content-Security-Policy: sandbox` und `nosniff`). Jeder Klick wird gezählt (nicht von Admins). In News lassen sich `/dl/<Nummer>`,
+  `/downloads` und `/downloads/<projekt>` direkt verlinken.
+- **Ältere Downloads** (vor 2.62) werden beim ersten Start einmal einsortiert: das Projekt wird aus Titel und Adresse erkannt,
+  Handbücher wandern nach 📘 Handbuch. Gelöscht wird dabei nichts.
 
 Bei **Master & Backup** werden die Einträge **und seit 2.54 auch die Dateien** abgeglichen – das Backup holt nur geänderte Dateien,
-in Stücken von 8 MB, mit SHA-256-Prüfung. Technik: `frnadn/downloads.py`, Tabellen `downloads` und `download_files`.
+in Stücken von 8 MB, mit SHA-256-Prüfung. Die Einstellung *Versionen behalten* geht wie alle Einstellungen mit. Technik:
+`frnadn/downloads.py`, Tabellen `downloads` (seit 2.62 mit Spalte `keep`) und `download_files`; Schnittstelle `GET /api/portal/downloads`
+(mit `projects`, `keep`, Filter `?project=`).
 
 ## 🤖 Claude & MCP: Releases automatisch vorstellen (seit 2.40)
 

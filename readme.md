@@ -116,8 +116,8 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <td width="50%"><img src="docs/images/autorensystem-weltkarte.png" alt="Weltkarte"><br><b>🌍 Woher die Besucher kommen</b>: Weltkarte, Länder und Regionen aus einer lokalen GeoIP-Datenbank (DB-IP lite, monatlich).</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/autorensystem-downloads.png" alt="Downloads"><br><b>⬇️ Download-Datenbank</b>: Programme, Images und Handbücher – als Link (Standard) oder Datei bis 50 MB mit SHA-256; auch von Claude über MCP befüllbar.</td>
-<td width="50%"><img src="docs/images/portal-downloads.png" alt="Downloads auf der Portal-Seite"><br><b>⬇️ Downloads auf der Portal-Seite</b>: Kasten am Rand und eigene Seite <code>/downloads</code>, nach Kategorie.</td>
+<td width="50%"><img src="docs/images/autorensystem-downloads.png" alt="Downloads"><br><b>⬇️ Download-Center</b>: nach Projekt (ADN-FRN-Server, N8 Mail …) und Bereich (💾 Software, 📘 Handbuch …) sortiert, je Bereich die letzten 5 Versionen – als Link (Standard) oder Datei bis 50 MB mit SHA-256; Releases von Claude (MCP) sortieren sich selbst ein.</td>
+<td width="50%"><img src="docs/images/portal-downloadcenter-projekt.png" alt="Download-Center auf der Portal-Seite"><br><b>⬇️ Download-Center auf der Portal-Seite</b>: Kasten am Rand, <code>/downloads</code> mit allen Projekten und <code>/downloads/&lt;projekt&gt;</code> – neueste Version vorn, ältere zum Aufklappen.</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/portal.png" alt="Portal-Seite"><br><b>📰 Portal-Seite</b>: News der Betreiber, eigene Domain mit Let's Encrypt, RSS – nur Admins sind Autoren. Am Rand 🧩 Widgets mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway.</td>

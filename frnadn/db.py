@@ -245,6 +245,7 @@ CREATE TABLE IF NOT EXISTS downloads (          -- 2.41: ⬇️ download databas
     published   INTEGER NOT NULL DEFAULT 0,
     sort        INTEGER NOT NULL DEFAULT 0,
     hits        INTEGER NOT NULL DEFAULT 0,
+    keep        INTEGER NOT NULL DEFAULT 0,      -- 2.62: 📌 never removed by "keep only the newest versions"
     created_at  REAL NOT NULL,
     updated_at  REAL NOT NULL,
     created_by  TEXT NOT NULL DEFAULT '',
@@ -574,6 +575,7 @@ MIGRATIONS = [
     ("stations", "role", "TEXT NOT NULL DEFAULT ''"),           # 2.46: owner | netowner | admin | '' at the last login (AL)
     ("stations", "app", "TEXT NOT NULL DEFAULT ''"),            # 2.46: JSON of the N8-Client that registered last (POST /api/n8/hello)
     ("stations", "app_ts", "REAL NOT NULL DEFAULT 0"),
+    ("downloads", "keep", "INTEGER NOT NULL DEFAULT 0"),         # 2.62: 📌 never removed when only the newest versions stay
 ]
 
 

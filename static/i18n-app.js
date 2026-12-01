@@ -697,7 +697,7 @@ N8Kit.i18n.add({
         "Backup in standby: every page and the mail programs are sent to the dashboard of the master. Admins of the backup open /standby-bypass once to work here":
             "Backup im Standby: jede Seite und die Mailprogramme werden zum Dashboard des Masters umgeleitet. Admins des Backups öffnen einmal /standby-bypass, um hier zu arbeiten",
         "Backup woken from standby (FRN and mail server started)": "Backup aus dem Standby geweckt (FRN- und Mailserver gestartet)",
-        // 2.61: 🔀 FRN stations of the backup in standby → master
+        // 2.62: 🔀 FRN stations of the backup in standby → master
         "FRN stations": "FRN-Stationen", "forwarded to the master": "werden an den Master weitergeleitet", "now": "jetzt",
         "since the start": "seit dem Start", "Forwarded connections": "Weitergeleitete Verbindungen",
         "the backup forwards stray stations here": "der Backup leitet verirrte Stationen hierher weiter",
@@ -1302,3 +1302,18 @@ N8Kit.i18n.add({ base: 'en',
     sv: { 'Live view': 'Livevy', 'Last 24 hours': 'Senaste 24 timmarna', 'now': 'nu', 'last': 'senast', 'Copy': 'Kopiera', 'FRN server off': 'FRN-servern av' },
     hu: { 'Live view': 'Élő nézet', 'Last 24 hours': 'Utolsó 24 óra', 'now': 'most', 'last': 'utoljára', 'Copy': 'Másolás', 'FRN server off': 'FRN-szerver kikapcsolva' },
 });
+// 2.62: 🗂️ download center in projects and parts, only the newest versions stay
+N8Kit.i18n.add({ base: 'en', de: {
+    'Download center': 'Download-Center', 'download': 'Download', 'All projects': 'Alle Projekte', 'Project': 'Projekt', 'Part': 'Bereich', 'Manual': 'Handbuch', '📘 Manual': '📘 Handbuch',
+    'General': 'Allgemein', 'newest': 'neueste', 'Older versions': 'Ältere Versionen', 'the last': 'die letzten', 'versions': 'Versionen',
+    'Die N8schicht': 'Die N8schicht', 'Always stays': 'Bleibt immer', 'Change': 'Ändern', 'All versions stay.': 'Alle Versionen bleiben.',
+    'Per project and part only the newest versions stay:': 'Je Projekt und Bereich bleiben nur die neuesten Versionen:',
+    'marked downloads always stay': 'markierte Downloads bleiben immer', 'older versions removed': 'ältere Versionen entfernt',
+    'Always keep (not removed with older versions)': 'Immer behalten (wird nicht mit älteren Versionen entfernt)',
+    'Keep how many versions per project and part? (0 = all)': 'Wie viele Versionen je Projekt und Bereich behalten? (0 = alle)',
+    'Downloads: keep versions per project and part': 'Downloads: Versionen je Projekt und Bereich behalten',
+    'Only the newest versions of a project (e.g. ADN-FRN-Server) and part (Software, Manual …) stay, older ones are removed with their file – 0 = keep all, 📌 marked downloads always stay':
+        'Nur die neuesten Versionen eines Projekts (z. B. ADN-FRN-Server) und Bereichs (Software, Handbuch …) bleiben, ältere werden samt Datei entfernt – 0 = alle behalten, 📌 markierte Downloads bleiben immer',
+    'Programs, images and manuals for the portal page – as link (default) or as file. Claude can fill the list too (MCP).':
+        'Programme, Images und Handbücher für die Portal-Seite – sortiert nach Projekt und Bereich (Software, Handbuch …), als Link (Standard) oder als Datei. Releases von Claude (MCP) werden automatisch einsortiert.',
+} });

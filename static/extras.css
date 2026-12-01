@@ -388,7 +388,8 @@ html[data-theme-mode="light"] .n8ed-tb, html[data-theme-mode="light"] .n8ctx-m, 
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
 .linkish:hover { text-decoration: underline; }
 .dl-logo { width: 28px; height: 28px; border-radius: 7px; }
-.dl-tbl td { vertical-align: top; font-size: 13px; } .dl-desc { font-size: 12px; max-width: 420px; } .dl-url, .dl-sha { font-size: 11.5px; overflow-wrap: anywhere; max-width: 240px; }
+.dl-tbl td { vertical-align: top; font-size: 13px; } .dl-desc { font-size: 12px; max-width: 420px; } .dl-url, .dl-sha { font-size: 11.5px; overflow-wrap: anywhere; word-break: break-all; white-space: normal; max-width: 240px; }
+.dl-tbl { table-layout: auto; } .dl-proj-h { display: flex; align-items: center; gap: 8px; margin: 18px 0 6px; } .dl-keep { margin: 8px 0 4px; font-size: 13px; }
 .dl-tbl td.nowrap { padding-right: 4px; } .dl-tbl .btn.small { padding: 4px 7px; }
 body.author-mode #tabAdminBtn.active { box-shadow: none; }
 @media (max-width: 1000px) { .au-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .au-two { grid-template-columns: 1fr; } }

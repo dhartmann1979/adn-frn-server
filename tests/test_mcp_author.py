@@ -131,6 +131,7 @@ def test_guide_and_creative_release(full):
 def test_release_link_not_nested(full):
     c, tok, _ = full
     d = tool(c, tok, "release_announce", {"system": "portal", "version": "9.3.0", "changelog": "- x",
-                                          "link": "https://github.com/dhartmann1979/adn-frn-server/releases"})["structuredContent"]
+                                          "link": "https://github.com/dhartmann1979/adn-frn-server/releases",
+                                          "auto_downloads": False})["structuredContent"]
     b = body_of(c, d["id"])
     assert b.count("<a ") == 1 and '>https://github.com/dhartmann1979/adn-frn-server/releases</a>' in b

@@ -152,7 +152,7 @@ FIELDS: List[Field] = [
     Field("cluster.standby_redirect", "cluster", "Standby: send web requests to the master", "bool", True,
           "Backup in standby: every page and the mail programs are sent to the dashboard of the master. Admins of the backup "
           "open /standby-bypass once to work here"),
-    # 2.61: 🔀 FRN stations that still come to the backup in standby are forwarded to the master (only the FRN port)
+    # 2.62: 🔀 FRN stations that still come to the backup in standby are forwarded to the master (only the FRN port)
     Field("cluster.standby_frn_forward", "cluster", "Standby: forward FRN stations to the master", "bool", True,
           "Backup in standby: the dashboard listens on the FRN port of the backup itself and passes every station on to the FRN "
           "server of the master – only this one port. Backup takes over → the forwarding ends at once and the own FRN server starts"),
@@ -182,6 +182,10 @@ FIELDS: List[Field] = [
           choices=[("right", "Right of the news"), ("left", "Left of the news")]),
     Field("portal.widget_interval", "portal", "Fetch live data every (seconds)", "int", 30,
           "How often the portal asks HBlink4, N8 Crosslink, N8 Hotspot and N8 Gateway – the answers are cached in SQLite", min=15, max=600),
+    # 2.62: ⬇️ download center in projects and parts – only the newest versions stay (downloads.py)
+    Field("downloads.keep_versions", "portal", "Downloads: keep versions per project and part", "int", 5,
+          "Only the newest versions of a project (e.g. ADN-FRN-Server) and part (Software, Manual …) stay, older ones are removed with "
+          "their file – 0 = keep all, 📌 marked downloads always stay", min=0, max=50),
     # 2.41: 📈 visitor statistics of the portal page (pstats.py, geoip.py)
     Field("stats.portal", "portal", "Count visitors (all domains)", "bool", True,
           "Without cookies and without storing IP addresses: visitors per day of every domain (www, frn, mail …) and area, opened articles, time on the page, country/region"),

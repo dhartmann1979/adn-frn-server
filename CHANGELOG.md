@@ -2,6 +2,50 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.62.0 – 2026-12-01
+
+### 🗂️ Download-Center mit Kategorien: Projekt → Software / Handbuch
+
+Das Download-Center ist jetzt in **zwei Ebenen** sortiert: die **Oberkategorie ist das Projekt** (ADN-FRN-Server, N8 Mail, N8 Crosslink,
+HBlink4 DMR … – mit Logo aus dem N8schicht-Logo-Set), darunter die **Unterkategorie (Bereich)**: 💾 **Software**, 📘 **Handbuch**,
+dann 🔧 Firmware, 💿 System-Image, ⚙️ Konfiguration, 🖼️ Bilder & Medien, 📦 Sonstiges. Downloads ohne Projekt stehen unter *Allgemein*.
+
+- **Portal-Seite `/downloads`:** oben Projekt-Knöpfe mit Anzahl, darunter je Projekt eine Karte mit den Bereichen nebeneinander. Die
+  **neueste Version** steht hervorgehoben vorn (Marke *Neueste*), ältere Versionen klappen darunter auf. Jedes Projekt hat eine eigene
+  Adresse **`/downloads/<projekt>`** (z. B. `/downloads/frn`, `/downloads/mail`) – darauf verlinken die Release-News.
+- **Release-News sortieren automatisch ein:** `release_announce` (MCP) legt jeden Download der Release im Projekt der News ab, erkennt
+  Handbücher (Titel/Adresse mit *Handbuch*, *Anleitung*, *Manual*, `.pdf`, `/docs/`) als 📘 Handbuch, alles andere als 💾 Software.
+  Mit einem GitHub-Link legt Claude **Softwarepaket** (Quellpaket des Tags `v<Version>`) und **Handbuch** (`docs/de` des Tags) selbst an,
+  wenn die Release keinen eigenen Download dieses Bereichs mitbringt (`auto_downloads`, abschaltbar; `tag` für andere Tag-Namen).
+  Dieselbe Release noch einmal erzeugt keine doppelten Einträge. Der Abschnitt *⬇️ Downloads* im Artikel zeigt Symbol je Bereich und
+  verlinkt das Projekt im Download-Center.
+- **Höchstens 5 Versionen:** je Projekt und Bereich bleiben nur die **neuesten 5 Versionen** (Versionsnummer richtig sortiert, 2.10 nach
+  2.9). Ältere werden beim Speichern einer neuen Version **samt Datei** entfernt und im Protokoll vermerkt (`download_pruned`,
+  `mcp_download_pruned`). Mehrere Dateien derselben Version zählen als eine Version. Einstellung *Downloads: Versionen je Projekt und
+  Bereich behalten* (Portal-Seite, 0 = alle behalten); im Autorensystem direkt über *Ändern* einstellbar.
+- **📌 Immer behalten:** einzelne Downloads (z. B. eine allgemeine Kurzanleitung) bleiben dauerhaft und zählen nicht mit.
+- **Autorensystem → ⬇️ Downloads:** Filter je Projekt, Tabelle nach Projekt gruppiert (Bereich, Titel, Version, 📌), Formular mit
+  *Bereich* und *Projekt* statt *Kategorie* und *System (Logo)*, Hinweis nach dem Speichern, wie viele ältere Versionen entfernt wurden.
+- **Bestehende Downloads** werden beim ersten Start einmal einsortiert: das Projekt wird aus Titel/Adresse erkannt (z. B. *ADN-FRN*,
+  *HBlink*, *Crosslink*, *N8 Mail*), Handbücher aus *Sonstiges*/*Software* wandern nach 📘 Handbuch. Es wird dabei nichts gelöscht.
+- MCP: `download_save` und `release_announce` kennen `keep` (📌), `category` wird erraten, wenn sie fehlt; `downloads_list` filtert nach
+  `project` und liefert mit `tree=true` die Projekt-/Bereichs-Struktur. `/api/portal/downloads` liefert zusätzlich `projects` und `keep`
+  (und filtert mit `?project=`).
+
+### Technik
+
+- Tabelle `downloads`: neue Spalte `keep` (Migration beim Start). Neue Einstellung `downloads.keep_versions` (Standard 5) – wird wie alle
+  Einstellungen auf das Backup übernommen; die Einsortier-Markierung `migr.dl_tree` bleibt je Server lokal. Keine neue Tabelle, der
+  Master-Backup-Abgleich der Downloads (Einträge und Dateien) bleibt wie gehabt.
+- Artikel dürfen auf `/downloads` und `/downloads/<projekt>` verlinken (`htmlsafe`).
+
+### Tests und Doku
+
+- Neue Tests `tests/test_download_center.py`: Versionsreihenfolge, Erkennen von Projekt und Handbuch, Baum Projekt → Bereich,
+  nur die neuesten 5 Versionen (📌 bleibt, Datei wird mit entfernt, gespeicherter Eintrag bleibt immer), Einstellung, Migration,
+  Release-News mit automatischem Paket und Handbuch, eigenes PDF-Handbuch, keine Doppelten.
+- `docs/de/portal.md`: Abschnitt *Download-Center mit Projekten und Bereichen* mit neuen Bildschirmfotos (erfundene Demo-Daten).
+
 ## 2.61.0 – 2026-12-01
 
 ### 🔀 Backup im Standby leitet FRN-Stationen an den Master weiter

@@ -145,21 +145,37 @@
     const bar = (label, v, max, extra) => `<div class="au-row"><span class="l">${label}</span><span class="b"><i style="width:${Math.max(3, v / Math.max(1, max) * 100)}%"></i></span><span class="n">${num(v)}</span>${extra !== undefined ? `<span class="n dim">${extra}</span>` : ''}</div>`;
 
     // ------------------------------------------------------------ ⬇️ downloads
-    let DL = { items: [], q: '' };
+    let DL = { items: [], q: '', p: '*' };   // 2.62: p = project filter ('*' = all)
     window.loadDownloadsAdmin = async function () {
         const el = $('admin-downloads');
         try { DL = { ...DL, ...(await api('GET', `/api/admin/downloads?q=${encodeURIComponent(DL.q)}`)) }; } catch (e) { el.innerHTML = `<div class="tile notice-box">⚠️ ${h(e.message)}</div>`; return; }
-        const cat = Object.fromEntries(DL.categories);
+        const cat = Object.fromEntries(DL.categories), proj = Object.fromEntries(DL.projects || []), order = (DL.projects || []).map(([k]) => k);
+        const catOrder = DL.categories.map(([k]) => k), vk = v => String(v || '').split(/[^0-9A-Za-z]+/).map(x => /^\d+$/.test(x) ? x.padStart(6, '0') : x).join('.');
+        const shown = DL.items.filter(d => DL.p === '*' || d.system === DL.p), by = {};
+        shown.forEach(d => (by[d.system] = by[d.system] || []).push(d));
+        const groups = Object.entries(by).sort((a, b) => (order.indexOf(a[0]) + 99) % 99 - (order.indexOf(b[0]) + 99) % 99)
+            .map(([k, l]) => [k, l.sort((a, b) => catOrder.indexOf(a.category) - catOrder.indexOf(b.category) || (vk(b.version) > vk(a.version) ? 1 : vk(b.version) < vk(a.version) ? -1 : 0))]);
         el.innerHTML = `<div class="tile"><div class="tile-head"><h3>⬇️ ${h(T('Downloads'))}</h3><span class="dim">${h(T('Programs, images and manuals for the portal page – as link (default) or as file. Claude can fill the list too (MCP).'))}</span></div>
             <div class="gal-bar"><input type="search" id="dlQ" placeholder="🔎 ${h(T('Search'))}" value="${h(DL.q)}"><button class="btn primary" id="dlNew">＋ ${h(T('New download'))}</button></div>
-            ${DL.items.length ? `<div class="table-wrap"><table class="tbl dl-tbl"><thead><tr><th></th><th>${h(T('Title'))}</th><th>${h(T('Kind'))}</th><th>${h(T('Category'))}</th><th>${h(T('Clicks'))}</th><th>${h(T('Status'))}</th><th></th></tr></thead><tbody>
-            ${DL.items.map(d => `<tr data-id="${d.id}"><td>${d.logo ? `<img src="${h(d.logo)}" class="dl-logo" alt="">` : '📦'}</td>
-                <td><b translate="no">${h(d.title)}</b>${d.version ? ` <span class="badge" translate="no">${h(d.version)}</span>` : ''}<div class="dim dl-desc" translate="no">${h(d.description).slice(0, 140)}</div></td>
+            <div class="gal-filters dl-proj-f">${[['*', '🗂️ ' + T('All projects')], ...DL.projects.filter(([k]) => DL.items.some(d => d.system === k))].map(([k, l]) =>
+                `<button type="button" class="gal-f ${DL.p === k ? 'active' : ''}" data-p="${h(k)}" translate="no">${k !== '*' && k ? `<img src="/static/n8logos/${h(k)}-mini.svg" alt="" class="dl-chip-logo" style="width:18px;height:18px;border-radius:5px;vertical-align:-4px;margin-right:4px">` : ''}${h(T(l))} <span class="dim">${k === '*' ? DL.items.length : DL.items.filter(d => d.system === k).length}</span></button>`).join('')}</div>
+            <p class="dim dl-keep">🧹 ${DL.keep ? h(T('Per project and part only the newest versions stay:')) + ` <b>${DL.keep}</b>` : h(T('All versions stay.'))} · 📌 ${h(T('marked downloads always stay'))} · <a href="#" id="dlKeepSet">${h(T('Change'))}</a></p>
+            ${shown.length ? groups.map(([sys, parts]) => `<h4 class="dl-proj-h">${sys ? `<img src="/static/n8logos/${h(sys)}-mini.svg" class="dl-logo" alt="">` : '📦'} <span translate="no">${h(T(proj[sys] || sys))}</span></h4>
+            <div class="table-wrap"><table class="tbl dl-tbl"><thead><tr><th>${h(T('Part'))}</th><th>${h(T('Title'))}</th><th>${h(T('Kind'))}</th><th>${h(T('Clicks'))}</th><th>${h(T('Status'))}</th><th></th></tr></thead><tbody>
+            ${parts.map(d => `<tr data-id="${d.id}"><td class="nowrap">${h(T(cat[d.category] || d.category))}</td>
+                <td><b translate="no">${h(d.title)}</b>${d.version ? ` <span class="badge" translate="no">${h(d.version)}</span>` : ''}${d.keep ? ` <span title="${h(T('Always stays'))}">📌</span>` : ''}<div class="dim dl-desc" translate="no">${h(d.description).slice(0, 140)}</div></td>
                 <td>${d.kind === 'link' ? `🔗 ${h(T('Link'))}<div class="dim dl-url" translate="no">${h(d.url)}</div>` : `📄 ${h(T('File'))}<div class="dim" translate="no">${h(d.filename || T('no file yet'))}${d.size ? ' · ' + mb(d.size) : ''}</div>${d.sha256 ? `<div class="dim dl-sha" translate="no" title="SHA-256">${h(d.sha256.slice(0, 16))}…</div>` : ''}`}</td>
-                <td>${h(T(cat[d.category] || d.category))}</td><td>${num(d.hits)}</td>
+                <td>${num(d.hits)}</td>
                 <td>${d.published ? `<span class="badge ok">${h(T('published'))}</span>` : `<span class="badge">${h(T('draft'))}</span>`}</td>
-                <td class="nowrap"><a class="btn small" href="${h(d.href)}" target="_blank" title="${h(T('Test'))}">↗</a><button class="btn small" data-e="${d.id}">✏️</button><button class="btn small danger" data-x="${d.id}">🗑</button></td></tr>`).join('')}</tbody></table></div>`
+                <td class="nowrap"><a class="btn small" href="${h(d.href)}" target="_blank" title="${h(T('Test'))}">↗</a><button class="btn small" data-e="${d.id}">✏️</button><button class="btn small danger" data-x="${d.id}">🗑</button></td></tr>`).join('')}</tbody></table></div>`).join('')
             : `<div class="gal-empty dim">${h(T('No downloads yet.'))}</div>`}</div>`;
+        el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { DL.p = b.dataset.p; loadDownloadsAdmin(); });
+        $('dlKeepSet').onclick = async e => {
+            e.preventDefault();
+            const v = prompt(T('Keep how many versions per project and part? (0 = all)'), String(DL.keep));
+            if (v === null || !/^\d{1,2}$/.test(v.trim())) return;
+            try { await api('POST', '/api/admin/settings', { changes: { 'downloads.keep_versions': +v.trim() } }); toast('💾 ' + T('Saved')); loadDownloadsAdmin(); } catch (x) { toast(x.message, true); }
+        };
         let t; $('dlQ').oninput = e => { clearTimeout(t); t = setTimeout(() => { DL.q = e.target.value.trim(); loadDownloadsAdmin(); }, 300); };
         $('dlNew').onclick = () => dlEdit({});
         el.querySelectorAll('[data-e]').forEach(b => b.onclick = () => dlEdit(DL.items.find(x => x.id === +b.dataset.e)));
@@ -174,13 +190,14 @@
         modal(`<h3>${d.id ? '✏️ ' + h(T('Edit download')) : '＋ ' + h(T('New download'))}</h3><form class="news-form dl-form" onsubmit="event.preventDefault()">
             <div class="row"><label for="dfT">${h(T('Title'))}</label><input type="text" id="dfT" maxlength="140" value="${h(d.title || '')}" translate="no"></div>
             <div class="news-row3"><div class="row"><label for="dfV">${h(T('Version'))}</label><input type="text" id="dfV" maxlength="40" value="${h(d.version || '')}" translate="no"></div>
-                <div class="row"><label for="dfC">${h(T('Category'))}</label><select id="dfC">${DL.categories.map(([k, l]) => `<option value="${k}" ${k === (d.category || 'software') ? 'selected' : ''}>${h(T(l))}</option>`).join('')}</select></div>
-                <div class="row"><label for="dfS">${h(T('System (logo)'))}</label><select id="dfS"><option value="">–</option>${DL.systems.map(x => `<option value="${x}" ${x === d.system ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+                <div class="row"><label for="dfC">${h(T('Part'))}</label><select id="dfC">${DL.categories.map(([k, l]) => `<option value="${k}" ${k === (d.category || 'software') ? 'selected' : ''}>${h(T(l))}</option>`).join('')}</select></div>
+                <div class="row"><label for="dfS">${h(T('Project'))}</label><select id="dfS">${DL.projects.map(([x, l]) => `<option value="${x}" ${x === (d.system ?? (DL.p !== '*' ? DL.p : '')) ? 'selected' : ''} translate="no">${h(T(l))}</option>`).join('')}</select></div></div>
             <div class="row"><label for="dfD">${h(T('Description'))}</label><textarea id="dfD" rows="3" maxlength="4000" translate="no">${h(d.description || '')}</textarea></div>
             <div class="row"><label>${h(T('Kind'))}</label><div class="gal-filters dl-kind"><button type="button" class="gal-f ${kind === 'link' ? 'active' : ''}" data-k="link">🔗 ${h(T('Link'))} <span class="dim">(${h(T('default'))})</span></button><button type="button" class="gal-f ${kind === 'file' ? 'active' : ''}" data-k="file">📄 ${h(T('File'))}</button></div></div>
             <div class="row" id="dfLinkRow"><label for="dfU">${h(T('Address'))}</label><input type="url" id="dfU" value="${h(d.url || '')}" placeholder="https://github.com/…/releases/download/…" translate="no"></div>
             <div class="row" id="dfFileRow"><label>${h(T('File'))}</label><div class="dl-file"><label class="btn">📤 ${h(T('Choose file'))}<input type="file" id="dfF" hidden></label> <span class="dim" id="dfFN" translate="no">${h(d.filename ? d.filename + ' · ' + mb(d.size) : T('at most 50 MB – larger files as a link'))}</span></div></div>
             <label class="switch-row"><label class="switch"><input type="checkbox" id="dfP" ${d.published ? 'checked' : ''}><span></span></label> 🚀 ${h(T('Published'))}</label>
+            <label class="switch-row"><label class="switch"><input type="checkbox" id="dfK" ${d.keep ? 'checked' : ''}><span></span></label> 📌 ${h(T('Always keep (not removed with older versions)'))}</label>
             <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button type="button" class="btn primary" id="dfSave">💾 ${h(T('Save'))}</button></div></form>`, false, true);
         let k = kind, file = null;
         const paint = () => { $('dfLinkRow').hidden = k !== 'link'; $('dfFileRow').hidden = k !== 'file'; document.querySelectorAll('.dl-kind [data-k]').forEach(b => b.classList.toggle('active', b.dataset.k === k)); };
@@ -192,14 +209,14 @@
             try {
                 if (k === 'file' && file && file.size > DL.max_file) throw new Error(T('At most 50 MB per file – larger files as a link (e.g. GitHub release).'));
                 let r = await api('POST', '/api/admin/downloads', { id: d.id || null, title: $('dfT').value, version: $('dfV').value, category: $('dfC').value, system: $('dfS').value,
-                    description: $('dfD').value, kind: k, url: $('dfU').value, published: $('dfP').checked });
+                    description: $('dfD').value, kind: k, url: $('dfU').value, published: $('dfP').checked, keep: $('dfK').checked });
                 if (k === 'file' && file) {
                     const res = await fetch(`/api/admin/downloads/${r.item.id}/file`, { method: 'POST', body: file, credentials: 'same-origin',
                         headers: { 'X-N8': '1', 'Content-Type': file.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) } });
                     const j = await res.json(); if (!res.ok) throw new Error(j.error || res.status);
                     if ($('dfP').checked) r = await api('POST', '/api/admin/downloads', { id: r.item.id, published: true, title: $('dfT').value, kind: 'file', category: $('dfC').value });
                 }
-                closeModal(); toast('💾 ' + T('Saved')); loadDownloadsAdmin();
+                closeModal(); toast('💾 ' + T('Saved') + ((r.item.pruned || []).length ? ` · 🧹 ${r.item.pruned.length} ${T('older versions removed')}` : '')); loadDownloadsAdmin();
             } catch (x) { toast(x.message, true); e.target.disabled = false; }
         };
         $('dfT').focus();

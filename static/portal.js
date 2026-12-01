@@ -400,7 +400,7 @@ function renderArticle(n) {
     </article>`;
 }
 // ⬇️ downloads (2.41): a box at the side, all of them under /downloads
-const DLCAT = { software: '💾 Software', firmware: '🔧 Firmware', image: '💿 System image', docs: '📘 Manual & docs', config: '⚙️ Configuration', media: '🖼️ Pictures & media', other: '📦 Other' };
+const DLCAT = { software: '💾 Software', firmware: '🔧 Firmware', image: '💿 System image', docs: '📘 Manual', config: '⚙️ Configuration', media: '🖼️ Pictures & media', other: '📦 Other' };
 const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const dlItem = (d, full) => `<a class="ps-dl" href="${esc(d.href)}" ${d.kind === 'link' ? 'target="_blank" rel="noopener"' : 'download'}>
     ${d.logo ? `<img src="${esc(d.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<span class="ps-dl-tx"><span><b translate="no">${esc(d.title)}</b>${d.version && !d.title.includes(d.version) ? ` <span class="ps-dl-ver" translate="no">${esc(d.version)}</span>` : ''}</span>
@@ -408,16 +408,30 @@ const dlItem = (d, full) => `<a class="ps-dl" href="${esc(d.href)}" ${d.kind ===
     ${full && d.description ? `<span class="ps-dl-desc" translate="no">${esc(d.description)}</span>` : ''}${full && d.sha256 ? `<span class="dim ps-dl-sha" translate="no">SHA-256 ${esc(d.sha256)}</span>` : ''}</span><span class="ps-dl-go">⬇️</span></a>`;
 let DLS = null;
 async function loadDownloads() {
-    try { DLS = (await api('/api/portal/downloads')).items; } catch (e) { DLS = []; }
+    try { DLT = await api('/api/portal/downloads'); DLS = DLT.items; } catch (e) { DLS = []; DLT = null; }
     $('dlBox').hidden = !DLS.length || location.pathname.startsWith('/downloads') || $('dlBox').dataset.off === '1';
     $('dlSide').innerHTML = DLS.slice(0, 5).map(d => dlItem(d, false)).join('');
     return DLS;
 }
+// 2.62: 🗂️ download center in two levels – project (main category) → part (💾 Software, 📘 Manual …), newest version first;
+// /downloads/<project> shows one project. Per project and part only the newest versions stay (keep).
+let DLT = null;
 function renderDownloads() {
-    const groups = {};
-    (DLS || []).forEach(d => (groups[d.category] = groups[d.category] || []).push(d));
-    $('newsList').innerHTML = `<article class="card news-full"><a class="btn small back" href="${esc((P.info && P.info.news_url) || '/portal')}">← ${esc(t('All news'))}</a>
-        <h2>⬇️ ${esc(t('Downloads'))}</h2>${Object.keys(groups).length ? Object.entries(groups).map(([c, l]) => `<h3>${esc(t(DLCAT[c] || c))}</h3><div class="ps-dl-list">${l.map(d => dlItem(d, true)).join('')}</div>`).join('')
+    const proj = (location.pathname.match(/^\/downloads\/([a-z0-9]+)/) || [])[1] || '';
+    const all = (DLT && DLT.projects) || [], keep = (DLT && DLT.keep) || 0;
+    const pid = p => p.id || 'allgemein', shown = proj ? all.filter(p => pid(p) === proj) : all;
+    const chips = all.length > 1 ? `<nav class="ps-dl-chips"><a href="/downloads" class="${proj ? '' : 'on'}">🗂️ ${esc(t('All projects'))}</a>${all.map(p =>
+        `<a href="/downloads/${esc(pid(p))}" class="${pid(p) === proj ? 'on' : ''}" translate="no">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '📦'} ${esc(t(p.title))} <span class="n">${p.count}</span></a>`).join('')}</nav>` : '';
+    const part = (pt, pr) => {
+        const [head, ...rest] = pt.items;
+        return `<section class="ps-dl-part"><h4>${esc(t(DLCAT[pt.id] || pt.title))}${keep && pr.id ? ` <span class="dim">· ${esc(t('the last'))} ${keep} ${esc(t('versions'))}</span>` : ''}</h4>
+            <div class="ps-dl-list ps-dl-new">${dlItem(head, true).replace('<span class="ps-dl-go">', `<span class="ps-dl-tag">${esc(t('newest'))}</span><span class="ps-dl-go">`)}</div>
+            ${rest.length ? `<details class="ps-dl-older"${proj ? ' open' : ''}><summary>${esc(t('Older versions'))} (${rest.length})</summary><div class="ps-dl-list">${rest.map(d => dlItem(d, false)).join('')}</div></details>` : ''}</section>`;
+    };
+    $('newsList').innerHTML = `<article class="card news-full ps-dlc"><a class="btn small back" href="${esc((P.info && P.info.news_url) || '/portal')}">← ${esc(t('All news'))}</a>
+        <h2>⬇️ ${esc(t('Download center'))}</h2>${chips}${shown.length ? shown.map(p => `<section class="ps-dl-proj" id="p-${esc(pid(p))}">
+            <header>${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<h3 translate="no">${esc(t(p.title))}</h3><span class="dim">${p.count} ${esc(t(p.count === 1 ? 'download' : 'downloads'))}</span></header>
+            <div class="ps-dl-parts">${p.parts.map(x => part(x, p)).join('')}</div></section>`).join('')
         : `<div class="dim">${esc(t('No downloads yet.'))}</div>`}</article>`;
     $('moreBtn').hidden = true; if ($('catFilter')) $('catFilter').hidden = true;
 }

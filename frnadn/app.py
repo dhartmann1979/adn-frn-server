@@ -470,7 +470,8 @@ async def portal_page():
 
 
 @app.get("/downloads")
-async def portal_downloads_page():
+@app.get("/downloads/{project}")
+async def portal_downloads_page(project: str = ""):
     if not ctx.settings.get("portal.enabled"):
         return RedirectResponse("/", status_code=302)
     return _page("portal.html")
@@ -2498,10 +2499,12 @@ async def author_daily() -> None:
 
 
 @app.get("/api/portal/downloads")
-async def portal_downloads(request: Request, category: str = ""):
+async def portal_downloads(request: Request, category: str = "", project: Optional[str] = None):
     if not ctx.settings.get("portal.enabled"):
         raise HTTPError(404, "The portal page is switched off.")
-    return {"items": await asyncio.to_thread(fdl.list_all, ctx.db, True, category), "categories": fdl.CATEGORIES}
+    p = project if project in fdl.SYSTEMS else None
+    items, tree = await asyncio.gather(asyncio.to_thread(fdl.list_all, ctx.db, True, category, "", p), asyncio.to_thread(fdl.tree, ctx.db, True, p))
+    return {"items": items, "categories": fdl.CATEGORIES, "projects": tree, "keep": fdl.keep_versions(ctx.settings)}
 
 
 @app.get("/dl/{did}")
@@ -2528,7 +2531,8 @@ async def download_get(did: int, request: Request):
 async def admin_downloads(request: Request, q: str = ""):
     need_admin(request)
     return {"items": await asyncio.to_thread(fdl.list_all, ctx.db, False, "", q.strip()[:60]), "categories": fdl.CATEGORIES,
-            "systems": [x for x in fdl.SYSTEMS if x], "max_file": fdl.MAX_FILE}
+            "systems": [x for x in fdl.SYSTEMS if x], "projects": [[k, v] for k, v in fdl.PROJECTS.items()], "max_file": fdl.MAX_FILE,
+            "keep": fdl.keep_versions(ctx.settings)}
 
 
 @app.post("/api/admin/downloads")
@@ -2536,10 +2540,12 @@ async def admin_download_save(request: Request):
     u = need_admin(request)
     b = await body(request)
     try:
-        d = await asyncio.to_thread(fdl.save, ctx.db, b, u["username"])
+        d = await asyncio.to_thread(fdl.save, ctx.db, b, u["username"], fdl.keep_versions(ctx.settings))
     except (fdl.DownloadError, ValueError) as e:
         raise HTTPError(400, str(e))
     ctx.auth.audit("download_saved", u["username"], f"#{d['id']} {d['title'][:60]} ({d['kind']}{', published' if d['published'] else ''})", ip_of(request))
+    for x in d.get("pruned") or []:
+        ctx.auth.audit("download_pruned", u["username"], f"#{x['id']} {x['title'][:60]} {x['version']} (older than the newest versions)", ip_of(request))
     return {"ok": True, "item": d}
 
 
@@ -2651,7 +2657,7 @@ async def _mcp(request: Request):
         return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, status_code=400)
     changed = {"news": False}
     c = fmcp.Ctx(ctx.db, STATIC, user, lambda what, det: ctx.auth.audit(what, f"{user['username']} via {tok['name']}", det, ip),
-                 lambda: changed.__setitem__("news", True))
+                 lambda: changed.__setitem__("news", True), ctx.settings)
     if isinstance(msg, list):                          # JSON-RPC batch (older clients)
         out = [r for r in [await asyncio.to_thread(fmcp.handle, m, c, tok, __version__) for m in msg[:20]] if r is not None]
     else:
@@ -6768,6 +6774,12 @@ async def _startup() -> None:
             ctx.settings.update({"frn.client_timeout": 300000}, "update 2.32.0")
             log.info("Client-Zeitlimit: alter Standard 8000 ms → neuer Standard 300000 ms")
         ctx.db.kv_set("migr.client_timeout_300k", "1")
+    try:
+        n = fdl.migrate(ctx.db)                       # 2.62: older downloads get their project and part
+        if n:
+            log.info("Downloads: %d Einträge in Projekte/Bereiche einsortiert", n)
+    except Exception as e:  # noqa: BLE001
+        log.warning("downloads: migration: %s", e)
     if not ctx.db.kv_get("migr.mail_outbound"):           # 2.35: sending mode – who had an upstream keeps it, the others send directly
         if not ctx.db.q("SELECT 1 FROM settings WHERE key='mail.outbound'"):
             ctx.settings.update({"mail.outbound": "relay" if str(ctx.settings.get("mail.relay_host") or "").strip() else "direct"},

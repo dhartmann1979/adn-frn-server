@@ -209,6 +209,24 @@
 .ps-dl-list .ps-dl { padding: 12px; background: rgba(255, 255, 255, .03); border-color: rgba(255, 255, 255, .07); }
 .ps-dl-list .ps-dl img { width: 44px; height: 44px; }
 .ps-dl-ver { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, .08); color: var(--text-dim); }
+/* 2.62 – 🗂️ download center: projects → parts */
+.ps-dl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; }
+.ps-dl-chips a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; font-size: 13px; text-decoration: none;
+    color: var(--text); background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09); }
+.ps-dl-chips a img { width: 18px; height: 18px; border-radius: 5px; }
+.ps-dl-chips a .n { font-size: 11px; color: var(--text-dim); }
+.ps-dl-chips a.on { background: var(--accent); border-color: var(--accent); color: #fff; } .ps-dl-chips a.on .n { color: rgba(255, 255, 255, .8); }
+.ps-dl-proj { margin: 0 0 18px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .07); }
+.ps-dl-proj > header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ps-dl-proj > header img, .ps-dl-proj > header .ps-dl-ic { width: 40px; height: 40px; border-radius: 10px; }
+.ps-dl-proj > header h3 { margin: 0; flex: 1; font-size: 18px; }
+.ps-dl-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ps-dl-part h4 { margin: 0 0 6px; font-size: 14px; } .ps-dl-part h4 .dim { font-weight: 400; font-size: 12px; }
+.ps-dl-new .ps-dl { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ps-dl-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 99px;
+    background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--text); }
+.ps-dl-older summary { cursor: pointer; font-size: 12.5px; color: var(--text-dim); margin: 0 0 6px; }
+.ps-dl-older .ps-dl-list .ps-dl { padding: 8px; } .ps-dl-older .ps-dl img { width: 30px; height: 30px; }
 /* 2.41: one more menu item for admins (✍️ authoring system) – the menu stays in one line */
 /* 2.50: the category filter never makes the page wider than the phone – it scrolls sideways */
 .portal-news { min-width: 0; }

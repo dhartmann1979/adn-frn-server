@@ -210,11 +210,16 @@ TOPIC_FIELDS = {
 DOWNLOAD = {"type": "object", "additionalProperties": False, "properties": {
     "id": {"type": "integer", "description": "Change this entry (omit for a new one)."},
     "title": {"type": "string", "maxLength": 140}, "description": {"type": "string", "maxLength": 4000}, "version": {"type": "string", "maxLength": 40},
-    "category": {"type": "string", "enum": [c for c, _ in fdl.CATEGORIES]}, "system": {"type": "string", "enum": [x for x in fdl.SYSTEMS if x]},
+    "category": {"type": "string", "enum": [c for c, _ in fdl.CATEGORIES], "description": "Part (sub category) inside the project: software, "
+                 "docs = manual, firmware … Omitted: guessed (manual/PDF → docs, else software)."},
+    "system": {"type": "string", "enum": [x for x in fdl.SYSTEMS if x], "description": "Project (main category) = N8schicht system."},
+    "keep": {"type": "boolean", "description": "📌 Never removed when only the newest versions of a project and part stay."},
     "kind": {"type": "string", "enum": ["link", "file"], "description": "link (DEFAULT): only an address, e.g. the GitHub release asset. "
              "file: the file itself is stored on the portal (data = base64, at most 50 MB; over MCP about 8 MB)."},
     "url": {"type": "string", "description": "For kind=link: https://…"}, "data": {"type": "string", "description": "For kind=file: base64 or data URL."},
     "filename": {"type": "string"}, "published": {"type": "boolean", "description": "Visible on the portal page – needs the right news.publish."}}}
+DOWNLOAD_NOTE = (" The download center is sorted in two levels: project (system) → part (category: software, docs = manual …). Per project and "
+                 "part only the newest versions stay (setting, default 5) – older ones are removed unless keep=true.")
 NEWS_FIELDS = {
     "title": {"type": "string", "maxLength": 140}, "teaser": {"type": "string", "maxLength": 400, "description": "Short summary on the card."},
     "body": {"type": "string", "description": "The text. Markdown (default) or HTML (only formats; pictures only /api/portal/media/<id>)."},
@@ -262,15 +267,22 @@ TOOLS = [
                         "changelog": {"type": "string", "maxLength": 60000, "description": "Markdown (headings, lists, **bold**, `code`, links)."},
                         "images": IMAGES, "link": {"type": "string", "description": "Release or repository address (https://…)."},
                         "downloads": {"type": "array", "maxItems": 10, "items": DOWNLOAD,
-                                      "description": "Downloads of this release – put into the download database (link by default) and listed in the article."},
+                                      "description": "Downloads of this release – sorted into the download center under the project (system) → "
+                                                     "Software or Manual (category; a manual/PDF is recognised) and listed in the article." + DOWNLOAD_NOTE},
+                        "auto_downloads": {"type": "boolean", "description": "Default true: with a GitHub link, the source package of the tag "
+                                           "(→ Software) and the manual docs/de of the tag (→ Manual) are added by themselves when no "
+                                           "download of that part is given."},
+                        "tag": {"type": "string", "maxLength": 40, "description": "Git tag for auto_downloads (default v<version>)."},
                         "category": {"type": "string", "enum": [c for c, _ in fportal.CATEGORIES]}, "pinned": {"type": "boolean"},
                         **TOPIC_FIELDS, "publish": {"type": "boolean"}}, ["system", "version", "changelog"])},
     {"name": "downloads_list", "scope": "downloads.read", "title": "Show the downloads",
-     "description": "The download database (title, version, kind link/file, published, clicks).",
-     "inputSchema": _s({"query": STR}, []), "annotations": {"readOnlyHint": True}},
+     "description": "The download database (title, version, project, part, kind link/file, published, clicks). tree=true: grouped by "
+                    "project → part.",
+     "inputSchema": _s({"query": STR, "project": {"type": "string", "enum": [x for x in fdl.SYSTEMS if x]}, "tree": {"type": "boolean"}}, []),
+     "annotations": {"readOnlyHint": True}},
     {"name": "download_save", "scope": "downloads.write", "title": "Add or change a download",
      "description": "Put a download into the download database – as LINK (default; just the address, e.g. a GitHub release asset) or "
-                    "as FILE (stored on the portal). Not visible to visitors until published (right news.publish).",
+                    "as FILE (stored on the portal). Not visible to visitors until published (right news.publish)." + DOWNLOAD_NOTE,
      "inputSchema": DOWNLOAD},
     {"name": "gallery_list", "scope": "gallery.read", "title": "Show the gallery",
      "description": "Pictures, icons and logos of the gallery (id, name, kind, size, address). kind: image | icon | logo.",
@@ -294,8 +306,8 @@ TOOL = {t["name"]: t for t in TOOLS}
 
 class Ctx:
     """What the tools need from the app – the app passes it in (no global state here)."""
-    def __init__(self, db, static: Path, user: Dict[str, Any], audit: Callable[[str, str], None], changed: Callable[[], None]):
-        self.db, self.static, self.user, self.audit, self.changed = db, static, user, audit, changed
+    def __init__(self, db, static: Path, user: Dict[str, Any], audit: Callable[[str, str], None], changed: Callable[[], None], settings=None):
+        self.db, self.static, self.user, self.audit, self.changed, self.settings = db, static, user, audit, changed, settings
 
 
 def _need(token: Dict[str, Any], scope: str) -> None:
@@ -399,11 +411,15 @@ def _download(c: Ctx, token: Dict[str, Any], a: Dict[str, Any]) -> Dict[str, Any
     if old and old["published"]:
         _need(token, "news.publish")
     kind = a.get("kind") or (old or {}).get("kind") or "link"
+    if not old:                                                    # 2.62: project and part guessed when not given
+        sysid, cat = fdl.guess({**a, "category": a.get("category") or ""})
+        a = {**a, "system": a.get("system") or sysid, "category": a.get("category") or (cat if cat else "software")}
     if kind == "file" and not a.get("data") and not (old and old["kind"] == "file"):
         raise McpError("kind=file needs data (base64) – or use kind=link with url (the default).")
     try:
         d = fdl.save(c.db, {**a, "kind": kind, "published": False if kind == "file" and a.get("data") else a.get("published", (old or {}).get("published", False))},
-                     c.user["username"])
+                     c.user["username"], fdl.keep_versions(c.settings))
+        pruned = d.get("pruned") or []
         if kind == "file" and a.get("data"):
             d = fdl.put_file_b64(c.db, d["id"], a["data"], str(a.get("filename") or a.get("title") or "download.bin"))
             if a.get("published"):
@@ -411,7 +427,9 @@ def _download(c: Ctx, token: Dict[str, Any], a: Dict[str, Any]) -> Dict[str, Any
     except fdl.DownloadError as e:
         raise McpError(f"Download: {e}")
     c.audit("mcp_download", f"#{d['id']} {d['title'][:60]} ({d['kind']}{', published' if d['published'] else ''})")
-    return {k: v for k, v in d.items() if k not in ("created_by", "updated_by")}
+    for x in pruned:
+        c.audit("mcp_download_pruned", f"#{x['id']} {x['title'][:60]} {x['version']}")
+    return {**{k: v for k, v in d.items() if k not in ("created_by", "updated_by")}, "pruned": pruned}
 
 
 def _body(fields: Dict[str, Any]) -> str:
@@ -571,11 +589,31 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
             parts.append(("<h3>🖼️ Bilder</h3>" if free and ims[-1].get("gallery") else "") + pics.pop(0))
         parts.append("<h3>📋 Alle Änderungen</h3>" + changes)
         parts += pics
-        dls = [_download(c, token, {**x, "system": x.get("system") or sysid, "version": x.get("version") or version,
-                                    "published": bool(a.get("publish")) and x.get("published", True)}) for x in (a.get("downloads") or [])[:10]]
+        want = [dict(x) for x in (a.get("downloads") or [])[:10] if isinstance(x, dict)]
+        want = [{**x, "category": x.get("category") or fdl.guess({**x, "system": sysid, "category": ""})[1]} for x in want]
+        if a.get("auto_downloads", True) and gh and "downloads.write" in token["scopes"]:                     # 2.62: package and manual of the tag by themselves
+            tag = re.sub(r"[^\w.\-+]", "", str(a.get("tag") or f"v{version}"))[:40]
+            have = {x["category"] for x in want}
+            if "software" not in have:
+                want.append({"title": f"{product} {version}", "category": "software", "kind": "link",
+                             "url": f"{gh.group(1)}/archive/refs/tags/{tag}.tar.gz",
+                             "description": f"Quellpaket von {product} {version} (Git-Tag {tag}) – Installation siehe Handbuch."})
+            if "docs" not in have:
+                want.append({"title": f"Handbuch {product} {version}", "category": "docs", "kind": "link",
+                             "url": f"{gh.group(1)}/tree/{tag}/docs/de", "description": f"Deutsches Handbuch zu {product} {version}."})
+        dls = []
+        for x in want:
+            prev_dl = [d for d in fdl.list_all(db, False, x["category"], "", sysid)
+                       if d["version"] == (x.get("version") or version) and d["title"] == str(x.get("title") or "")[:140]] if not x.get("id") else []
+            dls.append(_download(c, token, {**x, "id": x.get("id") or (prev_dl[0]["id"] if prev_dl else None), "system": x.get("system") or sysid,
+                                            "version": x.get("version") or version,
+                                            "published": bool(a.get("publish")) and x.get("published", True)}))
         if dls:
-            parts.append("<h3>⬇️ Downloads</h3><ul>" + "".join(
-                f'<li><a href="{d["href"]}">{mdlite.inline(d["title"])}</a>' + (f' – {mdlite.inline(d["version"])}' if d["version"] else "")
+            label = dict(fdl.CATEGORIES)
+            parts.append(f'<h3>⬇️ Downloads</h3><p>Alles zu {html.escape(product)} im <a href="/downloads/{sysid}">Download-Center → '
+                         f'{html.escape(product)}</a> (je Bereich die letzten {fdl.keep_versions(c.settings)} Versionen).</p><ul>' + "".join(
+                f'<li>{label.get(d["category"], "").split(" ")[0]} <a href="{d["href"]}">{mdlite.inline(d["title"])}</a>'
+                + (f' – {mdlite.inline(d["version"])}' if d["version"] and d["version"] not in d["title"] else "")
                 + (f' <i>({d["filename"]}, {round(d["size"] / 1048576, 1)} MB)</i>' if d["kind"] == "file" else "") + "</li>" for d in dls) + "</ul>")
         link = str(a.get("link") or "")
         if link:
@@ -604,8 +642,11 @@ def call(c: Ctx, token: Dict[str, Any], name: str, args: Dict[str, Any]) -> Dict
         c.changed()
         return {**_summary(n), "updated_existing": bool(old_n)}
     if name == "downloads_list":
+        p = a.get("project") if a.get("project") in fdl.SYSTEMS else None
+        if a.get("tree"):
+            return {"projects": fdl.tree(db, False, p)}
         return {"items": [{k: v for k, v in d.items() if k not in ("created_by", "updated_by")}
-                          for d in fdl.list_all(db, False, "", str(a.get("query") or "")[:60])]}
+                          for d in fdl.list_all(db, False, "", str(a.get("query") or "")[:60], p)]}
     if name == "download_save":
         d = _download(c, token, a)
         c.changed()
