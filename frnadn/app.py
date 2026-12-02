@@ -47,9 +47,11 @@ from . import portal as fportal
 from . import mailcfg, mailrules
 from . import webmail as fwebmail
 from . import cluster, n8feed, portalpush, widgets as fwidgets
+from . import emergency as femergency
 from . import frn_errorlog
 from . import frnforward
 from . import n8_dbcrypt
+from . import n8_emergency
 from . import n8_dbmaint as fdbmaint
 from . import n8hello
 from . import htmlsafe
@@ -267,6 +269,8 @@ def _mfa_missing(u) -> bool:
     """2.58: the rule *Two-factor login required* applies to this user and the account has no second factor yet."""
     pol = ctx.settings.get("auth.mfa_required") if ctx is not None else "off"
     if not u or pol not in ("admins", "all") or (pol == "admins" and u.get("role") not in ADMIN_ROLES):
+        return False
+    if femergency.is_emergency_user(ctx.db, u):         # 🆘 2.69: the emergency access has no second factor – on purpose
         return False
     return not ctx.auth.mfa.active(u["id"])
 
@@ -3296,6 +3300,87 @@ async def admin_widget_delete(wid: int, request: Request):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- 🆘 2.69: Notzugang für alle N8-Systeme (emergency.py, n8_emergency.py)
+_EM_TEXTS = {"login": "Jemand hat sich mit dem Notzugang angemeldet", "locked": "Der Notzugang wurde nach 5 falschen Passwörtern gesperrt",
+             "revoked": "Der Widerruf des Notzugangs ist angekommen"}
+
+
+def _emergency_notify(events: List[Dict[str, Any]]) -> None:
+    """Jede Nutzung des Notzugangs (hier oder auf einem N8-System): Protokoll und Sicherheits-Mail an alle Admins."""
+    for e in events:
+        if e.get("kind") == "revoked":
+            continue                                   # nur eine Bestätigung – keine Mail
+        text = f"{_EM_TEXTS.get(e.get('kind'), e.get('kind'))} – {e.get('system') or 'N8-System'} (Konto {e.get('user') or '?'})"
+        log.warning("🆘 %s, Adresse %s", text, e.get("ip") or "–")
+        if e.get("system") != "Portal":
+            ctx.auth.audit("emergency_" + str(e.get("kind")), str(e.get("user") or "")[:64], str(e.get("system") or "")[:200], str(e.get("ip") or ""))
+        for r in ctx.db.q("SELECT id FROM users WHERE role IN ('superadmin', 'admin') AND disabled = 0 AND display_name <> ?",
+                          (femergency.DISPLAY,)):
+            _sec_notify(r["id"], "emergency", text, str(e.get("ip") or ""))
+
+
+femergency.NOTIFY = _emergency_notify
+
+
+def _remote_widgets() -> List[Dict[str, Any]]:
+    return [w for w in fwidgets.list_all(ctx.db) if not w["builtin"]]
+
+
+async def _emergency_deliver() -> None:
+    """Festgelegt oder widerrufen: sofort an alle Systeme, nicht erst bei der nächsten Abfrage."""
+    agent, me = f"adn-frn-server/{__version__} (portal)", _portal_self()
+    ids = [w["id"] for w in _remote_widgets() if w["enabled"] and w.get("url")]
+    await asyncio.gather(*(asyncio.to_thread(fwidgets.fetch_one, ctx.db, i, agent, me) for i in ids), return_exceptions=True)
+
+
+def _emergency_status() -> Dict[str, Any]:
+    return femergency.status(ctx.db, _remote_widgets())
+
+
+@app.get("/api/admin/emergency")
+async def admin_emergency(request: Request):
+    need_admin(request)
+    return await asyncio.to_thread(_emergency_status)
+
+
+@app.post("/api/admin/emergency")
+async def admin_emergency_set(request: Request):
+    """Notzugang festlegen oder ändern – nur mit bestätigtem Passwort (Sudo-Modus), nur der Hash wird gespeichert und verteilt."""
+    u = need_admin(request)
+    b = await body(request)
+    _need_recent(request, u, {"password": b.get("confirm")} if b.get("confirm") else {})
+    if str(b.get("password") or "") != str(b.get("password2") or ""):
+        raise HTTPError(400, "Die beiden Passwörter sind nicht gleich.")
+    try:
+        await asyncio.to_thread(femergency.set_account, ctx.db, str(b.get("username") or ""), str(b.get("password") or ""), u["username"])
+    except (femergency.EmergencyError, n8_emergency.EmergencyError) as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("emergency_set", u["username"], str(b.get("username") or "")[:32], ip_of(request))
+    await _emergency_deliver()
+    return {"ok": True, **await asyncio.to_thread(_emergency_status)}
+
+
+@app.post("/api/admin/emergency/revoke")
+async def admin_emergency_revoke(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    _need_recent(request, u, {"password": b.get("confirm")} if b.get("confirm") else {})
+    try:
+        await asyncio.to_thread(femergency.revoke, ctx.db, u["username"])
+    except femergency.EmergencyError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("emergency_revoked", u["username"], "", ip_of(request))
+    await _emergency_deliver()
+    return {"ok": True, **await asyncio.to_thread(_emergency_status)}
+
+
+@app.post("/api/admin/emergency/deliver")
+async def admin_emergency_deliver(request: Request):
+    need_admin(request)
+    await _emergency_deliver()
+    return await asyncio.to_thread(_emergency_status)
+
+
 async def widget_loop() -> None:
     """Every portal.widget_interval seconds: ask the other N8 systems for their live data and cache it in SQLite."""
     await asyncio.sleep(8)
@@ -3406,7 +3491,7 @@ async def api_station(call: str, request: Request):
 @app.post("/api/n8/hello")
 async def api_n8_hello(request: Request):
     """No portal login: an N8-Client proves itself by being online on the FRN server (callsign, ID, room, address).
-    🔒 2.71: only over HTTPS – the login ID is the proof, it must not travel in clear text (no answer, nothing stored).
+    🔒 2.72: only over HTTPS – the login ID is the proof, it must not travel in clear text (no answer, nothing stored).
     Behind a reverse proxy on this computer its X-Forwarded-Proto counts; from anywhere else it could be made up."""
     _, tls, _ = _mcp_net(request)
     if not tls:
@@ -3597,9 +3682,16 @@ async def login(request: Request):
     try:
         r = ctx.auth.login(name, str(b.get("password", "")), ip, request.headers.get("user-agent", ""), hours)
     except AuthError:
-        LOGIN_GUARD.failed(ip, name)
-        await asyncio.sleep(0.4)
-        raise
+        uid = await asyncio.to_thread(femergency.login, ctx.db, name, str(b.get("password", "")), ip)   # 🆘 2.69: emergency access
+        if not uid:
+            LOGIN_GUARD.failed(ip, name)
+            await asyncio.sleep(0.4)
+            raise
+        r = ctx.auth.start_session(uid, ip, request.headers.get("user-agent", ""), min(hours, 12), "emergency")
+        ctx.auth.audit("emergency_login", name[:64], "Notzugang des Portals", ip)
+        _emergency_notify([{"kind": "login", "user": name[:32], "ip": ip, "ts": time.time(), "system": "Portal"}])
+        LOGIN_GUARD.ok(ip, name)
+        return _session_resp(request, r, False)
     LOGIN_GUARD.ok(ip, name)
     if r.get("mfa"):                                   # 🛡️ 2.57: password ok – now the second factor
         t = ctx.auth.mfa.ticket_get(r["mfa"]["ticket"])
@@ -3661,7 +3753,10 @@ def _check_pw(request: Request, u: Dict[str, Any], pw: str) -> None:
     if not LOGIN_GUARD.allowed(ip, u["username"]):
         raise HTTPError(429, "Too many failed attempts. Please wait 15 minutes.")
     row = ctx.db.q("SELECT password_hash FROM users WHERE id = ?", (u["id"],))
-    if not row or not verify_password(str(pw or ""), row[0]["password_hash"]):
+    em = femergency.config(ctx.db) if femergency.is_emergency_user(ctx.db, u) else None    # 🆘 2.69: its password is the one of the portal
+    ok = (n8_emergency.verify(str(pw or ""), em.get("hash", "")) if em else
+          bool(row) and verify_password(str(pw or ""), row[0]["password_hash"]))
+    if not ok:
         LOGIN_GUARD.failed(ip, u["username"])
         raise HTTPError(403, "The current password is wrong.")
     _confirmed(request.cookies.get(COOKIE))
@@ -3724,6 +3819,7 @@ def _sec_notify(uid: int, event: str, detail: str = "", ip: str = "") -> None:
         "mfa_reset": f"Ein Admin ({detail}) hat deine Zwei-Faktor-Anmeldung zurückgesetzt. Passkeys, App-Passwörter und "
                      "OAuth-Verbindungen wurden entfernt.",
         "admin_changed": f"Ein Admin hat deine Anmeldung geändert ({detail}).",
+        "emergency": f"🆘 Notzugang: {detail}",
         "code_lock": "Jemand hat dein Passwort richtig, danach aber 10-mal einen falschen Code eingegeben. Codes sind für "
                      "15 Minuten gesperrt. Wenn du das nicht warst: Ändere sofort dein Passwort!",
     }
