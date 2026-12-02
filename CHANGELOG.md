@@ -27,6 +27,7 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 - **Hinweis:** Ein Portal ohne Zertifikat (nur `http://IP:8080`) erkennt N8-Clients nicht mehr – unter *Einstellungen → HTTPS* Let's Encrypt
   einschalten.
 - Doku: Dashboard → *Rollen und N8-Client*, Übersicht im readme. Test `test_hello_only_over_https`.
+- Nebenbei: `frnadn/eas.py` lief unter **Python 3.11** nicht (Backslash in einem f-String-Ausdruck, seit 2.69 rot in der Prüfung) – behoben.
 
 ## 2.69.0 – 2026-12-02
 
