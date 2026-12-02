@@ -127,6 +127,11 @@ bisher. Der N8-Client meldet sich nach dem Verbinden zusätzlich hier im Portal:
 Portal-Login) mit Rufzeichen, der Kennung aus der FRN-Anmeldung (`ID`), Raum, Name, Version, System und Betriebsart, danach einmal
 pro Minute. Das Portal nimmt die Meldung nur an, wenn
 
+0. 🔒 sie **über HTTPS** kommt (seit 2.69) – die Kennung ist der Beweis und darf nie im Klartext unterwegs sein. Über HTTP
+   antwortet das Portal **426 „HTTPS required“**, glaubt nichts und speichert nichts. Hinter einem Reverse-Proxy auf demselben
+   Rechner zählt dessen `X-Forwarded-Proto: https`; von außen mitgeschickt zählt der Kopf nicht. Ohne Zertifikat (Portal nur
+   unter `http://IP:8080`) wird der N8-Client deshalb nicht erkannt – HTTPS einschalten. Der N8-Client (ab 1.25.0) spricht das
+   Portal ohnehin nur noch über HTTPS mit geprüftem Zertifikat an und folgt keiner Umleitung auf `http://`,
 1. eine Station mit diesem Rufzeichen und dieser Kennung gerade **online** ist (sonst 404) – gesucht wird zuerst im genannten Raum,
    seit 2.47.1 auch in allen anderen; die Kennung zählt mit und ohne `~` und unabhängig von Groß-/Kleinschreibung,
 2. die Kennung passt – sie ist der Beweis. Nur wenn das Portal die Kennung der Station nicht kennt (z. B. nach einem Neustart des
@@ -136,8 +141,10 @@ pro Minute. Das Portal nimmt die Meldung nur an, wenn
 **Fehlersuche (seit 2.47.1):** Abgelehnte Meldungen stehen im Ereignisprotokoll (*„N8-Client 1.23.1 of DL1ABC not recognised (404: …)“*,
 höchstens einmal in 10 Minuten je Station und Grund). Admins sehen die letzten 50 Meldungen mit Ergebnis unter
 **`GET /api/admin/n8hello`** (Zeit, Adresse, Rufzeichen, Raum, Version, Status, Grund). `GET /api/n8/hello` antwortet ohne Login mit
-`{"ok": true, "n8hello": 1, "version": …}` – so prüft man, ob unter einer Adresse das Portal läuft. Port 80 leitet POST-Anfragen
-mit **308** auf HTTPS um (Methode bleibt POST); der N8-Client folgt seit 1.23.1 solchen Umleitungen.
+`{"ok": true, "n8hello": 1, "version": …, "https": true}` – so prüft man, ob unter einer Adresse das Portal läuft und ob die
+Anfrage als verschlüsselt erkannt wurde. Port 80 leitet POST-Anfragen mit **308** auf HTTPS um (Methode bleibt POST) und
+verarbeitet selbst nichts – ältere N8-Clients (1.23.1–1.24.0), die noch HTTP probierten, wechseln so dauerhaft auf HTTPS.
+Abgelehnte Klartext-Meldungen stehen mit Status 426 in `/api/admin/n8hello` und im Ereignisprotokoll.
 
 Die Antwort nennt für jede Station im Raum Rolle und N8-Kennung – so zeigt der Client dieselben Abzeichen, auch wenn das Dashboard
 nicht öffentlich ist. Das Ereignisprotokoll vermerkt *„DL1ABC uses N8-Client 1.22.0 (windows, client)“*. Gespeichert werden nur

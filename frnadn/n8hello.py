@@ -2,7 +2,8 @@
 2.46: N8-Client stations make themselves known – without touching the FRN protocol.
 
 The FRN login (CT:<VX>…</VX>…) stays exactly what every FRN server expects. After the login an N8-Client sends
-one small HTTP request to the portal of the same server:
+one small HTTPS request to the portal of the same server (🔒 2.69: only encrypted – over plain HTTP the portal answers
+426 and believes nothing, because the login ID in the request is the proof):
 
   POST /api/n8/hello   (header X-N8: 1)
   {"callsign": "DL1AAA", "id": "<ID of the login response>", "room": "Test",
@@ -133,6 +134,15 @@ class Hello:
             raise
         finally:
             self.log.appendleft(info)
+
+    def refused_plain(self, b: Dict[str, Any], remote: str) -> None:
+        """🔒 2.69: a hello over plain HTTP – not believed, not answered; it shows up for the admins (an old client
+        or a portal without certificate) so they know why a station is not recognised."""
+        info: Dict[str, Any] = {"ts": time.time(), "ip": remote, "callsign": str(b.get("callsign") or "")[:24].upper(),
+                                "room": str(b.get("room") or "")[:64], "version": str(b.get("version") or "")[:24],
+                                "os": str(b.get("os") or "")[:12], "status": 426, "reason": "HTTPS required (plain HTTP refused)"}
+        self.log.appendleft(info)
+        self._refused(info)
 
     def _refused(self, info: Dict[str, Any]) -> None:
         """A refused hello lands in the event log – once per station and reason in ten minutes."""
