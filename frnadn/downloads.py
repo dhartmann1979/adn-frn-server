@@ -11,6 +11,11 @@
 **part** below it (sub category: 💾 Software, 📘 Manual, then firmware, images …). Releases announced by Claude (MCP
 ``release_announce``) are sorted in by themselves. Per project and part only the newest ``downloads.keep_versions`` versions (default 5)
 stay – older ones are removed with their files, unless they are marked 📌 "keep".
+
+2.69 – ⬇️ own menu entry, better order: inside a part the downloads are grouped **by version** (all files of a version together,
+e.g. Windows, macOS and Linux of one release), every download gets its **platform** (recognised from file name, title and
+address). Visitors without account see the whole list and can use links; **files** need an account (``downloads.login_for_files``,
+on by default) – ``locked`` marks them in the public list, ``/dl/<id>`` sends guests to the login.
 """
 from __future__ import annotations
 
@@ -45,6 +50,24 @@ class DownloadError(Exception):
     """Message is shown to the admin."""
 
 
+# 2.69: platforms – recognised from file name, title and address (first match wins), in this order on the page
+PLATFORMS = [("source", "🧾 Source code", r"archive/refs/tags|/archive/|\bsource\b|quellcode|\bsrc\b"),
+             ("windows", "🪟 Windows", r"\bwin(dows|32|64)?\b|\.exe\b|\.msi\b"),
+             ("macos", "🍎 macOS", r"\bmac ?os\b|\bmacos\b|\bosx\b|\bdarwin\b|\.dmg\b|\.pkg\b"),
+             ("linux", "🐧 Linux", r"\blinux\b|\.deb\b|\.rpm\b|appimage"),
+             ("android", "🤖 Android", r"\bandroid\b|\.apk\b"),
+             ("ios", "📱 iOS", r"\bios\b|\biphone\b|\.ipa\b"),
+             ("sbc", "🍓 Single-board computer", r"\.img(\.xz|\.gz|\.zip)?\b|raspberry|\brpi\d?\b|orange ?pi|dietpi|tinker ?board|nanopi"),
+             ("pdf", "📄 PDF", r"\.pdf\b")]
+PLATFORM_IDS = [p for p, _, _ in PLATFORMS] + [""]
+
+
+def platform_of(d: Dict[str, Any]) -> str:
+    """2.69: the platform of a download ("" = any) from file name, title and address."""
+    text = " ".join(str(d.get(k) or "") for k in ("filename", "title", "url"))
+    return next((p for p, _, rx in PLATFORMS if re.search(rx, text, re.I)), "")
+
+
 def _row(r, admin: bool = True) -> Dict[str, Any]:
     d = {k: r[k] for k in r.keys()}
     d["published"] = bool(d["published"])
@@ -52,6 +75,7 @@ def _row(r, admin: bool = True) -> Dict[str, Any]:
     d["project"] = PROJECTS.get(d.get("system") or "", d.get("system") or "")
     d["href"] = f"/dl/{d['id']}"
     d["logo"] = f"/static/n8logos/{d['system']}-mini.svg" if d.get("system") else ""
+    d["platform"] = platform_of(d)
     if not admin:
         for k in ("created_by", "updated_by", "published", "sort", "keep"):
             d.pop(k, None)
@@ -88,7 +112,8 @@ def vkey(v: str) -> Tuple:
 
 def tree(db, public: bool = True, project: Optional[str] = None) -> List[Dict[str, Any]]:
     """2.62: the downloads in two levels – projects (in the order of the logo set, "general" last) with their parts
-    (software, manual, …); inside a part the newest version first."""
+    (software, manual, …); inside a part the newest version first. 2.69: each part also has ``versions`` – the files of one
+    version together (newest version first, inside by platform), downloads without version each on their own."""
     items = list_all(db, public, "", "", project)
     order = {k: i for i, k in enumerate(list(PROJECTS))}
     cat_order = {k: i for i, (k, _) in enumerate(CATEGORIES)}
@@ -100,11 +125,38 @@ def tree(db, public: bool = True, project: Optional[str] = None) -> List[Dict[st
         parts = []
         for cat in sorted(by[sysid], key=lambda c: cat_order.get(c, 99)):
             lst = sorted(by[sysid][cat], key=lambda d: (vkey(d["version"]), d["created_at"]), reverse=True)
-            parts.append({"id": cat, "title": dict(CATEGORIES).get(cat, cat), "items": lst})
+            parts.append({"id": cat, "title": dict(CATEGORIES).get(cat, cat), "items": lst, "versions": versions(lst)})
         newest = max((d["updated_at"] for p in parts for d in p["items"]), default=0)
         out.append({"id": sysid, "title": PROJECTS.get(sysid, sysid), "logo": f"/static/n8logos/{sysid}-mini.svg" if sysid else "",
                     "count": sum(len(p["items"]) for p in parts), "updated_at": newest, "parts": parts})
     return out
+
+
+def versions(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """2.69: group the (newest first) downloads of a part by version; inside a version by platform, then title."""
+    pord = {p: i for i, p in enumerate(PLATFORM_IDS)}
+    out: List[Dict[str, Any]] = []
+    seen: Dict[str, Dict[str, Any]] = {}
+    for d in items:
+        v = d.get("version") or ""
+        g = seen.get(v) if v else None
+        if g is None:
+            g = {"version": v, "items": [], "updated_at": 0}
+            out.append(g)
+            if v:
+                seen[v] = g
+        g["items"].append(d)
+        g["updated_at"] = max(g["updated_at"], d.get("updated_at") or 0)
+    for g in out:
+        g["items"].sort(key=lambda d: (pord.get(d.get("platform") or "", 99), d["title"].lower()))
+    return out
+
+
+def lock_files(items: List[Dict[str, Any]], locked: bool) -> List[Dict[str, Any]]:
+    """2.69: guests see files in the list, but download them only with an account – ``locked`` marks them."""
+    for d in items:
+        d["locked"] = bool(locked and d.get("kind") == "file")
+    return items
 
 
 def keep_versions(settings=None) -> int:

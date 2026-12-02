@@ -2,7 +2,7 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
-## 2.69.0 – 2026-12-02
+## 2.70.0 – 2026-12-02
 
 ### 🔒 N8-Kennung nur noch verschlüsselt – Gegenstück zu N8-Client 1.25.0
 
@@ -27,6 +27,43 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 - **Hinweis:** Ein Portal ohne Zertifikat (nur `http://IP:8080`) erkennt N8-Clients nicht mehr – unter *Einstellungen → HTTPS* Let's Encrypt
   einschalten.
 - Doku: Dashboard → *Rollen und N8-Client*, Übersicht im readme. Test `test_hello_only_over_https`.
+## 2.69.0 – 2026-12-02
+
+### ⬇️ Download-Center: eigener Menüpunkt, besser sortiert, offen für Gäste – Dateien mit Benutzerkonto
+
+**Eigener Menüpunkt im Menüband**
+- Neuer Menüpunkt **⬇️ Downloads** direkt neben 📰 News – auf der Portal-Seite und im Live-Dashboard (dort führt er zur
+  Portal-Domain, `downloads_url` in `/api/info`). Auf `/downloads` ist er der aktive Menüpunkt, der Seitentitel heißt „Downloads – …“,
+  die Überschrift „Neueste News“ verschwindet dort.
+- Der Menüpunkt ist **für alle sichtbar**, auch ohne Anmeldung.
+
+**Gut sortiert: Projekt → Bereich → Version → Plattform**
+- **Alle Dateien einer Version stehen zusammen** (z. B. Windows, macOS und Linux des Image-Builders). Bisher wurde nur die erste Datei
+  der neuesten Version als „neueste“ gezeigt, die übrigen rutschten zu den älteren Versionen. Jede Version hat eine Kopfzeile mit Nummer,
+  *neueste* und Datum; ältere Versionen liegen gesammelt zum Aufklappen darunter.
+- **Plattform je Download**, von selbst erkannt aus Dateiname, Titel und Adresse: 🪟 Windows, 🍎 macOS, 🐧 Linux, 🤖 Android, 📱 iOS,
+  🍓 Einplatinenrechner (`.img`, Raspberry Pi, Orange Pi, Tinkerboard, DietPi …), 🧾 Quellcode (GitHub-Archive), 📄 PDF – als Schild
+  am Download und in dieser Reihenfolge innerhalb einer Version.
+- **🔎 Suche** über Titel, Beschreibung, Version, Dateiname und Plattform, **Sortieren** nach Projekt (Standard), *Neueste zuerst*,
+  *A–Z* oder *Am häufigsten geladen* (merkt sich der Browser) und **Plattform-Knöpfe** zum Filtern.
+- Jede Projektkarte hat ↗ für die eigene Adresse (`/downloads/gateway` …); die neueste Version zeigt zusätzlich das Datum.
+
+**Gäste sehen alles – Datei-Downloads nur mit Benutzerkonto**
+- Ohne Anmeldung ist das ganze Download-Center sichtbar, **Links** (GitHub-Releases, Handbücher …) funktionieren für alle.
+- **Dateien, die auf dem Server liegen**, tragen für Gäste **🔒 Anmelden**; oben steht ein Hinweis mit Knopf *Anmelden*. Der Klick
+  öffnet das Anmeldefenster, danach startet der Download sofort. Gilt auch für den Kasten ⬇️ Downloads am Rand der News.
+- `/dl/<Nummer>` einer Datei leitet Gäste auf `/downloads?login=<Nummer>` (Anmeldefenster öffnet sich von selbst) – die Datei wird
+  nicht ausgeliefert und nicht gezählt. Jedes Benutzerkonto genügt.
+- Neue Einstellung *Portal-Seite → **Downloads: Dateien nur für angemeldete Benutzer*** (`downloads.login_for_files`, Standard an).
+- `GET /api/portal/downloads` liefert zusätzlich `platforms`, `files_locked`, `logged_in`, je Download `platform` und `locked`, je
+  Bereich `versions` (Dateien einer Version zusammen). Die flache Liste `items` bleibt für ältere Seiten und MCP erhalten.
+
+**Übersetzungen, Tests, Doku**
+- Neue Texte in Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Schwedisch und Ungarisch.
+- Tests: Plattform-Erkennung, Versionen zusammen, Gäste (Links frei, Dateien gesperrt, Weiterleitung ohne Zählung), Benutzer ohne
+  Adminrechte, Einstellung aus, Menüpunkt in Portal und Dashboard.
+- Handbuch [docs/de/portal.md](docs/de/portal.md#auf-der-portal-seite) mit neuen Screenshots (Menüband, Download-Center für Gäste,
+  Sortierung, Anmeldefenster, Projekt, Handy).
 
 ## 2.68.0 – 2026-12-02
 

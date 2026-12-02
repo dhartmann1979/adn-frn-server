@@ -272,6 +272,7 @@ function renderHeader() {
     $('tabChatBtn').classList.toggle('hidden', !i.chat);
     if ($('tabMailBtn')) $('tabMailBtn').classList.toggle('hidden', !i.mail);
     if ($('tabNewsLink')) { $('tabNewsLink').classList.toggle('hidden', !i.portal); if (i.portal) $('tabNewsLink').href = i.portal.url; }
+    if ($('tabDownloadsLink')) { $('tabDownloadsLink').classList.toggle('hidden', !i.portal); if (i.portal) $('tabDownloadsLink').href = i.portal.downloads_url || '/downloads'; }   // 2.69
     $('setupBanner').classList.toggle('hidden', !i.setup_needed);
 }
 // Abstürze (N8 Kit): Hinweisfenster nach der Anmeldung (und beim Laden als Admin), bis die Befunde als gelesen markiert sind
