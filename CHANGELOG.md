@@ -4,7 +4,7 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 
 ## 2.70.0 – 2026-12-02
 
-### 🔒 N8-Kennung nur noch verschlüsselt – Gegenstück zu N8-Client 1.25.0
+### 🔒 N8-Kennung nur noch verschlüsselt – Gegenstück zu N8-Client 1.26.0
 
 **Anlass:** Die Kommunikation zwischen den N8-Systemen soll verschlüsselt sein. Bestandsaufnahme:
 

@@ -130,7 +130,7 @@ pro Minute. Das Portal nimmt die Meldung nur an, wenn
 0. 🔒 sie **über HTTPS** kommt (seit 2.70) – die Kennung ist der Beweis und darf nie im Klartext unterwegs sein. Über HTTP
    antwortet das Portal **426 „HTTPS required“**, glaubt nichts und speichert nichts. Hinter einem Reverse-Proxy auf demselben
    Rechner zählt dessen `X-Forwarded-Proto: https`; von außen mitgeschickt zählt der Kopf nicht. Ohne Zertifikat (Portal nur
-   unter `http://IP:8080`) wird der N8-Client deshalb nicht erkannt – HTTPS einschalten. Der N8-Client (ab 1.25.0) spricht das
+   unter `http://IP:8080`) wird der N8-Client deshalb nicht erkannt – HTTPS einschalten. Der N8-Client (ab 1.26.0) spricht das
    Portal ohnehin nur noch über HTTPS mit geprüftem Zertifikat an und folgt keiner Umleitung auf `http://`,
 1. eine Station mit diesem Rufzeichen und dieser Kennung gerade **online** ist (sonst 404) – gesucht wird zuerst im genannten Raum,
    seit 2.47.1 auch in allen anderen; die Kennung zählt mit und ohne `~` und unabhängig von Groß-/Kleinschreibung,
