@@ -267,6 +267,25 @@ Die IP-Adresse kommt immer aus der Verbindung selbst. Den Header `X-Forwarded-Fo
 (`127.0.0.1`, also vom Reverse-Proxy) an – ein Angreifer kann sich damit keine neue Adresse ausdenken, um die Sperren zu umgehen.
 Statische Dateien (`/static/…`) und die Let's-Encrypt-Prüfung zählen nicht mit.
 
+## 🔒 Verbindungen zwischen den N8-Systemen (Stand 12/2026)
+
+![Verbindungen zwischen den N8-Systemen](../images/n8-verbindungen.png)
+
+Alles, was die N8-Systeme untereinander austauschen, läuft verschlüsselt. Ein Überblick:
+
+| Verbindung | Schutz |
+|---|---|
+| **Portal ↔ HBlink4 / Crosslink / Hotspot / Gateway** (Widgets, Live-Push, Link-Liste) | Ende-zu-Ende verschlüsselt und signiert mit dem Sync-Schlüssel des Widgets (scrypt, HMAC-SHA-256, Schutz gegen Wiederholung, höchstens 5 Minuten alt) – zusätzlich zu HTTPS. Der Schlüssel selbst wird nie übertragen. |
+| **Master ↔ Backup** (Abgleich, Übergabe, Standby) | Ende-zu-Ende verschlüsselt und signiert mit dem gemeinsamen Sync-Schlüssel – zusätzlich zu HTTPS. |
+| **Impressum & Datenschutz vom Portal** (N8 Legal) | über HTTPS mit Zertifikatsprüfung. |
+| **News-Ticker des Portals** (N8 Ticker) | über HTTPS mit Zertifikatsprüfung. |
+| **Master/Backup-Erkennung** (Crosslink, Gateway) | Abfrage beim FRN-Server über HTTPS mit Zertifikatsprüfung. Unverschlüsseltes `http://` nur noch, wenn der Server im Heimnetz oder auf demselben Rechner steht. |
+| **Updates** (N8 Admin-Kit, N8-Client, N8-WalkiTalki) | über HTTPS mit Zertifikatsprüfung von GitHub. |
+
+Bewusst **nicht** verschlüsselt ist nur, was ein fremdes Protokoll vorgibt: das **FRN-Protokoll** selbst (Java-FRN-Server und alle
+FRN-Clients) und das **HomeBrew/MMDVM-Protokoll** der DMR-Repeater und Hotspots. Daran lässt sich auf unserer Seite nichts ändern,
+ohne dass bestehende Geräte nicht mehr verbinden.
+
 ## Reverse-Proxy davor (empfohlen)
 
 Das Dashboard kann HTTPS mit Let's Encrypt selbst. Läuft auf dem Server ohnehin ein Webserver, ist ein **Reverse-Proxy** davor die sauberste Lösung: Zertifikate, Header und Protokolle an einer Stelle. Das Dashboard lauscht dann nur lokal (Admin → 🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS: HTTPS **aus**; in `frnadn.service` z. B. `Environment=FRNADN_PORT=8090`). Die Weiterleitungs-Header nimmt frn_adn von `127.0.0.1` an (`proxy_headers`).
