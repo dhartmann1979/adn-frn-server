@@ -3406,7 +3406,7 @@ async def api_station(call: str, request: Request):
 @app.post("/api/n8/hello")
 async def api_n8_hello(request: Request):
     """No portal login: an N8-Client proves itself by being online on the FRN server (callsign, ID, room, address).
-    🔒 2.70: only over HTTPS – the login ID is the proof, it must not travel in clear text (no answer, nothing stored).
+    🔒 2.71: only over HTTPS – the login ID is the proof, it must not travel in clear text (no answer, nothing stored).
     Behind a reverse proxy on this computer its X-Forwarded-Proto counts; from anywhere else it could be made up."""
     _, tls, _ = _mcp_net(request)
     if not tls:

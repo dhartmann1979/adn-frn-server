@@ -42,7 +42,7 @@ def test_same_origin():
 
 @pytest.fixture
 def client(app_mod):
-    with TestClient(app_mod.app, base_url="https://testserver") as c:       # 🔒 2.70: hellos only over HTTPS
+    with TestClient(app_mod.app, base_url="https://testserver") as c:       # 🔒 2.71: hellos only over HTTPS
         app_mod.ctx.server.feed_main(LOG.splitlines())
         c.A = app_mod
         yield c
@@ -167,7 +167,7 @@ def test_admin_rights_show_at_once(client):
 
 
 def test_hello_only_over_https(client, app_mod):
-    """🔒 2.70: the login ID is the proof – over plain HTTP the portal believes nothing and answers 426."""
+    """🔒 2.71: the login ID is the proof – over plain HTTP the portal believes nothing and answers 426."""
     with TestClient(app_mod.app) as plain:                                   # http://testserver
         r = plain.post("/api/n8/hello", json=hello(), headers=H)
         assert r.status_code == 426 and "HTTPS" in r.json()["error"]

@@ -99,7 +99,8 @@ def parse(body: bytes):
     """(header, operation element) of a SOAP request."""
     if not body or len(body) > MAX_BODY:
         raise EWSError("ErrorInvalidRequest", "empty or too large")
-    up = body[:4096].upper()
+    m = re.search(rb"<[A-Za-z_]", body)                 # a DTD can only stand in the prolog – before the first element
+    up = body[:m.start() if m else len(body)].upper()
     if b"<!DOCTYPE" in up or b"<!ENTITY" in up:
         raise EWSError("ErrorInvalidRequest", "DTD not allowed")
     try:

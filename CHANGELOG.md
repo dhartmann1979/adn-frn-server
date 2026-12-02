@@ -2,7 +2,7 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
-## 2.70.0 – 2026-12-02
+## 2.71.0 – 2026-12-02
 
 ### 🔒 N8-Kennung nur noch verschlüsselt – Gegenstück zu N8-Client 1.26.0
 
@@ -28,6 +28,19 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
   einschalten.
 - Doku: Dashboard → *Rollen und N8-Client*, Übersicht im readme. Test `test_hello_only_over_https`.
 - Nebenbei: `frnadn/eas.py` lief unter **Python 3.11** nicht (Backslash in einem f-String-Ausdruck, seit 2.69 rot in der Prüfung) – behoben.
+
+## 2.70.0 – 2026-12-02
+
+### 🔒 Sicherheit verbessert · Bausteine für alle N8-Systeme
+
+- **EWS:** Eine DTD wird im ganzen Vorspann der SOAP-Anfrage erkannt und abgelehnt, nicht nur in den ersten 4 KB.
+- **N8 DB-Wartung 1.1:** neue Klasse `Weekly` für Systeme ohne eigenen Zeitplan – damit pflegen jetzt auch HBlink4, N8 Hotspot,
+  N8 Crosslink und N8 Gateway ihre SQLite-Datenbank einmal pro Woche (Regel für alle N8-Systeme). Im Portal ändert sich nichts.
+- **N8 Admin-Kit angeglichen:** `scripts/n8-admin.sh` ist wieder in allen N8-Systemen gleich. Die Root-Helfer (Keep-Alive,
+  Absturz-Wächter, Rechte) fassen den Datenordner nur noch mit den Rechten des Dienstes an und folgen keinem Symlink (aus N8 Gateway
+  0.10.1); dazu der Erweiterungspunkt `n8_keepalive_extra` des Hotspots.
+- Doku: *Sicherheit* um „Verbindungen zwischen den N8-Systemen“ mit Übersichtsbild ergänzt (`docs/images/n8-verbindungen.png`).
+- Tests: `tests/test_n8_hardening.py`.
 
 ## 2.69.0 – 2026-12-02
 
