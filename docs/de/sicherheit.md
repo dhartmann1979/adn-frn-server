@@ -176,6 +176,11 @@ Geheimnisse (Code-Schlüssel, Passwort-Hashes) zeigt die Seite nie.
 Mailprogramme und Handys können keinen zweiten Faktor abfragen – dafür gibt es **App-Passwörter** und **OAuth**, siehe
 [E-Mail → 🔐 OAuth, App-Passwörter und 2FA](email.md#-oauth-app-passwörter-und-2fa-für-mailprogramme-seit-257).
 
+### 🆘 Notzugang für alle N8-Systeme (seit 2.71)
+
+Ein Admin-Zugang für den Notfall, hier festgelegt und verschlüsselt an alle N8-Systeme und den Backup-Server verteilt (nur der Hash):
+siehe [Notzugang](notzugang.md).
+
 ### 🔐 Verschlüsselte Datenbank (N8 DB-Crypt, seit 2.34)
 
 Die SQLite-Datenbank `frnadn.db` enthält alles – Einstellungen, Benutzer mit Passwort-Hashes, FRN-Konten und -Passwörter, Zugriffslisten,

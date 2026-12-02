@@ -196,7 +196,8 @@ class Auth:
         self.db.x("UPDATE users SET last_login = ? WHERE id = ?", (now, row["id"]))
         self.db.x("DELETE FROM sessions WHERE expires_at < ?", (now,))
         self.audit("login", row["username"], {"totp": "with authenticator app", "recovery": "with recovery code",
-                                              "passkey": "with security key", "passkey_only": "with passkey"}.get(how, ""), ip)
+                                              "passkey": "with security key", "passkey_only": "with passkey",
+                                              "emergency": "🆘 with the emergency access of the portal"}.get(how, ""), ip)
         return {"token": token, "user": self.public(row), "max_age": int(hours * 3600)}
 
     def session_user(self, token: Optional[str]) -> Optional[Dict[str, Any]]:

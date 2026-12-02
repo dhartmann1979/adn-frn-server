@@ -2,6 +2,57 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.71.0 – 2026-12-02
+
+### 🆘 Notzugang für alle N8-Systeme – im Portal festlegen, verschlüsselt verteilen, jederzeit widerrufen
+
+**Wozu**
+- Ein **Admin-Zugang für den Notfall**: Sind auf einem N8-System die eigenen Konten kaputt, vergessen oder gesperrt, kommt ein Admin
+  trotzdem hinein. Festgelegt wird er **einmal im Portal** unter **🔐 Admin → 👥 Benutzer & Zugang → 🆘 Notzugang** (Name + Passwort,
+  mindestens 12 Zeichen, zweimal eingeben; ist die Anmeldung älter als 10 Minuten, fragt das Portal nach dem eigenen Passwort).
+- Das Portal verteilt ihn an **HBlink4-FreeRadioID, N8 Crosslink, N8 Hotspot und N8 Gateway** (alle Systeme mit Widget) und über
+  **Master & Backup** an den Backup-Server. Er gilt auch im Portal selbst.
+
+**Verteilen, Stand, Widerruf**
+- Beim Festlegen und Widerrufen fragt das Portal **sofort** alle Systeme ab, danach reist der Stand mit jeder normalen Abfrage mit.
+- Neue Übersicht **🛰️ Systeme**: je System ✅ aktuell, ⏳ alter Stand, – noch keine Rückmeldung oder 🚫 abgelehnt, mit Zeit der letzten
+  Rückmeldung und Fehler der Abfrage; Knopf **🔄 Jetzt verteilen**.
+- **🗑️ Widerrufen** sperrt den Notzugang überall; Konten, die er auf den Systemen und hier angelegt hat, werden samt Sitzungen gelöscht.
+- Jeder Stand trägt eine **Revision** (Zeit in ms) – ein System übernimmt nur eine neuere, ein alter Stand hebt keinen Widerruf auf.
+
+**Anmelden**
+- Im normalen Anmeldefenster. Beim ersten Gebrauch entsteht ein Admin-Konto mit dem Namen des Notzugangs (Anzeigename „🆘 Notzugang“,
+  ohne nutzbares eigenes Passwort, ohne Postfach). Sitzung höchstens 12 Stunden, „angemeldet bleiben“ gilt nicht.
+- **5 falsche Passwörter in 15 Minuten** sperren den Notzugang 15 Minuten (zusätzlich zur Sperre je Adresse).
+- **2FA bleibt freiwillig**: Der Notzugang hat keinen zweiten Faktor und gilt auch, wenn 2FA für Admins Pflicht ist. Der Sudo-Modus
+  („mit Passwort bestätigen“) nimmt beim Notzugang dessen Passwort.
+- Nur Anmeldefenster – nicht für Mailprogramme, App-Passwörter oder OAuth.
+
+**Protokoll und Sicherheits-Mail**
+- Jede Anmeldung mit dem Notzugang – im Portal oder auf einem System – und jede Sperre steht im **📜 Protokoll** der Seite (System,
+  Konto, Adresse) und im Audit-Protokoll (`emergency_login`, `emergency_set`, `emergency_revoked`, …).
+- Alle Admins bekommen eine **🔔 Sicherheits-Mail** „🆘 Notzugang: …“ (mit N8 Mail und eingeschalteten Sicherheits-Mails). Jedes
+  Ereignis nur einmal (gemerkt unter `n8.emergency.seen`, gespiegelt – der Backup mailt nicht noch einmal).
+
+**Sicherheit**
+- Gespeichert und übertragen wird **nur der scrypt-Hash** (N = 2¹⁴, r = 8, p = 1), nie das Passwort.
+- Transport im **Portal-Feed** (`n8feed.py`): verschlüsselt und signiert mit dem Sync-Schlüssel des Widgets (HMAC-SHA-256),
+  höchstens 5 Minuten alt, nur einmal gültig; über HTTPS zusätzlich mit Zertifikatsprüfung. Kein neuer offener Endpunkt.
+- Die Rückmeldung der Systeme (Revision, Anmeldungen mit Adresse) wird aus der Zusammenfassung herausgenommen und **nie öffentlich**
+  in den Widgets gezeigt.
+- Systeme lehnen unvernünftige scrypt-Werte ab und können den Notzugang im eigenen Adminbereich ablehnen.
+
+**Master & Backup**
+- Registry: `n8.emergency` (Festlegung, Protokoll, gemeldete Ereignisse) wird gespiegelt, `n8em.delivery` (was bei welchem Widget
+  angekommen ist) bleibt je Server.
+
+**Technik**
+- Neu: `frnadn/n8_emergency.py` (**N8 Notzugang 1.0**, gemeinsamer Baustein, in allen N8-Repositorys gleich), `frnadn/emergency.py`,
+  `static/admin-emergency.js`; API `GET/POST /api/admin/emergency`, `POST /api/admin/emergency/revoke`, `POST /api/admin/emergency/deliver`.
+- Tests: `tests/test_emergency.py` (Hash, Revisionen, Sperre, Ablehnen, Verteilen über den Feed, Rückmeldung, Mail, Anmeldung im Portal
+  auch bei 2FA-Pflicht, Widerruf).
+- Doku: [docs/de/notzugang.md](docs/de/notzugang.md), Verweis in [docs/de/sicherheit.md](docs/de/sicherheit.md).
+
 ## 2.68.0 – 2026-12-02
 
 ### 📂 N8-Mail: Ordner wie bei Exchange – und 🪟 N8M, der Web-Client im Stil von Outlook im Web

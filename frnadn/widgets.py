@@ -19,7 +19,7 @@ import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from . import n8feed
+from . import emergency, n8feed
 
 BUILTIN = {"frn": "📻 FRN", "frn_today": "📊 Today", "frn_rooms": "🎙️ Rooms", "frn_connect": "📻 Connect", "downloads": "⬇️ Downloads"}
 REMOTE = {"hblink4": "📡 HBlink4 DMR", "crosslink": "🔀 N8 Crosslink", "hotspot": "📶 N8 Hotspot", "gateway": "🛰️ N8 Gateway"}
@@ -233,9 +233,13 @@ def fetch_one(db, wid: int, agent: str = "adn-frn-server", portal: Optional[Dict
         extra = {"links": network(db, portal, wid)} if portal else {}       # 🔗 2.39: the links go along
         if portal and portal.get("url"):
             extra["push"] = n8feed.push_target(portal["url"], wid)           # ⚡ 2.66: where the system may push its changes
+        em = emergency.payload(db)
+        if em:
+            extra["emergency"] = em                                           # 🆘 2.69: the emergency access goes along (hash only)
         data = n8feed.fetch(w["url"], w["key"], 12, agent, extra)
         if data.get("feed") != 1:
             raise n8feed.FeedError("this is not a portal feed of an N8 system")
+        emergency.ingest(db, wid, w["title"] or data.get("title") or w["kind"], data)   # takes the answer about it out of the data
         db.x("UPDATE portal_widgets SET data=?, fetched_at=?, ok_at=?, error='' WHERE id=?",
              (json.dumps(data, ensure_ascii=False), now, now, wid))
         return {"ok": True, "data": data}
@@ -284,6 +288,7 @@ def store_push(db, wid: int, blob: bytes, client_ip: str) -> Dict[str, Any]:
     except n8feed.FeedError as e:
         raise PushError(403, str(e)) from None
     _LAST_PUSH[wid] = now
+    emergency.ingest(db, wid, w["title"] or data.get("title") or w["kind"], data)   # 🆘 2.69: never stored with the public data
     db.x("UPDATE portal_widgets SET data=?, ok_at=?, push_at=?, error='' WHERE id=?", (json.dumps(data, ensure_ascii=False), now, now, wid))
     return data
 
