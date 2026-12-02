@@ -669,6 +669,9 @@ sieve_script n8spam {{
   path = {DOVE_SIEVE}
 }}
 namespace inbox {{
+  # 📂 2.68: like Exchange – own folders on the top level next to INBOX, sub-folders below any folder
+  inbox = yes
+  prefix =
   mailbox Drafts {{
     auto = subscribe
   }}
@@ -740,6 +743,9 @@ plugin {{
   sieve_max_redirects = 4
 }}
 namespace inbox {{
+  # 📂 2.68: like Exchange – own folders on the top level next to INBOX, sub-folders below any folder
+  inbox = yes
+  prefix =
   mailbox Drafts {{
     special_use = \\Drafts
     auto = subscribe

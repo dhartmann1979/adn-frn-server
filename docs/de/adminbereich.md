@@ -68,7 +68,7 @@ Seit **2.16.0** steht alles zu Netz, HTTPS und Domains **nur noch hier** – wie
   eingeschaltet, das Dashboard startet neu und holt das Zertifikat. Danach Tabelle mit DNS-Auflösung, Zertifikat (gültig/Test/abgelaufen,
   bis wann), **🔄 Erneuern**, **Entfernen** und Schalter *HTTPS mit Let's Encrypt*.
 
-**Zeigt (seit 2.26):** Jede Domain und Subdomain zeigt wahlweise das 🎙️ Live-Dashboard oder die 📰 [Portal-Seite](portal.md#-domains-live-oder-portal) – beliebig viele Domains, alle auf einem Let's-Encrypt-Zertifikat, umstellen ohne Neustart.
+**Zeigt (seit 2.26):** Jede Domain und Subdomain zeigt wahlweise das 🎙️ Live-Dashboard oder die 📰 [Portal-Seite](portal.md#-domains-live-oder-portal) – beliebig viele Domains, alle auf einem Let's-Encrypt-Zertifikat, umstellen ohne Neustart. Seit **2.68** gibt es als drittes Ziel **✉️ N8M Web-Client** – die Domain zeigt dann direkt den [Mail-Web-Client N8M](email.md#-n8m--der-web-client-seit-268) (Namen wie `n8m.…`, `webmail.…` und `owa.…` zeigen ihn von selbst).
 
 Der Listener auf HTTP beantwortet ACME-Challenges und leitet sonst mit HTTP 301 auf HTTPS um. Certbot läuft als Benutzer `frnadn`; seine Daten liegen im Datenverzeichnis unter `letsencrypt/`. Die Erneuerung wird alle zwölf Stunden geprüft. Ein erneuertes Zertifikat wird in den laufenden TLS-Kontext geladen, ohne den Dienst neu zu starten.
 

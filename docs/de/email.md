@@ -21,6 +21,9 @@ Seit **2.25.0** bringt der ADN-FRN-Server ein eigenes **Postfachsystem** mit: **
 - Seit **2.49**: **Webmailer in Outlook-Optik** (App-Leiste, Menüband, Ordnerbaum, Lesebereich), **🔑 Postfach- und Kalenderfreigaben**
   mit Rechtemanagement für Benutzer, Gruppen und alle, **👥 freigegebene (virtuelle) Postfächer** wie `team@`, **Senden als** und
   **Senden im Auftrag von** – und **N8 Mail als eigene App** unter `/mail` mit eigenem Logo und Icon-Set.
+- Seit **2.68**: **📂 Ordner wie bei Exchange** – eigene Ordner auf der **obersten Ebene** neben dem Posteingang, Unterordner unter
+  jedem Ordner, umbenennen, verschieben (auch per Ziehen), löschen in den Papierkorb – und **🪟 N8M**, N8-Mail als **eigener Web-Client**
+  im Stil von Outlook im Web, direkt unter `/n8m`, `/owa` oder einer eigenen Domain.
 
 <p align="center"><img src="../images/n8mail.png" alt="N8 Mail in Outlook-Optik" width="95%"></p>
 
@@ -403,6 +406,72 @@ Ein neuer Termin fragt, in welchen Kalender er soll; in einem fremden Kalender i
 `https://<domain>/mail` öffnet direkt den Webmailer – mit **eigenem Namen „N8 Mail“ und N8-Mail-Logo** in der ADN-FRN-Kopfzeile, eigenem
 **Icon-Set** (Favicon, Apple-Touch-Icon, 192/512 px) und eigenem **Web-App-Manifest**: auf dem Handy *Zum Home-Bildschirm* legt
 „N8 Mail“ als App ab. Auch im Dashboard zeigt der Browser-Tab im Menüpunkt **✉️ Mail** das N8-Mail-Symbol.
+
+### 📂 Ordner wie bei Exchange (seit 2.68)
+
+<img src="../images/n8m-neuer-ordner.png" alt="Neuer Ordner auf der obersten Ebene" width="30%" align="right">
+
+Bis 2.67 zeigte der Webmailer die Ordner nur als flache Liste und konnte selbst keine anlegen – wer in Thunderbird oder auf dem Handy
+einen Ordner anlegte, fand ihn oft als `INBOX.Ordner` unter dem Posteingang. Jetzt arbeitet N8-Mail wie Exchange:
+
+- **Echter Ordnerbaum:** Posteingang, Entwürfe, Gesendet, Papierkorb, Spam – darunter **deine Ordner auf der obersten Ebene**,
+  alphabetisch (Umlaute richtig einsortiert). Unterordner stehen eingerückt unter ihrem Ordner, mit ▾/▸ zum Auf- und Zuklappen.
+- **＋ Neuer Ordner** unter dem Baum (oder das ＋ neben dem Postfachnamen, oder Rechtsklick aufs Postfach) legt einen Ordner **auf der
+  obersten Ebene** an – direkt im Baum tippen, **Enter** speichert, **Esc** bricht ab.
+- **Rechtsklick auf einen Ordner:**
+  - **Neuer Unterordner** – unter jedem Ordner, auch unter dem Posteingang.
+  - **Umbenennen** – direkt im Baum; Unterordner und Mails kommen mit.
+  - **Verschieben ›** – auf die *Oberste Ebene* oder unter einen anderen Ordner (mit Pfad wie *Vereine / DARC*).
+  - **Alle als gelesen markieren**, **Ordner leeren** (im Papierkorb und Spam endgültig, sonst in den Papierkorb).
+  - **Ordner löschen** – wie bei Exchange erst **in den Papierkorb** (mit allem Inhalt); dort gelöscht ist er endgültig weg.
+- **Ziehen & Ablegen:** einen Ordner auf einen anderen ziehen macht ihn zum Unterordner, auf den Postfachnamen ziehen holt ihn auf die
+  oberste Ebene. **Mails** lassen sich ebenso auf einen Ordner ziehen (mehrere: erst ankreuzen).
+- Die Standardordner (Posteingang, Entwürfe, Gesendet, Papierkorb, Spam) lassen sich nicht umbenennen, verschieben oder löschen.
+- **Regeln ziehen mit:** Verschiebt oder kopiert eine [Regel](#-regeln-seit-255) in einen Ordner, der umbenannt oder verschoben wird,
+  zeigt sie danach auf den neuen Namen – wie in Outlook. **Handys (ActiveSync)** behalten die Ordner-IDs: Sie sehen einen umbenannten
+  Ordner statt eines gelöschten und eines neuen und laden nichts doppelt.
+- **Freigegebene Postfächer:** Ordner anlegen mit dem Recht **Ändern**, umbenennen/verschieben mit **Ändern + Löschen**, löschen und
+  leeren mit **Löschen**.
+- **Mailserver:** Der Dovecot-Namensraum steht ausdrücklich auf `inbox = yes` mit leerem Präfix – Thunderbird, Outlook (IMAP), iPhone,
+  ActiveSync und EWS legen Ordner damit ebenfalls auf der obersten Ebene an. Nach dem Update einmal **📮 Mailserver → Anwenden**.
+- Erlaubt ist fast jeder Name bis 80 Zeichen; nicht erlaubt sind `.` (das Trennzeichen von Dovecot) sowie `/ \ " * %`.
+
+<p align="center"><img src="../images/n8m-ordner-menue.png" alt="Rechtsklick auf einen Ordner: Neuer Unterordner, Umbenennen, Verschieben" width="80%"></p>
+
+## 🪟 N8M – der Web-Client (seit 2.68)
+
+<p align="center"><img src="../images/n8m.png" alt="N8M – N8-Mail als Web-Client im Stil von Outlook im Web" width="95%"></p>
+
+**N8M** ist N8-Mail als **eigenständiger Web-Client** – aufgebaut wie **Outlook im Web (OWA)**: ohne Dashboard-Kopfzeile, das ganze
+Fenster gehört der Mail.
+
+**Direkt aufrufen**
+- `https://<domain>/n8m` – und aus Gewohnheit auch **`/owa`** (leitet weiter).
+- **Eigene Domain:** Unter **🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS** gibt es das Ziel **✉️ N8M Web-Client** – z. B.
+  `webmail.example.org` zeigt dann auf `/` gleich N8M. Namen, die mit `n8m.`, `webmail.` oder `owa.` beginnen, zeigen N8M von selbst.
+  Das geht auch ohne Portal-Seite.
+- Im Webmailer des Dashboards führt **🪟 N8M** in der App-Leiste dorthin. Eigenes **Web-App-Manifest** (`/n8m.webmanifest`): auf dem
+  Handy *Zum Home-Bildschirm* legt „N8M“ als App ab.
+
+**Aufbau wie OWA**
+- **Kopfleiste in N8-Blau:** ▦ App-Starter (Mail, Kalender, Kontakte, News, Live-Dashboard, Admin), **N8-Mail-Logo + „N8M“**, in der Mitte
+  die große **Suche** (Taste **/** springt hinein, **Esc** leert sie), rechts 🏖️ automatische Antworten, 🌙/☀️ hell/dunkel,
+  ⚙️ Einstellungen, Sprache und dein **Kürzel** mit Konto-Menü (Sicherheit & Anmeldung, Dashboard, Abmelden).
+- Darunter als **helle Karten** auf grauem Grund: schmale **App-Leiste** (✉️ 📅 👤), **Menüband „Start“**, **Ordnerbaum**,
+  **Nachrichtenliste** und **Lesebereich** – alles, was der Webmailer kann (Freigaben, Senden als, Regeln, Signaturen, Kalender, Kontakte).
+- **Taste N** schreibt eine neue Mail.
+- **Hell wie OWA** als Standard, **dunkel** im N8-Nachtlook auf Knopfdruck (merkt sich der Browser).
+
+<p align="center"><img src="../images/n8m-einstellungen.png" alt="Einstellungen in N8M" width="40%"> <img src="../images/n8m-handy.png" alt="N8M auf dem Handy" width="22%"> <img src="../images/n8m-handy-ordner.png" alt="Ordner auf dem Handy" width="22%"></p>
+
+<img src="../images/n8m-anmelden.png" alt="Anmelden bei N8M" width="38%" align="right">
+
+**Anmelden:** Wer nicht angemeldet ist, bekommt das gewohnte Anmeldefenster mit N8-Mail-Logo – Mailadresse oder Benutzername,
+Passwort, zweiter Faktor und **Passkeys** wie überall. Läuft die Sitzung ab, erscheint es wieder, ohne dass N8M neu lädt.
+
+**Handy:** ☰ öffnet den Ordnerbaum als Schublade, die Suche bleibt oben.
+
+<p align="center"><img src="../images/n8m-dunkel.png" alt="N8M im dunklen Modus" width="95%"></p>
 
 ## 📅 Kalender & 👤 Kontakte (seit 2.38)
 

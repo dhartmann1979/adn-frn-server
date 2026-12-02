@@ -40,7 +40,9 @@ def area_of(path: str, target: str) -> Tuple[str, int]:
     """(area, news id) of a page address. ``target`` is what / shows on this host ("portal" or "live")."""
     path = path or "/"
     if path == "/":
-        return ("portal" if target == "portal" else "live"), 0
+        return ("portal" if target == "portal" else "mail" if target == "n8m" else "live"), 0
+    if path in ("/n8m", "/mail"):                     # 2.68: ✉️ N8M and N8-Mail
+        return "mail", 0
     if path == "/dashboard":
         return "live", 0
     if path == "/portal":

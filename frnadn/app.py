@@ -365,7 +365,7 @@ def _page(name: str) -> Response:
 
 
 # ---------------------------------------------------------------- domains and what they show (2.26)
-HOST_TARGETS = [("live", "🎙️ Live dashboard"), ("portal", "📰 Portal (news)")]
+HOST_TARGETS = [("live", "🎙️ Live dashboard"), ("portal", "📰 Portal (news)"), ("n8m", "✉️ N8M web client (mail)")]
 _HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 
 
@@ -400,6 +400,8 @@ def auto_target(host: str) -> Optional[str]:
     if not _HOST_RE.fullmatch(h):
         return None                                      # IP address, localhost …
     first = h.split(".")[0]
+    if first in ("n8m", "webmail", "owa"):              # 2.68: ✉️ N8M – the web client of N8-Mail on a name of its own
+        return "n8m"
     if first == "www" or h.count(".") == 1:
         return "portal"
     if first.startswith("frn"):
@@ -411,9 +413,11 @@ def host_target(host: str, s: Optional[Dict[str, Any]] = None) -> str:
     """What / shows on this host: its own setting (🔒 Domains & HTTPS), else by its form (www/frn), else the start page
     (📰 Portal → ⚙️ Portal page → Start page, default: portal). Without the portal page always the live dashboard."""
     s = s or ctx.settings.all()
+    h = (host or "").split(":")[0].strip().lower().rstrip(".")
+    if s.get("mail.enabled") and (dict(web_hosts(s)).get(h) or auto_target(h)) == "n8m":
+        return "n8m"                                     # 2.68: ✉️ N8M also without the portal page
     if not s.get("portal.enabled"):
         return "live"
-    h = (host or "").split(":")[0].strip().lower().rstrip(".")
     return dict(web_hosts(s)).get(h) or auto_target(h) or ("live" if s.get("portal.start") == "live" else "portal")
 
 
@@ -429,8 +433,11 @@ def _url_of(d: str) -> str:
 async def index(request: Request):
     # every domain shows what it is set to under 🌐 Netz, Ports & Domains → 🔒 Domains & HTTPS (Live dashboard or 📰 portal);
     # 2.34: otherwise www.… the portal, frn…. the live dashboard, everything else the start page (default: 📰 portal)
-    if host_target(request.headers.get("host", "")) == "portal":
+    t = host_target(request.headers.get("host", ""))
+    if t == "portal":
         return _page("portal.html")
+    if t == "n8m":
+        return _page("n8m.html")
     return _page("index.html")
 
 
@@ -458,6 +465,28 @@ async def mail_app_page():
 async def mail_webmanifest():
     return JSONResponse({"name": "N8 Mail", "short_name": "N8 Mail", "start_url": "/mail", "scope": "/", "display": "standalone",
                          "theme_color": "#0b1020", "background_color": "#0b1020", "description": "Mail · Kalender · Kontakte",
+                         "icons": [{"src": f"{MAIL_ICONS}icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                   {"src": f"{MAIL_ICONS}icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
+                        media_type="application/manifest+json")
+
+
+# ✉️ 2.68: N8M – N8-Mail as a web client of its own, like Outlook on the web: /n8m (and /owa out of habit), or a domain of
+# its own (🔒 Domains & HTTPS → „N8M web client“; n8m.…, webmail.… and owa.… show it by their name)
+@app.get("/n8m")
+async def n8m_page():
+    return _page("n8m.html")
+
+
+@app.get("/owa")
+@app.get("/owa/")
+async def owa_redirect():
+    return RedirectResponse("/n8m", status_code=302)
+
+
+@app.get("/n8m.webmanifest")
+async def n8m_webmanifest():
+    return JSONResponse({"name": "N8M – N8-Mail", "short_name": "N8M", "start_url": "/n8m", "scope": "/", "display": "standalone",
+                         "theme_color": "#0b3a6e", "background_color": "#f3f5f9", "description": "Mail · Kalender · Kontakte",
                          "icons": [{"src": f"{MAIL_ICONS}icon-192.png", "sizes": "192x192", "type": "image/png"},
                                    {"src": f"{MAIL_ICONS}icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
                         media_type="application/manifest+json")
@@ -2122,6 +2151,55 @@ async def mail_act(request: Request):
         await _box(addr, mv)
         return {"ok": True}
     raise HTTPError(400, "Unknown action.")
+
+
+# ---------------------------------------------------------------- 📂 2.68: folders like Exchange – top level and anywhere below
+FOLDER_ACTS = {"create": {"write"}, "rename": {"write", "delete"}, "move": {"write", "delete"}, "delete": {"delete"},
+               "empty": {"delete"}, "read_all": {"write"}}
+
+
+@app.post("/api/mail/folder")
+async def mail_folder(request: Request):
+    """Create (on the top level or below any folder), rename, move, delete (into „Deleted items“, there for good), empty
+    a folder, mark all as read. The same rights as for the messages: own mailbox, or a shared one with „Change“/„Delete“."""
+    b = await body(request)
+    act = str(b.get("action") or "")
+    if act not in FOLDER_ACTS:
+        raise HTTPError(400, "Unknown action.")
+    u, own, addr, rights = _box_access(request, str(b.get("box") or ""), "read")
+    if not FOLDER_ACTS[act] <= rights:
+        raise HTTPError(403, "You have no permission for this in this mailbox.")
+    folder, parent = str(b.get("folder") or ""), str(b.get("parent") or "")
+    for n in (folder, parent):
+        if n and not fwebmail.FOLDER_RE.fullmatch(n):
+            raise HTTPError(400, "Folder not found")
+    if act != "create" and not folder:
+        raise HTTPError(400, "Choose a folder")
+
+    def work(x):
+        before = x._list_raw() if act in ("rename", "move", "delete") else []
+        if act == "create":
+            r = x.create_folder(parent, str(b.get("name") or ""))
+        elif act in ("rename", "move"):
+            r = x.rename_folder(folder, str(b.get("name")) if act == "rename" else None, parent if act == "move" else None)
+        elif act == "delete":
+            r = x.delete_folder(folder)
+        elif act == "empty":
+            r = x.empty_folder(folder)
+        else:
+            r = {"count": x.read_all(folder)}
+        sep = next((f["sep"] for f in before if f["sep"]), ".")
+        old, new = r.get("old"), (r.get("name") if r.get("result") != "deleted" else "")
+        pairs = [(n, new + n[len(old):]) for n in (f["name"] for f in before) if new and old and old != new and (n == old or n.startswith(old + sep))]
+        return r, pairs, old, new, sep
+    r, pairs, old, new, sep = await _box(addr, work)
+    if pairs and addr.lower() == own.lower():
+        # the own mailbox: rules follow the folder, phones keep the folder ids (ActiveSync)
+        if await asyncio.to_thread(mailrules.folder_renamed, ctx.db, u["id"], old, new, sep):
+            _mail_users_changed()
+        await asyncio.to_thread(feas.fmap_renamed, ctx.db, u["username"], pairs)
+    folders = await _box(addr, lambda x: x.folders())
+    return {"ok": True, **{k: v for k, v in r.items() if k in ("name", "old", "result", "count", "label", "parent")}, "folders": folders}
 
 
 # ---------------------------------------------------------------- 🔑 permissions, shared mailboxes and groups (2.49, mailshare.py)

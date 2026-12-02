@@ -11,6 +11,7 @@ const wmT = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
 const wmHomeTab = () => { const t = wmT('Home tab'); return t === 'Home tab' ? 'Home' : t; };   // Outlook: „Start“ in German
 const FOLDER_ICON = { inbox: '📥', drafts: '📝', sent: '📤', junk: '🚫', trash: '🗑️', '': '📁' };
 const FOLDER_NAME = { inbox: 'Inbox', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', trash: 'Trash' };
+const WM_N8M = () => document.body.dataset.app === 'n8m';     // ✉️ 2.68: running as N8M (own web client, /n8m)
 const WM_RIGHT = { read: 'Read', write: 'Change', delete: 'Delete', send_as: 'Send as', send_on_behalf: 'Send on behalf', manage: 'Manage permissions' };
 
 function wmDate(ts) {
@@ -40,7 +41,9 @@ function wmInitials(name, addr) {
 function wmHue(s) { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
 function wmAvatar(name, addr, cls) { return `<span class="wm-av ${cls || ''}" style="--h:${wmHue(addr || name)}" aria-hidden="true">${esc(wmInitials(name, addr))}</span>`; }
 function wmSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : n + ' B'; }
-function wmFolderLabel(f) { return f.role && FOLDER_NAME[f.role] ? wmT(FOLDER_NAME[f.role]) : f.name; }
+function wmFolderLabel(f) { return f.role && FOLDER_NAME[f.role] ? wmT(FOLDER_NAME[f.role]) : f.label || f.name; }
+// 📂 2.68: „Inbox / Clubs / DARC“ – the readable path of a folder in the tree
+function wmPath(f, fl) { fl = fl || wmFolders(); const out = []; let x = f, n = 0; while (x && n++ < 30) { out.unshift(wmFolderLabel(x)); x = x.parent ? fl.find(y => y.name === x.parent) : null; } return out.join(' / '); }
 // the mailbox that is open: '' = own; its folders and rights
 const wmAddr = () => WM.box || WM.me.address;
 const wmBoxInfo = () => (WM.me.boxes || []).find(b => b.address === wmAddr()) || { address: WM.me.address, name: WM.me.name, rights: Object.keys(WM_RIGHT), type: 'own' };
@@ -85,6 +88,7 @@ function renderWmShell() {
         ${me.dav ? `<button class="wm-app" data-v="cal" title="${esc(wmT('Calendar'))}"><span>📅</span><small>${esc(wmT('Calendar'))}</small></button>
         <button class="wm-app" data-v="book" title="${esc(wmT('Contacts'))}"><span>👤</span><small>${esc(wmT('Contacts'))}</small></button>` : ''}
         <span class="grow"></span>
+        ${WM_N8M() ? '' : `<a class="wm-app" href="/n8m" target="_blank" rel="noopener" title="${esc(wmT('Open N8M – N8-Mail as a web client of its own'))}"><span>🪟</span><small>N8M</small></a>`}
         <button class="wm-app" id="wmDevBtn" title="${esc(wmT('Phone & Outlook'))}"><span>📱</span><small>${esc(wmT('Devices'))}</small></button>
         <button class="wm-app" id="wmOofBtn" title="${esc(wmT('Automatic replies'))}"><span>🏖️</span><small>${esc(wmT('Away'))}</small></button>
         <button class="wm-app" id="wmRulesBtn" title="${esc(wmT('Rules'))}"><span>📋</span><small>${esc(wmT('Rules'))}</small></button>
@@ -167,21 +171,47 @@ function renderWmRibbon() {
 }
 
 // ---------------------------------------------------------------- 📂 folder tree: own mailbox, then shared mailboxes
+// 2.68: a real tree like Exchange – own folders on the top level next to the inbox, sub-folders anywhere; create, rename,
+// move (also by drag & drop), delete (into „Deleted items“), empty, mark all as read; drop messages on a folder to move them.
+const wmFKey = (a, n) => a + '\u0001' + n;
+function wmFolderRows(b, fl) {
+    const closed = WM.fclosed, rows = [];
+    const hidden = new Set();
+    for (const f of fl) {
+        if (f.parent && (hidden.has(f.parent) || closed.has(wmFKey(b.address, f.parent)))) { hidden.add(f.name); continue; }
+        const open = !closed.has(wmFKey(b.address, f.name));
+        if (WM.fedit && WM.fedit.mode === 'rename' && WM.fedit.box === b.address && WM.fedit.folder === f.name) { rows.push(wmFolderInput(f.depth || 0)); continue; }
+        rows.push(`<div class="wm-frow" style="--d:${f.depth || 0}">${f.children ? `<button class="wm-ftw" data-tw="${esc(f.name)}" data-b="${esc(b.address)}" aria-label="${esc(wmT(open ? 'Collapse' : 'Expand'))}" aria-expanded="${open}">${open ? '▾' : '▸'}</button>` : '<span class="wm-ftw"></span>'}
+            <button class="wm-folder ${b.address === wmAddr() && f.name === WM.folder ? 'active' : ''} ${f.noselect ? 'nosel' : ''}" data-b="${esc(b.address)}" data-f="${esc(f.name)}" draggable="${f.role ? 'false' : 'true'}" title="${esc(wmPath(f, fl))}">
+            <span class="wm-fname"><span class="wm-fic" aria-hidden="true">${FOLDER_ICON[f.role] || '📁'}</span><span class="wm-flbl" ${f.role ? '' : 'translate="no"'}>${esc(wmFolderLabel(f))}</span></span>${f.unseen ? `<span class="cnt">${f.unseen}</span>` : f.role === 'drafts' && f.total ? `<span class="cnt dim">[${f.total}]</span>` : ''}</button></div>`);
+        if (WM.fedit && WM.fedit.mode === 'create' && WM.fedit.box === b.address && WM.fedit.after === f.name) rows.push(wmFolderInput(WM.fedit.depth));
+    }
+    return rows;
+}
+function wmFolderInput(depth) {
+    const e = WM.fedit;
+    return `<div class="wm-frow wm-fnew" style="--d:${depth}"><span class="wm-ftw"></span><span class="wm-fic" aria-hidden="true">📁</span>
+        <input id="wmFIn" class="wm-fin" maxlength="80" value="${esc(e.value || '')}" placeholder="${esc(wmT(e.mode === 'rename' ? 'New name' : 'Folder name'))}" aria-label="${esc(wmT('Folder name'))}"></div>`;
+}
 function renderWmFolders() {
     const el = $('wmFolders'); if (!el) return;
     if (WM.view && WM.view !== 'mail') { el.innerHTML = window.wmPimSide ? wmPimSide(WM.view) : ''; if (window.wmPimSideBind) wmPimSideBind(WM.view); $('wmQuota').innerHTML = ''; return; }
+    WM.fclosed = WM.fclosed || new Set();
     const boxes = (WM.me.boxes && WM.me.boxes.length) ? WM.me.boxes : [{ address: WM.me.address, name: WM.me.name, type: 'own', rights: Object.keys(WM_RIGHT), ref: WM.me.ref }];
     el.innerHTML = boxes.map(b => {
         const open = !!WM.open[b.address], tree = WM.trees[b.address];
         const unseen = tree && tree.folders ? (tree.folders.find(f => f.role === 'inbox') || {}).unseen || 0 : 0;
-        const head = `<button class="wm-boxh ${open ? 'open' : ''}" data-box="${esc(b.address)}" title="${esc(b.address)}">
-            <span class="tw">${open ? '▾' : '▸'}</span><span class="nm" translate="no">${b.type === 'own' ? esc(b.address) : (b.type === 'shared' ? '👥 ' : '👤 ') + esc(b.name)}</span>
-            ${!open && unseen ? `<span class="badge">${unseen}</span>` : ''}${b.type !== 'own' && !(b.rights || []).includes('read') ? '<span class="dim" title="' + esc(wmT('Send only')) + '">📤</span>' : ''}</button>`;
+        const canNew = (b.rights || []).includes('write');
+        const head = `<div class="wm-boxhw"><button class="wm-boxh ${open ? 'open' : ''}" data-box="${esc(b.address)}" title="${esc(b.address)}">
+            <span class="tw">${open ? '▾' : '▸'}</span><span class="nm" translate="no">${b.type === 'own' ? esc(b.name || b.address) : (b.type === 'shared' ? '👥 ' : '👤 ') + esc(b.name)}</span>
+            ${!open && unseen ? `<span class="badge">${unseen}</span>` : ''}${b.type !== 'own' && !(b.rights || []).includes('read') ? '<span class="dim" title="' + esc(wmT('Send only')) + '">📤</span>' : ''}</button>
+            ${open && canNew && (b.rights || []).includes('read') ? `<button class="wm-fadd" data-newtop="${esc(b.address)}" title="${esc(wmT('New folder'))}" aria-label="${esc(wmT('New folder'))}">＋</button>` : ''}</div>`;
         if (!open || !(b.rights || []).includes('read')) return `<div class="wm-boxg">${head}</div>`;
         const fl = tree ? tree.folders || [] : [];
-        return `<div class="wm-boxg">${head}<div class="wm-boxf">${tree ? fl.map(f => `<button class="wm-folder ${b.address === wmAddr() && f.name === WM.folder ? 'active' : ''}" data-b="${esc(b.address)}" data-f="${esc(f.name)}">
-            <span>${FOLDER_ICON[f.role] || '📁'} ${esc(wmFolderLabel(f))}</span>${f.unseen ? `<span class="cnt">${f.unseen}</span>` : ''}</button>`).join('')
-            || `<div class="dim wm-tree-err">${esc(tree.error || wmT('No folders'))}</div>` : '<div class="dim wm-tree-err">…</div>'}</div></div>`;
+        const top = WM.fedit && WM.fedit.mode === 'create' && WM.fedit.box === b.address && WM.fedit.after === '' ? wmFolderInput(0) : '';
+        return `<div class="wm-boxg">${head}<div class="wm-boxf" data-box="${esc(b.address)}">${tree ? (fl.length ? wmFolderRows(b, fl).join('') + top
+            : `<div class="dim wm-tree-err">${esc(tree.error || wmT('No folders'))}</div>`) : '<div class="dim wm-tree-err">…</div>'}
+            ${tree && fl.length && canNew ? `<button class="wm-fnewlink" data-newtop="${esc(b.address)}">＋ ${esc(wmT('New folder'))}</button>` : ''}</div></div>`;
     }).join('');
     el.querySelectorAll('.wm-boxh').forEach(h => {
         h.onclick = async () => {
@@ -191,14 +221,116 @@ function renderWmFolders() {
         };
         h.oncontextmenu = e => wmBoxContext(e, h.dataset.box);
     });
-    el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
-        const a = b.dataset.b === WM.me.address ? '' : b.dataset.b;
-        WM.box = a; WM.folder = b.dataset.f; WM.page = 0; WM.sel = null; WM.msg = null; WM.checked.clear();
-        renderWmFolders(); renderWmRibbon(); wmLoadList(); wmShowEmpty();
+    el.querySelectorAll('[data-tw]').forEach(t => t.onclick = e => {
+        e.stopPropagation(); const k = wmFKey(t.dataset.b, t.dataset.tw);
+        WM.fclosed.has(k) ? WM.fclosed.delete(k) : WM.fclosed.add(k); renderWmFolders();
     });
+    el.querySelectorAll('[data-newtop]').forEach(t => t.onclick = () => wmFolderEdit(t.dataset.newtop, 'create', ''));
+    el.querySelectorAll('.wm-folder[data-f]').forEach(b => {
+        b.onclick = () => {
+            if (b.classList.contains('nosel')) return;
+            const a = b.dataset.b === WM.me.address ? '' : b.dataset.b;
+            WM.box = a; WM.folder = b.dataset.f; WM.page = 0; WM.sel = null; WM.msg = null; WM.checked.clear();
+            renderWmFolders(); renderWmRibbon(); wmLoadList(); wmShowEmpty();
+            document.body.classList.remove('n8m-nav');
+        };
+        b.oncontextmenu = e => wmFolderContext(e, b.dataset.b, b.dataset.f);
+        // drag & drop: a folder onto a folder (move it there), messages onto a folder (move them there)
+        b.ondragstart = e => { e.dataTransfer.setData('application/x-n8-folder', JSON.stringify({ box: b.dataset.b, name: b.dataset.f })); e.dataTransfer.effectAllowed = 'move'; };
+        b.ondragover = e => { const t = e.dataTransfer.types; if (t.includes('application/x-n8-folder') || t.includes('application/x-n8-mail')) { e.preventDefault(); b.classList.add('drop'); } };
+        b.ondragleave = () => b.classList.remove('drop');
+        b.ondrop = e => { e.preventDefault(); b.classList.remove('drop'); wmDrop(e, b.dataset.b, b.dataset.f); };
+    });
+    el.querySelectorAll('.wm-boxh').forEach(h => {           // a folder dropped on the mailbox name → top level
+        h.ondragover = e => { if (e.dataTransfer.types.includes('application/x-n8-folder')) { e.preventDefault(); h.classList.add('drop'); } };
+        h.ondragleave = () => h.classList.remove('drop');
+        h.ondrop = e => { e.preventDefault(); h.classList.remove('drop'); wmDrop(e, h.dataset.box, ''); };
+    });
+    const inp = $('wmFIn');
+    if (inp) {
+        inp.focus(); inp.select();
+        let done = false;
+        const finish = async ok => { if (done) return; done = true; const v = inp.value.trim(); const e = WM.fedit; WM.fedit = null;
+            if (!ok || !v || (e.mode === 'rename' && v === e.value)) return renderWmFolders();
+            await wmFolderAct(e.box, e.mode === 'rename' ? { action: 'rename', folder: e.folder, name: v } : { action: 'create', parent: e.parent, name: v }); };
+        inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') { e.preventDefault(); finish(false); } };
+        inp.onblur = () => finish(true);
+    }
     const q = (WM.trees[wmAddr()] || {}).quota;
     $('wmQuota').innerHTML = q ? `<div class="wm-qbar"><i style="width:${Math.min(100, q.used_kb / q.limit_kb * 100).toFixed(1)}%"></i></div>
         <div class="dim">${(q.used_kb / 1024).toFixed(1)} / ${(q.limit_kb / 1024).toFixed(0)} MB${WM.box ? ' · ' + esc(wmBoxInfo().name) : ''}</div>` : '';
+}
+const wmTreeOf = addr => ((WM.trees[addr] || {}).folders || []);
+const wmBoxOf = addr => (WM.me.boxes || []).find(x => x.address === addr) || { address: addr, rights: Object.keys(WM_RIGHT), type: 'own' };
+// inline editor in the tree (like Outlook on the web): mode create (parent "" = top level) or rename
+function wmFolderEdit(addr, mode, folder) {
+    const f = wmTreeOf(addr).find(x => x.name === folder);
+    WM.open[addr] = true;
+    if (mode === 'create') {
+        if (folder) WM.fclosed.delete(wmFKey(addr, folder));       // the new folder shows right under its parent
+        WM.fedit = { box: addr, mode, parent: folder, after: folder, depth: f ? (f.depth || 0) + 1 : 0, value: '' };
+    } else WM.fedit = { box: addr, mode, folder, depth: f ? f.depth || 0 : 0, value: f ? f.label : '' };
+    renderWmFolders();
+}
+function wmIsUnder(fl, f, anc) { let p = f.parent; while (p) { if (p === anc) return true; p = (fl.find(x => x.name === p) || {}).parent; } return false; }
+async function wmFolderAct(addr, body) {
+    const box = addr === WM.me.address ? '' : addr;
+    try {
+        const r = await api('POST', '/api/mail/folder', { box, ...body });
+        WM.trees[addr] = { ...(WM.trees[addr] || {}), folders: r.folders };
+        if (!box) WM.me.folders = r.folders;
+        if (wmAddr() === addr && r.old && (WM.folder === r.old || WM.folder.startsWith(r.old + (r.folders.find(f => f.sep) || { sep: '.' }).sep))) {
+            WM.folder = r.result === 'deleted' ? 'INBOX' : r.name + WM.folder.slice(r.old.length);
+        }
+        const msg = { create: 'Folder created', rename: 'Folder renamed', move: 'Folder moved', delete: r.result === 'deleted' ? 'Folder deleted' : 'Folder moved to Deleted items',
+            empty: 'Folder emptied', read_all: 'All marked as read' }[body.action];
+        if (msg) toast(wmT(msg));
+        renderWmFolders(); renderWmRibbon(); if (wmAddr() === addr) wmLoadList(true);
+        return r;
+    } catch (e) { toast(e.message, true); renderWmFolders(); }
+}
+async function wmDrop(e, addr, target) {
+    const dt = e.dataTransfer;
+    const f = dt.getData('application/x-n8-folder');
+    if (f) {
+        const src = JSON.parse(f);
+        if (src.box !== addr || src.name === target) return;
+        const fl = wmTreeOf(addr), s = fl.find(x => x.name === src.name);
+        if (!s || s.parent === target || (target && wmIsUnder(fl, fl.find(x => x.name === target) || {}, src.name))) return;
+        return wmFolderAct(addr, { action: 'move', folder: src.name, parent: target });
+    }
+    const m = dt.getData('application/x-n8-mail');
+    if (m && target) {
+        const src = JSON.parse(m);
+        if ((src.box || WM.me.address) !== addr || src.folder === target) return toast(wmT('Messages can only be moved within one mailbox'), true);
+        try { await api('POST', '/api/mail/act', { box: src.box, folder: src.folder, uids: src.uids, action: 'move', to: target });
+            WM.checked.clear(); if (src.uids.includes(WM.sel)) { WM.sel = null; wmShowEmpty(); } wmRefresh(); } catch (x) { toast(x.message, true); }
+    }
+}
+async function wmFolderDelete(addr, f) {
+    const inTrash = f.parent && wmTreeOf(addr).some(x => x.role === 'trash' && (f.name.startsWith(x.name + (f.sep || '.'))));
+    const q = inTrash ? wmT('Delete the folder „{n}“ and everything in it for good?') : wmT('Move the folder „{n}“ and everything in it to Deleted items?');
+    if (!confirm(q.replace('{n}', f.label))) return;
+    wmFolderAct(addr, { action: 'delete', folder: f.name });
+}
+function wmFolderContext(e, addr, name) {
+    e.preventDefault();
+    const fl = wmTreeOf(addr), f = fl.find(x => x.name === name); if (!f) return;
+    const r = wmBoxOf(addr).rights || [], w = r.includes('write'), del = r.includes('delete');
+    const own = !f.role;
+    const targets = [{ name: '', label: wmT('Top level'), icon: '⤒' }, ...fl.filter(x => x.name !== name && x.name !== f.parent && !wmIsUnder(fl, x, name) && !x.noselect)
+        .map(x => ({ name: x.name, label: wmPath(x, fl), icon: FOLDER_ICON[x.role] || '📁' }))].filter(x => x.name !== f.parent);
+    N8Ctx.show(e.clientX, e.clientY, [
+        { icon: '📁', label: 'New subfolder', action: () => wmFolderEdit(addr, 'create', name), hidden: !w },
+        { icon: '✏️', label: 'Rename', action: () => wmFolderEdit(addr, 'rename', name), hidden: !own || !(w && del) },
+        { icon: '↗', label: 'Move', hidden: !own || !(w && del), sub: targets.map(t => ({ icon: t.icon, label: t.label, action: () => wmFolderAct(addr, { action: 'move', folder: name, parent: t.name }) })) },
+        { sep: true },
+        { icon: '✓', label: 'Mark all as read', action: () => wmFolderAct(addr, { action: 'read_all', folder: name }), hidden: !w || !f.unseen },
+        { icon: '🧹', label: f.role === 'trash' || f.role === 'junk' ? 'Empty folder' : 'Empty folder (to Deleted items)', hidden: !del || (!f.total && !(f.role === 'trash' && f.children)),
+            action: () => { if (confirm(wmT(f.role === 'trash' || f.role === 'junk' ? 'Delete everything in this folder for good?' : 'Move all messages of this folder to Deleted items?'))) wmFolderAct(addr, { action: 'empty', folder: name }); } },
+        { sep: true },
+        { icon: '🗑️', label: 'Delete folder', action: () => wmFolderDelete(addr, f), hidden: !own || !del },
+    ]);
 }
 function wmBoxContext(e, addr) {
     e.preventDefault();
@@ -206,6 +338,7 @@ function wmBoxContext(e, addr) {
     const canShare = b.type === 'own' || (b.rights || []).includes('manage') || WM.me.admin;
     N8Ctx.show(e.clientX, e.clientY, [
         { icon: '✏️', label: 'New mail from this mailbox', action: () => wmCompose(null, { from: addr }), hidden: !WM.me.send.some(s => s.address === addr) },
+        { icon: '📁', label: 'New folder', action: () => wmFolderEdit(addr, 'create', ''), hidden: !(b.rights || []).includes('write') || !(b.rights || []).includes('read') },
         { icon: '🔑', label: 'Permissions …', action: () => wmShareDialog('box', b.ref, `${b.name} <${b.address}>`), hidden: !canShare },
         { icon: '📅', label: 'Share calendar …', action: () => wmShareDialog('cal', b.ref, `${b.name} <${b.address}>`), hidden: !canShare || !WM.me.dav },
         { icon: '🔄', label: 'Refresh', action: async () => { await wmLoadTree(addr); renderWmFolders(); } },
@@ -236,7 +369,7 @@ function renderWmList() {
         const g = wmGroup(m.date);
         if (g !== last) { h += `<div class="wm-grp">${esc(wmT(g))}</div>`; last = g; }
         const who = sent ? (m.to[0] || '') : (m.from.name || m.from.address);
-        h += `<div class="wm-item ${m.seen ? '' : 'unseen'} ${WM.sel === m.uid ? 'active' : ''} ${m.flagged ? 'flagged' : ''}" data-uid="${m.uid}" tabindex="0">
+        h += `<div class="wm-item ${m.seen ? '' : 'unseen'} ${WM.sel === m.uid ? 'active' : ''} ${m.flagged ? 'flagged' : ''}" data-uid="${m.uid}" tabindex="0" draggable="true">
             <label class="wm-avck">${wmAvatar(sent ? who : m.from.name, sent ? who : m.from.address)}<input type="checkbox" class="wm-ck" data-uid="${m.uid}" ${WM.checked.has(m.uid) ? 'checked' : ''} aria-label="${esc(wmT('Select'))}"></label>
             <div class="wm-who" translate="no">${esc(who)}</div>
             <div class="wm-when">${m.attachment ? '📎 ' : ''}${esc(wmDate(m.date))}</div>
@@ -253,6 +386,11 @@ function renderWmList() {
         it.onclick = e => { if (e.target.closest('.wm-avck')) return; wmOpen(+it.dataset.uid); };
         it.onkeydown = e => { if (e.key === 'Enter') wmOpen(+it.dataset.uid); if (e.key === 'Delete' && wmCan('delete')) wmAct('delete', [+it.dataset.uid]); };
         it.oncontextmenu = e => wmListContext(e, +it.dataset.uid);
+        it.ondragstart = e => {                          // 📂 2.68: drag messages onto a folder of the tree
+            const u = +it.dataset.uid, uids = WM.checked.has(u) ? [...WM.checked] : [u];
+            e.dataTransfer.setData('application/x-n8-mail', JSON.stringify({ box: WM.box, folder: WM.folder, uids }));
+            e.dataTransfer.effectAllowed = 'move';
+        };
     });
     $('wmItems').querySelectorAll('.wm-ck').forEach(c => c.onchange = () => { c.checked ? WM.checked.add(+c.dataset.uid) : WM.checked.delete(+c.dataset.uid); renderWmBulk(); renderWmRibbon(); });
     $('wmItems').classList.toggle('checking', WM.checked.size > 0);
@@ -277,7 +415,7 @@ async function wmAct(action, uids) {
 }
 function wmMoveMenu(x, y, uids) {
     if (!uids.length) return;
-    N8Ctx.show(x, y, wmFolders().filter(f => f.name !== WM.folder).map(f => ({ icon: FOLDER_ICON[f.role] || '📁', label: wmFolderLabel(f),
+    N8Ctx.show(x, y, wmFolders().filter(f => f.name !== WM.folder && !f.noselect).map(f => ({ icon: FOLDER_ICON[f.role] || '📁', label: wmPath(f),
         action: async () => { try { await api('POST', '/api/mail/act', { box: WM.box, folder: WM.folder, uids, action: 'move', to: f.name }); WM.checked.clear(); if (uids.includes(WM.sel)) { WM.sel = null; wmShowEmpty(); } wmRefresh(); } catch (e) { toast(e.message, true); } } })));
 }
 
@@ -532,7 +670,8 @@ async function wmRules() {
     let d; try { d = await api('GET', '/api/mail/rules'); } catch (e) { return toast(e.message, true); }
     let L = d.items.map(r => JSON.parse(JSON.stringify(r))), cur = L.length ? 0 : -1;
     const folders = wmFolders().map(f => f.name);
-    const fopts = v => [...new Set([...folders, ...(v ? [v] : [])])].map(n => `<option ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const flabel = n => { const f = wmFolders().find(x => x.name === n); return f ? wmPath(f) : n; };
+    const fopts = v => [...new Set([...folders, ...(v ? [v] : [])])].map(n => `<option value="${esc(n)}" ${n === v ? 'selected' : ''}>${esc(flabel(n))}</option>`).join('');
     const opts = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(wmT(t))}</option>`).join('');
     const cond = (c, i) => `<div class="wm-rc" data-i="${i}"><select class="rcF">${opts(WM_RF, c.field)}</select>
         <input type="text" class="rcH" placeholder="X-Header" value="${esc(c.header || '')}" ${c.field === 'header' ? '' : 'hidden'}>
@@ -598,7 +737,7 @@ function wmListContext(e, uid) {
         { sep: true },
         it.seen ? { icon: '●', label: 'Mark as unread', action: () => wmAct('unseen', uids), hidden: !w } : { icon: '✓', label: 'Mark as read', action: () => wmAct('seen', uids), hidden: !w },
         it.flagged ? { icon: '☆', label: 'Remove star', action: () => wmAct('unflag', uids), hidden: !w } : { icon: '⭐', label: 'Star', action: () => wmAct('flag', uids), hidden: !w },
-        { icon: '📁', label: 'Move to', hidden: !(w && del), sub: wmFolders().filter(f => f.name !== WM.folder).map(f => ({ icon: FOLDER_ICON[f.role] || '📁', label: wmFolderLabel(f),
+        { icon: '📁', label: 'Move to', hidden: !(w && del), sub: wmFolders().filter(f => f.name !== WM.folder && !f.noselect).map(f => ({ icon: FOLDER_ICON[f.role] || '📁', label: wmPath(f),
             action: async () => { try { await api('POST', '/api/mail/act', { box: WM.box, folder: WM.folder, uids, action: 'move', to: f.name }); WM.checked.clear(); if (uids.includes(WM.sel)) { WM.sel = null; wmShowEmpty(); } wmRefresh(); } catch (x) { toast(x.message, true); } } })) },
         role === 'junk' ? { icon: '📥', label: 'Not spam', action: () => wmAct('inbox', uids), hidden: !(w && del) } : { icon: '🚫', label: 'Spam', action: () => wmAct('spam', uids), hidden: !(w && del) },
         { sep: true },

@@ -161,6 +161,31 @@ def rules_set(db, user_id: int, items: List[Dict[str, Any]]) -> List[Dict[str, A
 
 
 # ---------------------------------------------------------------- for the mail server (spec of mailctl.py)
+def folder_renamed(db, user_id: int, old: str, new: str, sep: str = ".") -> int:
+    """📂 2.68: a folder was renamed or moved – rules that move or copy into it (or into a folder in it) follow, like in
+    Exchange. ``new`` "" = the folder is gone: those actions stay and point at the old name (Sieve creates it again)."""
+    if not new:
+        return 0
+    n = 0
+    st = []
+    for r in db.q("SELECT id, actions FROM mail_rules WHERE user_id=?", (user_id,)):
+        try:
+            acts = json.loads(r["actions"] or "[]")
+        except ValueError:
+            continue
+        hit = False
+        for a in acts:
+            arg = a.get("arg") if a.get("type") in ("move", "copy") else None
+            if arg and (arg == old or arg.startswith(old + sep)):
+                a["arg"], hit = new + arg[len(old):], True
+        if hit:
+            n += 1
+            st.append(("UPDATE mail_rules SET actions=?, updated_at=? WHERE id=?", (json.dumps(acts, ensure_ascii=False), time.time(), r["id"])))
+    if st:
+        db.tx(st)
+    return n
+
+
 def _contacts(data: Optional[Path], username: str, limit: int = 2000) -> List[str]:
     """Addresses of the own address books (Radicale) – „external: only my contacts“."""
     if data is None:

@@ -69,7 +69,7 @@ def test_portal_domain_shows_portal(client):
     assert client.A.ctx.settings.get("portal.domain") == "news.example.org"
     d = client.get("/api/admin/domains").json()
     assert [(s["domain"], s["target"]) for s in d["sites"]] == [("frn.example.org", "live"), ("news.example.org", "portal")]
-    assert d["add"]["allowed"] and [t["id"] for t in d["add"]["targets"]] == ["live", "portal"]
+    assert d["add"]["allowed"] and [t["id"] for t in d["add"]["targets"]] == ["live", "portal", "n8m"]
     assert 'portal.js' in client.get("/", headers={"host": "news.example.org"}).text
     assert 'portal.js' not in client.get("/", headers={"host": "frn.example.org"}).text
     assert client.get("/api/info", headers={"host": "frn.example.org"}).json()["portal"]["url"] == "http://news.example.org/"

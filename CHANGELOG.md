@@ -2,6 +2,57 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.68.0 – 2026-12-02
+
+### 📂 N8-Mail: Ordner wie bei Exchange – und 🪟 N8M, der Web-Client im Stil von Outlook im Web
+
+**Ordner auf der obersten Ebene, Unterordner überall**
+- Der Webmailer zeigt die Ordner jetzt als **echten Baum** wie Outlook: Posteingang, Entwürfe, Gesendet, Papierkorb, Spam, danach die
+  **eigenen Ordner auf der obersten Ebene** (alphabetisch, Umlaute richtig einsortiert), Unterordner eingerückt mit ▾/▸ zum Zuklappen.
+  Ordnernamen mit Umlauten werden lesbar angezeigt (bisher IMAP-Kodierung wie `&ANw-bungen`).
+- **＋ Neuer Ordner** (unter dem Baum, neben dem Postfachnamen oder per Rechtsklick aufs Postfach) legt Ordner **neben dem Posteingang** an –
+  nicht mehr nur darunter. Der Name wird direkt im Baum getippt (Enter speichert, Esc bricht ab).
+- **Rechtsklick auf einen Ordner:** *Neuer Unterordner* (unter jedem Ordner), *Umbenennen*, *Verschieben ›* (oberste Ebene oder unter
+  einen anderen Ordner, mit Pfad), *Alle als gelesen markieren*, *Ordner leeren*, *Ordner löschen*.
+- **Löschen wie bei Exchange:** ein Ordner wandert mit allem Inhalt in den **Papierkorb** (bei gleichem Namen mit „(2)“); dort gelöscht ist
+  er endgültig weg. *Ordner leeren* löscht in Papierkorb und Spam endgültig (im Papierkorb auch die Ordner darin), sonst wandern die Mails
+  in den Papierkorb.
+- **Ziehen & Ablegen:** Ordner auf Ordner = Unterordner, Ordner auf den Postfachnamen = oberste Ebene; Mails (auch mehrere angekreuzte)
+  lassen sich auf einen Ordner ziehen.
+- **Regeln ziehen mit:** Regeln, die in einen umbenannten oder verschobenen Ordner (oder einen Unterordner davon) verschieben oder kopieren,
+  zeigen danach auf den neuen Namen. **ActiveSync-Handys behalten die Ordner-IDs** (auch der Unterordner) – kein doppeltes Laden.
+- „Verschieben“ im Menüband, im Rechtsklickmenü der Mails und in den Regeln zeigt die Ordner mit Pfad (*Vereine / DARC*).
+- Standardordner bleiben geschützt; Rechte in freigegebenen Postfächern: anlegen mit **Ändern**, umbenennen/verschieben mit **Ändern +
+  Löschen**, löschen/leeren mit **Löschen**.
+- **Mailserver:** Der Dovecot-Namensraum `inbox` steht jetzt ausdrücklich auf `inbox = yes` und leeres `prefix` (2.3 und 2.4) –
+  Mailprogramme, iPhone, ActiveSync und EWS legen Ordner damit auf der obersten Ebene an. Einmal **📮 Mailserver → Anwenden**.
+- Neuer Endpunkt `POST /api/mail/folder` (`create`, `rename`, `move`, `delete`, `empty`, `read_all`); `GET /api/mail/me` und
+  `/api/mail/folders` liefern je Ordner zusätzlich `label`, `parent`, `depth`, `path`, `children`, `sep`, `noselect`.
+- Behoben: Die leere Leiste „Automatische Antworten“ war im Ordnerbereich als graue Fläche zu sehen; der Speicherbalken war im hellen Modus
+  unsichtbar.
+
+**🪟 N8M – N8-Mail als eigener Web-Client**
+- Neue Seite **`/n8m`** (und **`/owa`** als Weiterleitung): N8-Mail im ganzen Fenster, aufgebaut wie **Outlook im Web** – Kopfleiste in
+  N8-Blau mit ▦ App-Starter, N8-Mail-Logo und „N8M“, großer Suche in der Mitte, 🏖️ automatische Antworten, 🌙/☀️ hell/dunkel,
+  ⚙️ Einstellungen (Abwesenheit, Regeln, Signaturen, Handy & Outlook, Sicherheit & Anmeldung), Sprache und Kürzel mit Konto-Menü.
+- Darunter **App-Leiste, Menüband, Ordnerbaum, Liste und Lesebereich als helle Karten** auf grauem Grund; **dunkler Modus** im
+  N8-Nachtlook auf Knopfdruck. Tastatur: **/** Suche, **N** neue Mail.
+- **Eigene Domain:** neues Ziel **✉️ N8M Web-Client** unter 🔒 Domains & HTTPS; Namen mit `n8m.`, `webmail.` oder `owa.` zeigen N8M von
+  selbst – auch ohne Portal-Seite. Seitenstatistik zählt N8M als Bereich *Mail*.
+- **Anmeldung** mit dem N8-Anmeldefenster (Mailadresse oder Benutzername, zweiter Faktor, Passkeys) und N8-Mail-Logo; läuft die Sitzung
+  ab, erscheint es wieder, ohne dass N8M neu lädt.
+- **Handy:** ☰ öffnet den Ordnerbaum als Schublade, die Suche bleibt in der Kopfleiste.
+- Eigenes Manifest `/n8m.webmanifest` („N8M“, N8-Mail-Icon-Set) für *Zum Home-Bildschirm*.
+- Im Webmailer des Dashboards öffnet **🪟 N8M** in der App-Leiste den Web-Client.
+
+**Sonstiges**
+- Neue Texte auf Deutsch (Ordnerverwaltung, N8M).
+- Master → Backup: keine neuen Tabellen oder Einstellungen; die Ordner liegen im Postfach, die Regeln in `mail_rules` (wie bisher abgeglichen).
+- Doku: [E-Mail](docs/de/email.md) – neue Abschnitte *Ordner wie bei Exchange* und *N8M – der Web-Client* mit Screenshots;
+  [Admin-Portal](docs/de/adminbereich.md) – Ziel *N8M Web-Client* für Domains.
+- Tests: `tests/test_mail_folders.py` (Baum und Reihenfolge, Namen, oberste Ebene und Unterordner, umbenennen/verschieben/löschen/leeren,
+  Regeln und ActiveSync-IDs ziehen mit, Rechte im freigegebenen Postfach, Dovecot-Namensraum, Seiten `/n8m`, `/owa`, Domain-Ziel).
+
 ## 2.67.0 – 2026-12-01
 
 ### 🗞️ News-Übersicht wie eine Tageszeitung – und schlankere Grafiken

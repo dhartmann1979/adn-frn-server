@@ -554,6 +554,19 @@ def folder_id(imap_name: str) -> str:
     return "m" + hashlib.sha1(imap_name.encode("utf-8")).hexdigest()[:12]
 
 
+def fmap_renamed(db, username: str, pairs: List[Tuple[str, str]]) -> None:
+    """📂 2.68: folders were renamed or moved outside ActiveSync (N8M) – ``pairs`` (old IMAP name, new IMAP name) for the
+    folder and each of its sub-folders. They keep their server ids, so phones see a renamed folder, not a deleted and a new one."""
+    key = f"eas.fmap.{username}"
+    try:
+        m = json.loads(db.kv_get(key) or "{}")
+    except ValueError:
+        m = {}
+    for old, new in pairs:
+        m[new] = m.pop(old, None) or folder_id(old)
+    db.kv_set(key, json.dumps(m))
+
+
 def sid_of(href: str) -> str:
     return "i" + hashlib.sha1(href.encode("utf-8")).hexdigest()[:20]
 

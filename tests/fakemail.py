@@ -43,12 +43,38 @@ class FakeBox(webmail.Box):
     def __exit__(self, *a):
         pass
 
-    def folders(self):
+    # 📂 2.68: the IMAP primitives of the folder management (Dovecot Maildir++: separator ".")
+    def _list_raw(self):
         roles = {"INBOX": "inbox", "Drafts": "drafts", "Sent": "sent", "Junk": "junk", "Trash": "trash"}
-        order = {"inbox": 0, "drafts": 1, "sent": 2, "junk": 3, "trash": 4, "": 5}
-        out = [{"name": n, "role": roles.get(n, ""), "total": len(f), "unseen": sum(1 for m in f.values() if "\\Seen" not in m["flags"])}
-               for n, f in box(self.address).items()]
-        return sorted(out, key=lambda f: (order[f["role"]], f["name"].lower()))
+        return [{"name": n, "sep": ".", "role": roles.get(n, ""), "noselect": False} for n in box(self.address)]
+
+    def _counts(self, name):
+        f = box(self.address).get(name, {})
+        return len(f), sum(1 for m in f.values() if "\\Seen" not in m["flags"])
+
+    def _create(self, name):
+        box(self.address)[name] = {}
+        LOG.append((self.address, "create", name))
+
+    def _rename(self, old, new):
+        b = box(self.address)
+        for n in [n for n in b if n == old or n.startswith(old + ".")]:
+            b[new + n[len(old):]] = b.pop(n)
+        LOG.append((self.address, "rename", old, new))
+
+    def _delete(self, name):
+        box(self.address).pop(name, None)
+        LOG.append((self.address, "delete_folder", name))
+
+    def _uids(self, folder):
+        if folder not in box(self.address):
+            raise webmail.MailboxError("Folder not found")
+        return sorted(box(self.address)[folder])
+
+    def _purge(self, folder):
+        n = len(self._uids(folder))
+        box(self.address)[folder].clear()
+        return n
 
     def quota(self):
         return {"used_kb": 1840, "limit_kb": 2048 * 1024}

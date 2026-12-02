@@ -15,6 +15,7 @@ import re
 import smtplib
 import ssl
 import time
+import unicodedata
 from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.utils import formataddr, getaddresses, make_msgid, parsedate_to_datetime
@@ -52,6 +53,68 @@ def _q(folder: str) -> str:
     return '"' + folder + '"'
 
 
+from .eas import utf7_decode, utf7_encode  # noqa: E402 – modified UTF-7 of the IMAP folder names
+
+ROLE_ORDER = {"inbox": 0, "drafts": 1, "sent": 2, "trash": 3, "junk": 4, "": 9}
+NAME_BAD = re.compile(r'[\x00-\x1f\x7f"\\*%]')
+
+
+def check_folder_name(name: Any, sep: str) -> str:
+    """📂 2.68: a folder name as the user typed it – readable text, no separator, no IMAP wildcards."""
+    n = re.sub(r"\s+", " ", str(name or "")).strip()
+    if not n:
+        raise MailboxError("Enter a folder name")
+    if len(n) > 80:
+        raise MailboxError("The folder name is too long (80 characters at most)")
+    if NAME_BAD.search(n) or (sep and sep in n) or "/" in n:
+        raise MailboxError("These characters are not allowed in a folder name: . / \\ \" * %")
+    if n in (".", ".."):
+        raise MailboxError("Enter a folder name")
+    return n
+
+
+def _sortkey(s: str) -> str:
+    """„Übungen“ next to „Ubungen“, not after „Z“."""
+    return "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
+
+
+def folder_tree(raw: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """IMAP folders → the tree in the order of Outlook: inbox, drafts, sent, deleted items, junk, then the own folders
+    (alphabetically); every sub-folder right under its parent. Adds label, parent, depth and path (readable)."""
+    names = {f["name"] for f in raw}
+    for f in raw:
+        sep, name = f.get("sep") or "", f["name"]
+        parent, leaf = "", name
+        if sep and sep in name and f.get("role") != "inbox":
+            head, _, tail = name.rpartition(sep)
+            if head in names:
+                parent, leaf = head, tail
+            else:                                       # parent not listed (no rights, \NonExistent) – hang it on the next one up
+                parts = name.split(sep)
+                for i in range(len(parts) - 1, 0, -1):
+                    if sep.join(parts[:i]) in names:
+                        parent, leaf = sep.join(parts[:i]), sep.join(parts[i:])
+                        break
+        f["parent"], f["label"] = parent, utf7_decode(leaf)
+    kids: Dict[str, List[Dict[str, Any]]] = {}
+    for f in raw:
+        kids.setdefault(f["parent"], []).append(f)
+    out: List[Dict[str, Any]] = []
+
+    def walk(parent: str, depth: int, path: str) -> None:
+        items = kids.get(parent, [])
+        items.sort(key=lambda f: (ROLE_ORDER.get(f.get("role", ""), 9) if depth == 0 else 9, _sortkey(f["label"])))
+        for f in items:
+            f["depth"], f["path"] = depth, (path + " / " if path else "") + f["label"]
+            f["children"] = len(kids.get(f["name"], []))
+            out.append(f)
+            walk(f["name"], depth + 1, f["path"])
+    walk("", 0, "")
+    seen = {id(f) for f in out}
+    out.extend(f for f in raw if id(f) not in seen)      # cycles cannot happen, but never lose a folder
+    return out
+
+
 class Box:
     def __init__(self, address: str, secret: str):
         self.address = address
@@ -71,28 +134,186 @@ class Box:
             pass
 
     # ------------------------------------------------------------ folders
-    def folders(self) -> List[Dict[str, Any]]:
-        typ, data = self.imap.list()
+    def _list_raw(self) -> List[Dict[str, Any]]:
+        """Every IMAP folder: {name (IMAP, modified UTF-7), sep, role, noselect}."""
+        typ, data = self.imap.list('""', "*")
         out = []
-        for raw in data or []:
-            line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
-            m = re.match(r'\((?P<flags>[^)]*)\) "(?P<sep>[^"]*)" (?P<name>.+)$', line)
-            if not m:
+        items = list(data or [])
+        i = 0
+        while i < len(items):
+            raw = items[i]
+            i += 1
+            if raw is None:
                 continue
-            name = m.group("name").strip().strip('"')
+            if isinstance(raw, tuple):                   # a name sent as a literal {n}
+                line, name = raw[0].decode("utf-8", "replace"), raw[1].decode("utf-8", "replace")
+                m = re.match(r'\((?P<flags>[^)]*)\) (?P<sep>"[^"]*"|NIL)', line)
+            else:
+                line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+                m = re.match(r'\((?P<flags>[^)]*)\) (?P<sep>"[^"]*"|NIL) (?P<name>.+)$', line)
+                name = m.group("name").strip() if m else ""
+                if name.startswith('"') and name.endswith('"'):
+                    name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+            if not m or not name:
+                continue
             flags = m.group("flags")
+            if "\\NonExistent" in flags:
+                continue
+            sep = m.group("sep").strip('"') if m.group("sep") != "NIL" else ""
             role = "inbox" if name.upper() == "INBOX" else next((v.lower() for k, v in SPECIAL.items() if k in flags), "")
-            unseen, total = 0, 0
-            try:
-                typ, st = self.imap.status(_q(name), "(MESSAGES UNSEEN)")
-                s = st[0].decode() if st and st[0] else ""
-                total = int((re.search(r"MESSAGES (\d+)", s) or [0, 0])[1])
-                unseen = int((re.search(r"UNSEEN (\d+)", s) or [0, 0])[1])
-            except Exception:  # noqa: BLE001
-                pass
-            out.append({"name": name, "role": role, "unseen": unseen, "total": total})
-        order = {"inbox": 0, "drafts": 1, "sent": 2, "junk": 3, "trash": 4, "": 5}
-        return sorted(out, key=lambda f: (order.get(f["role"], 5), f["name"].lower()))
+            out.append({"name": name, "sep": sep, "role": role, "noselect": "\\Noselect" in flags})
+        return out
+
+    def _counts(self, name: str) -> Tuple[int, int]:
+        try:
+            typ, st = self.imap.status(_q(name), "(MESSAGES UNSEEN)")
+            s = st[0].decode() if st and st[0] else ""
+            return int((re.search(r"MESSAGES (\d+)", s) or [0, 0])[1]), int((re.search(r"UNSEEN (\d+)", s) or [0, 0])[1])
+        except Exception:  # noqa: BLE001
+            return 0, 0
+
+    def folders(self) -> List[Dict[str, Any]]:
+        """📂 2.68: the folder tree like Exchange – top-level folders next to the inbox, sub-folders anywhere.
+        Every folder: name (IMAP), label (its own name, readable), parent (IMAP name or ""), depth, sep, role, unseen, total."""
+        raw = self._list_raw()
+        for f in raw:
+            f["total"], f["unseen"] = (0, 0) if f["noselect"] else self._counts(f["name"])
+        return folder_tree(raw)
+
+    def sep(self) -> str:
+        return next((f["sep"] for f in self._list_raw() if f["sep"]), ".")
+
+    # IMAP primitives – the fake mailbox of the tests replaces only these
+    def _imap_ok(self, res, what: str) -> None:
+        typ, data = res
+        if typ != "OK":
+            msg = b" ".join(x for x in (data or []) if isinstance(x, bytes)).decode("utf-8", "replace")
+            raise MailboxError(f"{what} failed: {msg or typ}")
+
+    def _create(self, name: str) -> None:
+        self._imap_ok(self.imap.create(_q(name)), "Create folder")
+        self.imap.subscribe(_q(name))
+
+    def _rename(self, old: str, new: str) -> None:
+        self._imap_ok(self.imap.rename(_q(old), _q(new)), "Rename folder")
+        try:
+            self.imap.unsubscribe(_q(old))
+        except Exception:  # noqa: BLE001
+            pass
+        self.imap.subscribe(_q(new))
+
+    def _delete(self, name: str) -> None:
+        try:
+            self.imap.unselect() if hasattr(self.imap, "unselect") else None
+        except Exception:  # noqa: BLE001
+            pass
+        self._imap_ok(self.imap.delete(_q(name)), "Delete folder")
+        try:
+            self.imap.unsubscribe(_q(name))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _uids(self, folder: str) -> List[int]:
+        typ, _ = self.imap.select(_q(folder))
+        if typ != "OK":
+            raise MailboxError("Folder not found")
+        typ, data = self.imap.uid("SEARCH", None, "ALL")
+        return [int(x) for x in (data[0] or b"").split()] if typ == "OK" else []
+
+    def _purge(self, folder: str) -> int:
+        uids = self._uids(folder)
+        if uids:
+            self.imap.uid("STORE", ",".join(map(str, uids)), "+FLAGS", "(\\Deleted)")
+            self.imap.expunge()
+        return len(uids)
+
+    # 📂 2.68: folder management like Exchange / Outlook on the web
+    def create_folder(self, parent: str, name: str) -> Dict[str, Any]:
+        """A new folder – ``parent`` "" puts it on the top level (next to the inbox), else below that folder."""
+        fl = {f["name"]: f for f in self._list_raw()}
+        sep = next((f["sep"] for f in fl.values() if f["sep"]), ".")
+        name = check_folder_name(name, sep)
+        if parent and parent not in fl:
+            raise MailboxError("Folder not found")
+        new = (parent + sep if parent else "") + utf7_encode(name)
+        if not parent and name.upper() == "INBOX":
+            raise MailboxError("This name is reserved")
+        if any(n.lower() == new.lower() for n in fl):
+            raise MailboxError("A folder with this name already exists")
+        self._create(new)
+        return {"name": new, "label": name, "parent": parent}
+
+    def rename_folder(self, folder: str, name: Optional[str] = None, parent: Optional[str] = None) -> Dict[str, Any]:
+        """Rename and/or move a folder (with its sub-folders). ``parent`` "" = top level, None = stays where it is."""
+        fl = {f["name"]: f for f in self._list_raw()}
+        f = fl.get(folder)
+        if not f:
+            raise MailboxError("Folder not found")
+        if f["role"]:
+            raise MailboxError("Standard folders cannot be renamed or moved")
+        sep = f["sep"] or next((x["sep"] for x in fl.values() if x["sep"]), ".")
+        cur_parent, _, leaf = folder.rpartition(sep) if sep and sep in folder else ("", "", folder)
+        label = check_folder_name(name, sep) if name is not None else utf7_decode(leaf)
+        to_parent = cur_parent if parent is None else parent
+        if to_parent and to_parent not in fl:
+            raise MailboxError("Folder not found")
+        if to_parent == folder or to_parent.startswith(folder + sep):
+            raise MailboxError("A folder cannot be moved into itself")
+        new = (to_parent + sep if to_parent else "") + utf7_encode(label)
+        if new == folder:
+            return {"name": folder, "old": folder, "label": label, "parent": to_parent}
+        if not to_parent and label.upper() == "INBOX":
+            raise MailboxError("This name is reserved")
+        if any(n.lower() == new.lower() for n in fl if n != folder):
+            raise MailboxError("A folder with this name already exists")
+        self._rename(folder, new)
+        return {"name": new, "old": folder, "label": label, "parent": to_parent}
+
+    def delete_folder(self, folder: str) -> Dict[str, Any]:
+        """Like Exchange: a folder goes into „Deleted items“ (with everything in it); there it is deleted for good."""
+        fl = {f["name"]: f for f in self._list_raw()}
+        f = fl.get(folder)
+        if not f:
+            raise MailboxError("Folder not found")
+        if f["role"]:
+            raise MailboxError("Standard folders cannot be deleted")
+        sep = f["sep"] or "."
+        trash = next((x["name"] for x in fl.values() if x["role"] == "trash"), "")
+        if trash and not folder.startswith(trash + sep):
+            leaf = folder.rpartition(sep)[2] if sep in folder else folder
+            new, n = trash + sep + leaf, 2
+            while any(x.lower() == new.lower() for x in fl):
+                new, n = f"{trash}{sep}{leaf} ({n})", n + 1
+            self._rename(folder, new)
+            return {"result": "trash", "name": new, "old": folder}
+        for sub in sorted((x for x in fl if x == folder or x.startswith(folder + sep)), key=lambda x: -x.count(sep)):
+            self._delete(sub)
+        return {"result": "deleted", "old": folder}
+
+    def empty_folder(self, folder: str) -> Dict[str, Any]:
+        """„Empty folder“: in „Deleted items“ and „Junk“ everything is deleted for good (in the deleted items also the folders
+        in it), anywhere else the messages go into „Deleted items“."""
+        fl = {f["name"]: f for f in self._list_raw()}
+        f = fl.get(folder)
+        if not f:
+            raise MailboxError("Folder not found")
+        sep = f["sep"] or "."
+        if f["role"] in ("trash", "junk"):
+            n = self._purge(folder)
+            if f["role"] == "trash":
+                for sub in sorted((x for x in fl if x.startswith(folder + sep)), key=lambda x: -x.count(sep)):
+                    self._delete(sub)
+            return {"result": "deleted", "count": n}
+        uids = self._uids(folder)
+        if uids:
+            self.move(folder, uids, self.role_folder("trash"))
+        return {"result": "trash", "count": len(uids)}
+
+    def read_all(self, folder: str) -> int:
+        uids = self._uids(folder)
+        if uids:
+            self.flags(folder, uids, ["seen"], [])
+        return len(uids)
 
     def quota(self) -> Optional[Dict[str, int]]:
         try:
@@ -107,7 +328,7 @@ class Box:
         return None
 
     def role_folder(self, role: str) -> str:
-        for f in self.folders():
+        for f in self._list_raw():
             if f["role"] == role:
                 return f["name"]
         return {"sent": "Sent", "trash": "Trash", "drafts": "Drafts", "junk": "Junk"}.get(role, "INBOX")

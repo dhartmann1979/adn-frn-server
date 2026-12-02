@@ -297,3 +297,31 @@ html[data-theme-mode="light"] .wm-lfilter button.on { background: rgba(0, 0, 0, 
 .wm-rc select, .wm-ra select { width: auto; max-width: 220px; }
 .wm-rc .rcV, .wm-ra input { flex: 1 1 160px; min-width: 0; }
 .wm-rc .rcH { width: 130px; }
+/* 📂 2.68: folder tree like Exchange – top level next to the inbox, sub-folders, inline create/rename, drag & drop */
+.wm-boxhw { display: flex; align-items: center; gap: 2px; }
+.wm-boxhw .wm-boxh { flex: 1; min-width: 0; }
+.wm-fadd { flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); font: inherit; font-size: 16px;
+    cursor: pointer; opacity: 0; transition: opacity .15s; }
+.wm-boxg:hover .wm-fadd, .wm-fadd:focus-visible { opacity: 1; } .wm-fadd:hover { background: rgba(255, 255, 255, .08); color: var(--accent); }
+.wm-boxf { padding-left: 4px; }
+.wm-frow { display: flex; align-items: center; padding-left: calc(var(--d, 0) * 16px); min-width: 0; }
+.wm-frow .wm-folder { flex: 1; min-width: 0; }
+.wm-ftw { flex: none; width: 18px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-dim); font-size: 10px;
+    cursor: pointer; border-radius: 6px; padding: 0; }
+button.wm-ftw:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+.wm-fname { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wm-fic { flex: none; width: 18px; text-align: center; }
+.wm-flbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wm-folder.nosel { opacity: .6; cursor: default; }
+.wm-folder.drop, .wm-boxh.drop { background: var(--theme-accent-soft, rgba(90, 200, 250, .18)); box-shadow: inset 0 0 0 2px var(--accent); }
+.wm-fnew { gap: 8px; padding-top: 2px; padding-bottom: 2px; }
+.wm-fin { flex: 1; min-width: 0; font: inherit; font-size: 13.5px; padding: 5px 8px !important; border-radius: 6px; border: 1px solid var(--accent) !important;
+    background: var(--theme-input-bg, rgba(0, 0, 0, .28)); color: var(--text); outline: none; box-shadow: 0 0 0 3px var(--theme-accent-shadow, rgba(90, 200, 250, .16)); }
+.wm-fnewlink { align-self: flex-start; margin: 4px 0 2px 22px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 650;
+    cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.wm-fnewlink:hover { background: var(--theme-accent-soft, rgba(90, 200, 250, .14)); }
+.wm-folder .cnt.dim { color: var(--text-dim); font-weight: 600; }
+.wm-item[draggable="true"] { -webkit-user-drag: element; }
+html[data-theme-mode="light"] .wm-fadd:hover, html[data-theme-mode="light"] button.wm-ftw:hover { background: rgba(0, 0, 0, .05); }
+.wm-oofbar[hidden] { display: none !important; }
+html[data-theme-mode="light"] .wm-qbar { background: rgba(0, 0, 0, .08); }
