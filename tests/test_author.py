@@ -101,6 +101,8 @@ def test_downloads_link_default_file_and_visibility(client):
     client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H)
     client.post("/api/admin/downloads", json={"id": f["id"], "published": True, "title": "Handbuch"}, headers=H)
     client.post("/api/auth/logout", json={}, headers=H)
+    assert client.get(f"/dl/{f['id']}", follow_redirects=False).status_code == 303   # 2.69: files only with an account (not counted)
+    client.A.ctx.settings.update({"downloads.login_for_files": False})                  # switched off: for everybody
     g = client.get(f"/dl/{f['id']}")
     assert g.content == b"%PDF-1.7 hallo" and "attachment" in g.headers["content-disposition"] and g.headers["x-content-type-options"] == "nosniff"
     client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H)

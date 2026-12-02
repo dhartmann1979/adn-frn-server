@@ -17,17 +17,24 @@ Once a week (``run``, planned with ``due``) – the night from Saturday to Sunda
     4. **optimize** – ``ANALYZE`` (with ``analysis_limit``, fast on big tables) and ``PRAGMA optimize``;
     5. **checkpoint** – ``PRAGMA wal_checkpoint(TRUNCATE)``: everything from the ``-wal`` file into the database, ``-wal`` back to 0.
 
+1.1: ``Weekly`` – for systems without a scheduler of their own (HBlink4, Crosslink, Gateway, Hotspot): one background thread
+checks every hour, opens each database file with its own connection and runs the maintenance; the result is kept in a small
+JSON file next to the databases (``status()`` for the admin page).
+
 The result (sizes before/after, what was done, how long it took, errors) is a dict that the application keeps (e.g. in its
 ``kv`` table) and shows. ``run`` never raises.
 """
 from __future__ import annotations
 
+import json
 import shutil
+import sqlite3
+import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Union
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 WEEK = 7 * 86400
 WAL_LIMIT = 64 * 1024 * 1024
 ANALYSIS_LIMIT = 1000
@@ -194,3 +201,126 @@ def run(con, db_path: Optional[Path] = None, lock=None, purge: Optional[Callable
         say(f"database maintenance: {e}")
     res["duration"] = round(time.time() - t0, 3)
     return res
+
+
+class Weekly:
+    """Weekly maintenance of plain SQLite files, with its own thread (1.1).
+
+        maint = Weekly(lambda: [aprs_path, (db.path, db.conn, db.lock)], state_path, log=log.warning)
+        maint.start()          # once at the start of the service
+        maint.status()         # {"last": …, "next": …, "dbs": […]}
+        maint.run_all("admin") # by hand
+    """
+
+    def __init__(self, dbs: Union[Callable[[], Iterable[Any]], Iterable[Any]], state_file: Any, *, weekday: int = 6, hour: int = 4,
+                 log: Optional[Callable[[str], Any]] = None,
+                 purge: Optional[Callable[[Path, Any], Dict[str, int]]] = None) -> None:
+        self._dbs = dbs if callable(dbs) else (lambda d=list(dbs): d)
+        self.state_file = Path(state_file)
+        self.weekday, self.hour = int(weekday), int(hour)
+        self._log = log or (lambda m: None)
+        self._purge = purge
+        self._run = threading.Lock()
+        self._thread: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+
+    def targets(self) -> List[tuple]:
+        """(path, connection or None, lock or None) – a database the service holds open is maintained over its own
+        connection and lock (also SQLCipher), a plain file over a connection of its own."""
+        out = []
+        for t in self._dbs() or []:
+            p, con, lock = (t + (None, None))[:3] if isinstance(t, tuple) else (t, None, None)
+            if p and Path(p).is_file():
+                out.append((Path(p), con, lock))
+        return out
+
+    def paths(self) -> List[Path]:
+        return [t[0] for t in self.targets()]
+
+    def last(self) -> Optional[Dict[str, Any]]:
+        try:
+            d = json.loads(self.state_file.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _save(self, d: Dict[str, Any]) -> None:
+        try:
+            tmp = self.state_file.with_name(self.state_file.name + ".tmp")
+            tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.state_file)
+        except OSError as e:
+            self._log(f"database maintenance: cannot save {self.state_file}: {e}")
+
+    def run_all(self, actor: str = "auto", vacuum: bool = False) -> Dict[str, Any]:
+        if not self._run.acquire(blocking=False):
+            return {"ok": False, "error": "The maintenance is running already.", "running": True}
+        try:
+            t0 = time.time()
+            out: Dict[str, Any] = {"time": t0, "version": VERSION, "actor": actor, "ok": True, "dbs": {}}
+            for p, shared, lock in self.targets():
+                if shared is not None:
+                    con = shared
+                    try:
+                        if lock is not None:
+                            with lock:
+                                con.commit()           # VACUUM must not run inside an open transaction
+                        else:
+                            con.commit()
+                    except Exception:   # noqa: BLE001
+                        pass
+                else:
+                    try:
+                        con = sqlite3.connect(str(p), timeout=60, isolation_level=None, check_same_thread=False)
+                        con.execute("PRAGMA busy_timeout = 60000")
+                    except sqlite3.Error as e:
+                        out["dbs"][p.name] = {"ok": False, "error": str(e)[:300]}
+                        out["ok"] = False
+                        continue
+                try:
+                    purge = (lambda c=con, q=p: self._purge(q, c)) if self._purge else None
+                    r = run(con, p, lock=lock, purge=purge, vacuum=vacuum, actor=actor, log=self._log)
+                finally:
+                    if shared is None:
+                        con.close()
+                out["dbs"][p.name] = {k: r.get(k) for k in ("ok", "mode", "check", "error", "freed_bytes", "duration", "purged")}
+                out["ok"] = out["ok"] and bool(r.get("ok"))
+            out["freed_bytes"] = sum(int(d.get("freed_bytes") or 0) for d in out["dbs"].values())
+            out["duration"] = round(time.time() - t0, 3)
+            self._save(out)
+            self._log(f"database maintenance: {'ok' if out['ok'] else 'with errors'}, {out['freed_bytes'] // 1024} KB freed, "
+                      f"{out['duration']:.1f} s")
+            return out
+        finally:
+            self._run.release()
+
+    def check(self, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """Runs the maintenance if it is due (called once an hour by the thread)."""
+        if due(self.last(), now, self.weekday, self.hour):
+            return self.run_all("auto")
+        return None
+
+    def status(self) -> Dict[str, Any]:
+        last = self.last()
+        return {"version": VERSION, "last": last, "next": next_run(last, None, self.weekday, self.hour),
+                "dbs": [{"name": p.name, "bytes": _size(p), "wal_bytes": _size(p.with_name(p.name + "-wal"))} for p in self.paths()]}
+
+    def start(self, first_check: float = 300) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+
+        def loop() -> None:
+            if self._stop.wait(first_check):
+                return
+            while True:
+                try:
+                    self.check()
+                except Exception as e:   # noqa: BLE001 – maintenance must never stop the service
+                    self._log(f"database maintenance: {e}")
+                if self._stop.wait(3600):
+                    return
+        self._thread = threading.Thread(target=loop, name="n8-dbmaint", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()

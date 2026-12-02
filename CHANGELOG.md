@@ -53,6 +53,57 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
   auch bei 2FA-Pflicht, Widerruf).
 - Doku: [docs/de/notzugang.md](docs/de/notzugang.md), Verweis in [docs/de/sicherheit.md](docs/de/sicherheit.md).
 
+## 2.70.0 – 2026-12-02
+
+### 🔒 Sicherheit verbessert · Bausteine für alle N8-Systeme
+
+- **EWS:** Eine DTD wird im ganzen Vorspann der SOAP-Anfrage erkannt und abgelehnt, nicht nur in den ersten 4 KB.
+- **N8 DB-Wartung 1.1:** neue Klasse `Weekly` für Systeme ohne eigenen Zeitplan – damit pflegen jetzt auch HBlink4, N8 Hotspot,
+  N8 Crosslink und N8 Gateway ihre SQLite-Datenbank einmal pro Woche (Regel für alle N8-Systeme). Im Portal ändert sich nichts.
+- **N8 Admin-Kit angeglichen:** `scripts/n8-admin.sh` ist wieder in allen N8-Systemen gleich. Die Root-Helfer (Keep-Alive,
+  Absturz-Wächter, Rechte) fassen den Datenordner nur noch mit den Rechten des Dienstes an und folgen keinem Symlink (aus N8 Gateway
+  0.10.1); dazu der Erweiterungspunkt `n8_keepalive_extra` des Hotspots.
+- Doku: *Sicherheit* um „Verbindungen zwischen den N8-Systemen“ mit Übersichtsbild ergänzt (`docs/images/n8-verbindungen.png`).
+- Tests: `tests/test_n8_hardening.py`.
+
+## 2.69.0 – 2026-12-02
+
+### ⬇️ Download-Center: eigener Menüpunkt, besser sortiert, offen für Gäste – Dateien mit Benutzerkonto
+
+**Eigener Menüpunkt im Menüband**
+- Neuer Menüpunkt **⬇️ Downloads** direkt neben 📰 News – auf der Portal-Seite und im Live-Dashboard (dort führt er zur
+  Portal-Domain, `downloads_url` in `/api/info`). Auf `/downloads` ist er der aktive Menüpunkt, der Seitentitel heißt „Downloads – …“,
+  die Überschrift „Neueste News“ verschwindet dort.
+- Der Menüpunkt ist **für alle sichtbar**, auch ohne Anmeldung.
+
+**Gut sortiert: Projekt → Bereich → Version → Plattform**
+- **Alle Dateien einer Version stehen zusammen** (z. B. Windows, macOS und Linux des Image-Builders). Bisher wurde nur die erste Datei
+  der neuesten Version als „neueste“ gezeigt, die übrigen rutschten zu den älteren Versionen. Jede Version hat eine Kopfzeile mit Nummer,
+  *neueste* und Datum; ältere Versionen liegen gesammelt zum Aufklappen darunter.
+- **Plattform je Download**, von selbst erkannt aus Dateiname, Titel und Adresse: 🪟 Windows, 🍎 macOS, 🐧 Linux, 🤖 Android, 📱 iOS,
+  🍓 Einplatinenrechner (`.img`, Raspberry Pi, Orange Pi, Tinkerboard, DietPi …), 🧾 Quellcode (GitHub-Archive), 📄 PDF – als Schild
+  am Download und in dieser Reihenfolge innerhalb einer Version.
+- **🔎 Suche** über Titel, Beschreibung, Version, Dateiname und Plattform, **Sortieren** nach Projekt (Standard), *Neueste zuerst*,
+  *A–Z* oder *Am häufigsten geladen* (merkt sich der Browser) und **Plattform-Knöpfe** zum Filtern.
+- Jede Projektkarte hat ↗ für die eigene Adresse (`/downloads/gateway` …); die neueste Version zeigt zusätzlich das Datum.
+
+**Gäste sehen alles – Datei-Downloads nur mit Benutzerkonto**
+- Ohne Anmeldung ist das ganze Download-Center sichtbar, **Links** (GitHub-Releases, Handbücher …) funktionieren für alle.
+- **Dateien, die auf dem Server liegen**, tragen für Gäste **🔒 Anmelden**; oben steht ein Hinweis mit Knopf *Anmelden*. Der Klick
+  öffnet das Anmeldefenster, danach startet der Download sofort. Gilt auch für den Kasten ⬇️ Downloads am Rand der News.
+- `/dl/<Nummer>` einer Datei leitet Gäste auf `/downloads?login=<Nummer>` (Anmeldefenster öffnet sich von selbst) – die Datei wird
+  nicht ausgeliefert und nicht gezählt. Jedes Benutzerkonto genügt.
+- Neue Einstellung *Portal-Seite → **Downloads: Dateien nur für angemeldete Benutzer*** (`downloads.login_for_files`, Standard an).
+- `GET /api/portal/downloads` liefert zusätzlich `platforms`, `files_locked`, `logged_in`, je Download `platform` und `locked`, je
+  Bereich `versions` (Dateien einer Version zusammen). Die flache Liste `items` bleibt für ältere Seiten und MCP erhalten.
+
+**Übersetzungen, Tests, Doku**
+- Neue Texte in Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Schwedisch und Ungarisch.
+- Tests: Plattform-Erkennung, Versionen zusammen, Gäste (Links frei, Dateien gesperrt, Weiterleitung ohne Zählung), Benutzer ohne
+  Adminrechte, Einstellung aus, Menüpunkt in Portal und Dashboard.
+- Handbuch [docs/de/portal.md](docs/de/portal.md#auf-der-portal-seite) mit neuen Screenshots (Menüband, Download-Center für Gäste,
+  Sortierung, Anmeldefenster, Projekt, Handy).
+
 ## 2.68.0 – 2026-12-02
 
 ### 📂 N8-Mail: Ordner wie bei Exchange – und 🪟 N8M, der Web-Client im Stil von Outlook im Web
