@@ -42,7 +42,7 @@ def test_same_origin():
 
 @pytest.fixture
 def client(app_mod):
-    with TestClient(app_mod.app) as c:
+    with TestClient(app_mod.app, base_url="https://testserver") as c:       # 🔒 2.72: hellos only over HTTPS
         app_mod.ctx.server.feed_main(LOG.splitlines())
         c.A = app_mod
         yield c
@@ -164,3 +164,19 @@ def test_admin_rights_show_at_once(client):
     assert roles()["DL3CCC"] == ""
     srv.feed_main(["2026-11-29 16:02:08,000 INFO  - {Test [DL2BBB, Bernd]}: MCRequest [id=~c002~]"])
     assert next(x for x in srv.rooms["Test"].clients if x.callsign == "DL3CCC").muted
+
+
+def test_hello_only_over_https(client, app_mod):
+    """🔒 2.72: the login ID is the proof – over plain HTTP the portal believes nothing and answers 426."""
+    with TestClient(app_mod.app) as plain:                                   # http://testserver
+        r = plain.post("/api/n8/hello", json=hello(), headers=H)
+        assert r.status_code == 426 and "HTTPS" in r.json()["error"]
+        # a made-up X-Forwarded-Proto from outside does not count (only a proxy on this computer may say so)
+        assert plain.post("/api/n8/hello", json=hello(), headers={**H, "X-Forwarded-Proto": "https"}).status_code == 426
+        assert plain.get("/api/n8/hello").json()["https"] is False
+    assert client.get("/api/n8/hello").json()["https"] is True
+    e = client.get("/api/admin/n8hello")
+    assert e.status_code in (401, 403)                                       # admins only
+    assert app_mod.ctx.n8hello.recent()[0]["status"] == 426
+    assert app_mod.ctx.n8hello.recent()[0]["callsign"] == "DL1AAA"
+    assert any("426" in x["text"] for x in app_mod.ctx.live.events)

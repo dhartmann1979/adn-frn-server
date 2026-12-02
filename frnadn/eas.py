@@ -1353,7 +1353,8 @@ def card_text_eas(app: Node, old: Optional[str]) -> str:
         managed.add("PHOTO")
         data = pic.text if isinstance(pic.text, str) else ""
         if data and re.fullmatch(r"[A-Za-z0-9+/=\s]{8,2000000}", data):
-            lines.append(f"PHOTO;ENCODING=b;TYPE=JPEG:{re.sub(r'\s+', '', data)}")
+            photo = re.sub(r'\s+', '', data)      # Python 3.11: no backslash inside an f-string expression
+            lines.append(f"PHOTO;ENCODING=b;TYPE=JPEG:{photo}")
     from .dav import PRODID
     if not old:
         out = ["BEGIN:VCARD", "VERSION:3.0", f"PRODID:{PRODID}", f"UID:{uuid.uuid4()}"] + lines + ["END:VCARD"]

@@ -2,6 +2,33 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.72.0 – 2026-12-02
+
+### 🔒 N8-Kennung nur noch verschlüsselt – Gegenstück zu N8-Client 1.26.0
+
+**Anlass:** Die Kommunikation zwischen den N8-Systemen soll verschlüsselt sein. Bestandsaufnahme:
+
+| Weg | Stand |
+|---|---|
+| Portal ↔ Portal (Master/Backup `cluster.py`, N8-Feed `n8feed.py`, Push) | HTTPS mit Zertifikatsprüfung **plus** Ende-zu-Ende-Verschlüsselung mit gemeinsamem Schlüssel – unverändert |
+| N8-Client → Portal (`POST /api/n8/hello`: Rufzeichen, **Login-ID**, Raum) | lief bisher auch über **HTTP** (Portal ohne Zertifikat auf `:8080`), der Client fiel auf HTTP zurück → **jetzt nur HTTPS** |
+| N8-Client → Portal (`GET /api/live`, öffentliche Raumübersicht) | Client fragt jetzt nur noch HTTPS |
+| FRN (Anmeldung, Sprache, Chat) | Klartext-TCP, vom FRN-Protokoll vorgegeben – unverändert, sonst bräche jeder FRN-Client |
+
+**Änderungen**
+- `POST /api/n8/hello` nimmt Meldungen **nur über HTTPS** an. Über HTTP: **426 „HTTPS required“** – nichts wird geglaubt, nichts gespeichert,
+  keine Rollen ausgeliefert. Die Login-ID ist der Beweis einer Station; im Klartext hätte sie jeder im selben Netz mitlesen können.
+- Hinter einem Reverse-Proxy **auf diesem Rechner** zählt dessen `X-Forwarded-Proto: https` (gleiche Regel wie bei MCP); von außen
+  mitgeschickt zählt der Kopf nicht – ein gefälschtes `X-Forwarded-Proto` über HTTP wird ebenfalls mit 426 abgelehnt.
+- Abgelehnte Klartext-Meldungen erscheinen mit **Status 426** unter `GET /api/admin/n8hello` und im **Ereignisprotokoll** (einmal in
+  10 Minuten je Station) – so sieht man ältere Clients oder ein Portal ohne Zertifikat.
+- `GET /api/n8/hello` meldet zusätzlich `"https": true|false` – ob die Anfrage als verschlüsselt erkannt wurde.
+- Port 80 leitet weiter mit **308** auf HTTPS um und verarbeitet selbst nichts; ältere N8-Clients (1.23.1–1.24.0) wechseln so auf HTTPS.
+- **Hinweis:** Ein Portal ohne Zertifikat (nur `http://IP:8080`) erkennt N8-Clients nicht mehr – unter *Einstellungen → HTTPS* Let's Encrypt
+  einschalten.
+- Doku: Dashboard → *Rollen und N8-Client*, Übersicht im readme. Test `test_hello_only_over_https`.
+- Nebenbei: `frnadn/eas.py` lief unter **Python 3.11** nicht (Backslash in einem f-String-Ausdruck, seit 2.69 rot in der Prüfung) – behoben.
+
 ## 2.71.0 – 2026-12-02
 
 ### 🆘 Notzugang für alle N8-Systeme – im Portal festlegen, verschlüsselt verteilen, jederzeit widerrufen

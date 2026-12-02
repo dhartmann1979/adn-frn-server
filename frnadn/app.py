@@ -3490,7 +3490,17 @@ async def api_station(call: str, request: Request):
 # ---------------------------------------------------------------- 🌙 2.46: N8-Client stations make themselves known
 @app.post("/api/n8/hello")
 async def api_n8_hello(request: Request):
-    """No portal login: an N8-Client proves itself by being online on the FRN server (callsign, ID, room, address)."""
+    """No portal login: an N8-Client proves itself by being online on the FRN server (callsign, ID, room, address).
+    🔒 2.72: only over HTTPS – the login ID is the proof, it must not travel in clear text (no answer, nothing stored).
+    Behind a reverse proxy on this computer its X-Forwarded-Proto counts; from anywhere else it could be made up."""
+    _, tls, _ = _mcp_net(request)
+    if not tls:
+        try:
+            b = await body(request)
+        except Exception:
+            b = {}
+        ctx.n8hello.refused_plain(b if isinstance(b, dict) else {}, ip_of(request))
+        raise HTTPError(426, "HTTPS required: N8-Client hellos are accepted only encrypted (https://).")
     try:
         return ctx.n8hello.hello(await body(request), ip_of(request))
     except n8hello.HelloError as e:
@@ -3500,7 +3510,7 @@ async def api_n8_hello(request: Request):
 @app.get("/api/n8/hello")
 async def api_n8_hello_probe(request: Request):
     """2.47.1: an N8-Client finds out that this address is the portal of the FRN server (and which version it runs)."""
-    return {"ok": True, "n8hello": 1, "version": __version__}
+    return {"ok": True, "n8hello": 1, "version": __version__, "https": _mcp_net(request)[1]}
 
 
 @app.get("/api/admin/n8hello")
