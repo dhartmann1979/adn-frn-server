@@ -125,3 +125,79 @@ def test_release_sorts_package_and_manual_in(client):
     # downloads_list as a tree
     tr = tool(client, tok, "downloads_list", {"tree": True, "project": "mail"})["structuredContent"]["projects"]
     assert tr[0]["id"] == "mail" and {p["id"] for p in tr[0]["parts"]} == {"software", "docs"}
+
+
+# ---------------------------------------------------------------- 2.69: menu entry, versions together, platforms, files only with an account
+def test_platform_of():
+    pf = lambda n: fdl.platform_of({"filename": n})  # noqa: E731
+    assert pf("N8-Gateway-Image-Builder-Windows-x64.zip") == "windows"
+    assert pf("N8-Gateway-Image-Builder-macOS.zip") == "macos"
+    assert pf("N8-Gateway-Image-Builder-Linux-x64.tar.gz") == "linux"
+    assert pf("n8client.apk") == "android" and pf("Handbuch.pdf") == "pdf" and pf("DietPi_OrangePiZero.img.xz") == "sbc"
+    assert fdl.platform_of({"url": "https://github.com/a/b/archive/refs/tags/v1.0.0.tar.gz"}) == "source"
+    assert pf("darwin-build.zip") == "macos" and pf("paket.bin") == ""
+
+
+def test_tree_groups_the_files_of_a_version(tmp_path):
+    db = DB(tmp_path / "v.db")
+    for v in ("1.0.0", "1.1.0"):
+        for n in ("Linux-x64.tar.gz", "Windows-x64.zip", "macOS.zip"):
+            add(db, title=f"Image-Builder {n}", url=f"https://e.org/{v}/N8-Gateway-Image-Builder-{n}", system="gateway", version=v)
+            time.sleep(0.001)
+    add(db, title="Ohne Version", url="https://e.org/x", system="gateway")
+    pt = fdl.tree(db, True, "gateway")[0]["parts"][0]
+    vs = pt["versions"]
+    assert [g["version"] for g in vs] == ["1.1.0", "1.0.0", ""]               # newest version first, all its files together
+    assert [d["platform"] for d in vs[0]["items"]] == ["windows", "macos", "linux"]
+    assert len(pt["items"]) == 7                                               # the flat list stays (older clients, MCP)
+
+
+def test_guests_see_links_but_files_need_an_account(client):
+    A = client.A
+    link = client.post("/api/admin/downloads", json={"title": "Handbuch", "url": "https://e.org/h.pdf", "system": "gateway",
+                                                     "category": "docs", "published": True}, headers=H).json()["item"]
+    f = client.post("/api/admin/downloads", json={"title": "Konfig", "kind": "file", "system": "gateway", "category": "config"}, headers=H).json()["item"]
+    assert client.post(f"/api/admin/downloads/{f['id']}/file", content=b"PK\x03\x04data", headers={**H, "x-filename": "konfig.zip"}).status_code == 200
+    client.post("/api/admin/downloads", json={"id": f["id"], "published": True}, headers=H)
+    # logged in: nothing locked, the file comes
+    j = client.get("/api/portal/downloads").json()
+    assert j["logged_in"] and not j["files_locked"] and not any(d["locked"] for d in j["items"])
+    assert client.get(f"/dl/{f['id']}").content == b"PK\x03\x04data"
+    # guest: sees the whole list, the file is 🔒, links work
+    client.post("/api/auth/logout", headers=H)
+    client.cookies.clear()
+    j = client.get("/api/portal/downloads").json()
+    assert not j["logged_in"] and j["files_locked"]
+    lk = {d["id"]: d["locked"] for d in j["items"]}
+    assert lk == {link["id"]: False, f["id"]: True}
+    assert all(d["locked"] == (d["kind"] == "file") for p in j["projects"] for pt in p["parts"] for d in pt["items"])
+    assert ["windows", "🪟 Windows"] in j["platforms"]
+    r = client.get(f"/dl/{link['id']}", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "https://e.org/h.pdf"
+    hits = A.ctx.db.q("SELECT hits FROM downloads WHERE id = ?", (f["id"],))[0]["hits"]
+    r = client.get(f"/dl/{f['id']}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/downloads?login={f['id']}"      # to the login, then back
+    assert b"PK" not in r.content and A.ctx.db.q("SELECT hits FROM downloads WHERE id = ?", (f["id"],))[0]["hits"] == hits
+    # the page with the ⬇️ Downloads menu entry is open to guests
+    page = client.get("/downloads")
+    assert page.status_code == 200 and 'id="tabDownloads"' in page.text
+    # a plain user (no admin) gets the file and it is counted
+    chef = [u for u in A.ctx.auth.users() if u["username"] == "chef"][0]
+    A.ctx.auth.create(chef, "leser", "leser-passwort-1", "user")
+    client.post("/api/auth/login", json={"username": "leser", "password": "leser-passwort-1"}, headers=H)
+    assert not client.get("/api/portal/downloads").json()["files_locked"]
+    assert client.get(f"/dl/{f['id']}").content == b"PK\x03\x04data"
+    assert A.ctx.db.q("SELECT hits FROM downloads WHERE id = ?", (f["id"],))[0]["hits"] == hits + 1
+    client.post("/api/auth/logout", headers=H)
+    client.cookies.clear()
+    # switched off: files for everybody again
+    A.ctx.settings.update({"downloads.login_for_files": False})
+    assert not client.get("/api/portal/downloads").json()["files_locked"]
+    assert client.get(f"/dl/{f['id']}").content == b"PK\x03\x04data"
+
+
+def test_menu_entry_on_the_dashboard(client):
+    assert 'id="tabDownloadsLink"' in client.get("/dashboard").text
+    client.A.ctx.settings.update({"portal.enabled": True})
+    info = client.get("/api/info").json()
+    assert info["portal"]["downloads_url"].endswith("/downloads")

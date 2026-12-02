@@ -44,6 +44,10 @@ function renderHeader(i) {
     const dash = i.dashboard_url || '/dashboard', go = h => dash + (h || '');
     ['tabLive', 'tabStats', 'tabStations', 'tabChat', 'tabMail', 'tabAuthor', 'tabAdmin'].forEach(id => { const a = $(id); if (a) a.href = go(a.dataset.hash); });
     $('tabNews').href = i.news_url || '/portal';
+    // 2.69: ⬇️ Downloads in the menu – the active tab follows the page
+    const onDl = location.pathname.startsWith('/downloads');
+    $('tabNews').classList.toggle('active', !onDl); $('tabDownloads').classList.toggle('active', onDl);
+    if (onDl) document.title = `${t('Downloads')} – ${i.title}`;
     $('tabAdmin').classList.toggle('hidden', !(i.user && i.user.admin));
     if ($('tabAuthor')) $('tabAuthor').classList.toggle('hidden', !(i.user && i.user.admin));
     $('tabChat').classList.toggle('hidden', !i.chat);
@@ -52,7 +56,7 @@ function renderHeader(i) {
     const ROLE = { superadmin: 'Superadmin', admin: 'Admin', user: 'User' }, u = i.user;
     N8Kit.userMenu($('userArea'), u && { name: u.display_name || u.username, role: u.role, sub: u.display_name ? u.username : '' }, {
         btnClass: u ? 'btn' : 'btn primary', loginLabel: t('Log in'), logoutLabel: t('Log out'), roleLabel: u && (ROLE[u.role] || u.role),
-        onLogin: portalLogin,
+        onLogin: () => portalLogin(),
         onLogout: async () => { try { await api('/api/auth/logout', 'POST'); } catch (e) { } location.reload(); },
         items: [
             { icon: '🔑', label: t('My account'), onClick: () => { location.href = go('#account'); } },
@@ -65,13 +69,15 @@ function renderHeader(i) {
     if (window.N8Legal) N8Legal.footer(document.querySelector('footer.site-footer'));   // ⚖️ Impressum · Datenschutz (2.53)
 }
 // 2.36: log in right here on the portal (the same window as in the dashboard) – the session then holds for /dashboard too
-function portalLogin() {
+// 2.69: after = an address to go to after the login (a file of the download center)
+function portalLogin(after, subtitle) {
+    const done = () => { if (typeof after === 'string' && after) { location.href = after; setTimeout(() => location.reload(), 1500); } else location.reload(); };
     N8Kit.login.open({
-        logo: '/branding/logo', title: (P.info && P.info.title) || 'Auf der NachtSchicht', subtitle: t('Log in to manage the FRN server.'),
+        logo: '/branding/logo', title: (P.info && P.info.title) || 'Auf der NachtSchicht', subtitle: subtitle || t('Log in to manage the FRN server.'),
         remember: t('Stay logged in (30 days)'), closable: true,
-        submit: async v => { await N8Auth.login(v, '/branding/logo'); N8Kit.login.close(); location.reload(); },   // 🛡️ 2.57
-        passkey: N8Auth.supported() ? async o => { await N8Auth.passkeyLogin(o); location.reload(); } : null,
-        autofill: N8Auth.supported() ? async rem => { if (await N8Auth.autofill(rem)) { location.reload(); return true; } return false; } : null,   // 2.58
+        submit: async v => { await N8Auth.login(v, '/branding/logo'); N8Kit.login.close(); done(); },   // 🛡️ 2.57
+        passkey: N8Auth.supported() ? async o => { await N8Auth.passkeyLogin(o); done(); } : null,
+        autofill: N8Auth.supported() ? async rem => { if (await N8Auth.autofill(rem)) { done(); return true; } return false; } : null,   // 2.58
     });
 }
 function renderHero(i) {
@@ -473,11 +479,14 @@ function renderArticle(n) {
 }
 // ⬇️ downloads (2.41): a box at the side, all of them under /downloads
 const DLCAT = { software: '💾 Software', firmware: '🔧 Firmware', image: '💿 System image', docs: '📘 Manual', config: '⚙️ Configuration', media: '🖼️ Pictures & media', other: '📦 Other' };
+// 2.69: platform of a download (recognised by the server from file name, title and address)
+const DLPF = { source: '🧾 Source code', windows: '🪟 Windows', macos: '🍎 macOS', linux: '🐧 Linux', android: '🤖 Android', ios: '📱 iOS', sbc: '🍓 Single-board computer', pdf: '📄 PDF' };
 const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-const dlItem = (d, full) => `<a class="ps-dl" href="${esc(d.href)}" ${d.kind === 'link' ? 'target="_blank" rel="noopener"' : 'download'}>
-    ${d.logo ? `<img src="${esc(d.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<span class="ps-dl-tx"><span><b translate="no">${esc(d.title)}</b>${d.version && !d.title.includes(d.version) ? ` <span class="ps-dl-ver" translate="no">${esc(d.version)}</span>` : ''}</span>
-    <span class="dim">${d.kind === 'file' ? `📄 ${esc(d.filename)} · ${fmtSize(d.size)}` : `🔗 ${esc(t('Link'))}`}</span>
-    ${full && d.description ? `<span class="ps-dl-desc" translate="no">${esc(d.description)}</span>` : ''}${full && d.sha256 ? `<span class="dim ps-dl-sha" translate="no">SHA-256 ${esc(d.sha256)}</span>` : ''}</span><span class="ps-dl-go">⬇️</span></a>`;
+// 2.69: a file is 🔒 for guests – the click opens the login and then starts the download
+const dlItem = (d, full) => `<a class="ps-dl${d.locked ? ' is-locked' : ''}" href="${esc(d.href)}" ${d.locked ? `data-dl-login="${esc(d.href)}" title="${esc(t('Log in to download this file'))}"` : d.kind === 'link' ? 'target="_blank" rel="noopener"' : 'download'}>
+    ${d.logo ? `<img src="${esc(d.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<span class="ps-dl-tx"><span><b translate="no">${esc(d.title)}</b>${d.version && !d.title.includes(d.version) ? ` <span class="ps-dl-ver" translate="no">${esc(d.version)}</span>` : ''}${d.platform && DLPF[d.platform] ? ` <span class="ps-dl-pf pf-${esc(d.platform)}">${esc(t(DLPF[d.platform]))}</span>` : ''}</span>
+    <span class="dim">${d.kind === 'file' ? `📄 ${esc(d.filename)} · ${fmtSize(d.size)}` : `🔗 ${esc(t('Link'))}`}${full && d.updated_at ? ` · ${esc(fmtDate(d.updated_at))}` : ''}</span>
+    ${full && d.description ? `<span class="ps-dl-desc" translate="no">${esc(d.description)}</span>` : ''}${full && d.sha256 ? `<span class="dim ps-dl-sha" translate="no">SHA-256 ${esc(d.sha256)}</span>` : ''}</span>${d.locked ? `<span class="ps-dl-lock">🔒 <span class="t">${esc(t('Log in'))}</span></span>` : '<span class="ps-dl-go">⬇️</span>'}</a>`;
 let DLS = null;
 async function loadDownloads() {
     try { DLT = await api('/api/portal/downloads'); DLS = DLT.items; } catch (e) { DLS = []; DLT = null; }
@@ -487,27 +496,90 @@ async function loadDownloads() {
 }
 // 2.62: 🗂️ download center in two levels – project (main category) → part (💾 Software, 📘 Manual …), newest version first;
 // /downloads/<project> shows one project. Per project and part only the newest versions stay (keep).
+// 2.69: own menu entry; all files of a version together (by platform), search, sort (project / newest / A–Z / most loaded) and
+// platform filter; guests see everything, files open the login first.
 let DLT = null;
+const DLV = { q: '', sort: 'project', pf: '' };
+try { const o = JSON.parse(localStorage.getItem('n8.dl.view') || '{}'); if (['project', 'new', 'az', 'hits'].includes(o.sort)) DLV.sort = o.sort; } catch (e) { }
+function dlMatch(d) {
+    if (DLV.pf && (d.platform || '') !== DLV.pf) return false;
+    if (!DLV.q) return true;
+    const q = DLV.q.toLowerCase();
+    return [d.title, d.description, d.version, d.filename, d.project, t(DLPF[d.platform] || ''), t(DLCAT[d.category] || '')].some(x => String(x || '').toLowerCase().includes(q));
+}
 function renderDownloads() {
     document.querySelector('.portal-news').classList.remove('paper');
+    const ph = document.querySelector('.pn-head'); if (ph) ph.style.display = 'none';   // 2.69: no news headline over the download center
     const proj = (location.pathname.match(/^\/downloads\/([a-z0-9]+)/) || [])[1] || '';
     const all = (DLT && DLT.projects) || [], keep = (DLT && DLT.keep) || 0;
     const pid = p => p.id || 'allgemein', shown = proj ? all.filter(p => pid(p) === proj) : all;
     const chips = all.length > 1 ? `<nav class="ps-dl-chips"><a href="/downloads" class="${proj ? '' : 'on'}">🗂️ ${esc(t('All projects'))}</a>${all.map(p =>
         `<a href="/downloads/${esc(pid(p))}" class="${pid(p) === proj ? 'on' : ''}" translate="no">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '📦'} ${esc(t(p.title))} <span class="n">${p.count}</span></a>`).join('')}</nav>` : '';
+    const items = shown.flatMap(p => p.parts.flatMap(pt => pt.items));
+    const pfs = Object.keys(DLPF).filter(k => items.some(d => d.platform === k));
+    const tools = items.length ? `<div class="ps-dl-tools">
+        <input type="search" id="dlQ" placeholder="🔎 ${esc(t('Search downloads …'))}" value="${esc(DLV.q)}" aria-label="${esc(t('Search downloads …'))}">
+        <label class="ps-dl-sort">${esc(t('Sort'))} <select id="dlSort">${[['project', '🗂️ ' + t('By project')], ['new', '🆕 ' + t('Newest first')], ['az', '🔤 ' + t('A–Z')], ['hits', '🔥 ' + t('Most downloaded')]]
+            .map(([k, l]) => `<option value="${k}"${DLV.sort === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        ${pfs.length > 1 ? `<div class="ps-dl-pfs" role="group" aria-label="${esc(t('Platform'))}"><button type="button" data-pf="" class="${DLV.pf ? '' : 'on'}">${esc(t('All platforms'))}</button>${pfs.map(p =>
+            `<button type="button" data-pf="${esc(p)}" class="${DLV.pf === p ? 'on' : ''}">${esc(t(DLPF[p] || p))}</button>`).join('')}</div>` : ''}</div>` : '';
+    const guest = DLT && DLT.files_locked && items.some(d => d.kind === 'file')
+        ? `<div class="ps-dl-guest">🔒 ${esc(t('Links can be used by everybody – files stored here can be downloaded after logging in.'))} <button type="button" class="btn small primary" data-dl-login="">${esc(t('Log in'))}</button></div>` : '';
+    const vrow = (g, first) => `<div class="ps-dl-vg${first ? ' ps-dl-new' : ''}">${g.version ? `<div class="ps-dl-vh"><span class="ps-dl-ver" translate="no">${esc(g.version)}</span>${first ? `<span class="ps-dl-tag">${esc(t('newest'))}</span>` : ''}${g.updated_at ? `<span class="dim">${esc(fmtDate(g.updated_at))}</span>` : ''}</div>` : ''}
+        <div class="ps-dl-list">${g.items.map(d => dlItem(d, first)).join('')}</div></div>`;
     const part = (pt, pr) => {
-        const [head, ...rest] = pt.items;
+        const vs = (pt.versions || pt.items.map(d => ({ version: d.version, items: [d] }))).map(g => ({ ...g, items: g.items.filter(dlMatch) })).filter(g => g.items.length);
+        if (!vs.length) return '';
+        const [head, ...rest] = vs;
         return `<section class="ps-dl-part"><h4>${esc(t(DLCAT[pt.id] || pt.title))}${keep && pr.id ? ` <span class="dim">· ${esc(t('the last'))} ${keep} ${esc(t('versions'))}</span>` : ''}</h4>
-            <div class="ps-dl-list ps-dl-new">${dlItem(head, true).replace('<span class="ps-dl-go">', `<span class="ps-dl-tag">${esc(t('newest'))}</span><span class="ps-dl-go">`)}</div>
-            ${rest.length ? `<details class="ps-dl-older"${proj ? ' open' : ''}><summary>${esc(t('Older versions'))} (${rest.length})</summary><div class="ps-dl-list">${rest.map(d => dlItem(d, false)).join('')}</div></details>` : ''}</section>`;
+            ${vrow(head, true)}
+            ${rest.length ? `<details class="ps-dl-older"${proj || DLV.q || DLV.pf ? ' open' : ''}><summary>${esc(t('Older versions'))} (${rest.length})</summary>${rest.map(g => vrow(g, false)).join('')}</details>` : ''}</section>`;
     };
+    let body;
+    if (DLV.sort === 'project') {
+        const secs = shown.map(p => ({ p, html: p.parts.map(x => part(x, p)).join('') })).filter(x => x.html);
+        body = secs.map(({ p, html }) => `<section class="ps-dl-proj" id="p-${esc(pid(p))}">
+            <header>${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<h3 translate="no">${esc(t(p.title))}</h3><span class="dim">${p.count} ${esc(t(p.count === 1 ? 'download' : 'downloads'))}</span>
+            <a class="ps-dl-perma" href="/downloads/${esc(pid(p))}" title="${esc(t('Only this project'))}">↗</a></header>
+            <div class="ps-dl-parts">${html}</div></section>`).join('');
+    } else {
+        const cmp = { new: (a, b) => (b.updated_at || 0) - (a.updated_at || 0), hits: (a, b) => (b.hits || 0) - (a.hits || 0) || (b.updated_at || 0) - (a.updated_at || 0),
+            az: (a, b) => String(t(a.project)).localeCompare(String(t(b.project)), N8Kit.locale()) || a.title.localeCompare(b.title, N8Kit.locale(), { numeric: true }) }[DLV.sort];
+        const flat = items.filter(dlMatch).sort(cmp);
+        body = flat.length ? `<div class="ps-dl-list ps-dl-flat">${flat.map(d => dlItem(d, true)).join('')}</div>` : '';
+    }
     $('newsList').innerHTML = `<article class="card news-full ps-dlc"><a class="btn small back" href="${esc((P.info && P.info.news_url) || '/portal')}">← ${esc(t('All news'))}</a>
-        <h2>⬇️ ${esc(t('Download center'))}</h2>${chips}${shown.length ? shown.map(p => `<section class="ps-dl-proj" id="p-${esc(pid(p))}">
-            <header>${p.logo ? `<img src="${esc(p.logo)}" alt="">` : '<span class="ps-dl-ic">📦</span>'}<h3 translate="no">${esc(t(p.title))}</h3><span class="dim">${p.count} ${esc(t(p.count === 1 ? 'download' : 'downloads'))}</span></header>
-            <div class="ps-dl-parts">${p.parts.map(x => part(x, p)).join('')}</div></section>`).join('')
-        : `<div class="dim">${esc(t('No downloads yet.'))}</div>`}</article>`;
+        <h2>⬇️ ${esc(t('Download center'))}</h2>${guest}${chips}${tools}<div id="dlBody">${body || `<div class="dim ps-dl-none">${esc(t(items.length ? 'Nothing found.' : 'No downloads yet.'))}</div>`}</div></article>`;
     $('moreBtn').hidden = true; if ($('catFilter')) $('catFilter').hidden = true;
 }
+function rerenderDownloads(focusQ) {
+    renderDownloads();
+    if (focusQ && $('dlQ')) { const q = $('dlQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+$('newsList').addEventListener('input', e => { if (e.target.id === 'dlQ') { DLV.q = e.target.value.trim(); rerenderDownloads(true); } });
+$('newsList').addEventListener('change', e => {
+    if (e.target.id !== 'dlSort') return;
+    DLV.sort = e.target.value; try { localStorage.setItem('n8.dl.view', JSON.stringify({ sort: DLV.sort })); } catch (x) { }
+    rerenderDownloads();
+});
+// a 🔒 file (also in the side box) or the login button of the hint: log in, then the download starts
+document.addEventListener('click', e => {
+    const pf = e.target.closest('.ps-dl-pfs button');
+    if (pf) { DLV.pf = pf.dataset.pf; rerenderDownloads(); return; }
+    const l = e.target.closest('[data-dl-login]');
+    if (!l) return;
+    e.preventDefault();
+    const to = l.dataset.dlLogin;
+    portalLogin(to || '', to ? t('Log in to download this file.') : '');
+});
+// /dl/<id> sends guests here with ?login=<id> – the login opens right away
+(() => {
+    const m = location.search.match(/[?&]login=(\d+)/);
+    if (!m || !location.pathname.startsWith('/downloads')) return;
+    history.replaceState(null, '', location.pathname);
+    const go = () => (window.N8Kit && N8Kit.login ? portalLogin('/dl/' + m[1], t('Log in to download this file.')) : setTimeout(go, 200));
+    setTimeout(go, 300);
+})();
 // 📈 visitors (2.41): how long the page was looked at – sendBeacon, no cookie (the server never stores the IP).
 // 2.45: the page view itself is counted by the server when it delivers the page (works without JavaScript and with blockers)
 const BEACON = { n: 0, a: 'portal', since: 0 };

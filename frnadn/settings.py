@@ -190,6 +190,10 @@ FIELDS: List[Field] = [
     Field("downloads.keep_versions", "portal", "Downloads: keep versions per project and part", "int", 5,
           "Only the newest versions of a project (e.g. ADN-FRN-Server) and part (Software, Manual …) stay, older ones are removed with "
           "their file – 0 = keep all, 📌 marked downloads always stay", min=0, max=50),
+    # 2.69: ⬇️ the download center is open to everybody – links for all, files only with an account
+    Field("downloads.login_for_files", "portal", "Downloads: files only for logged-in users", "bool", True,
+          "Visitors without account see the whole download center and can use links (e.g. GitHub releases); downloading a file "
+          "stored on this server needs an account – the click opens the login"),
     # 2.41: 📈 visitor statistics of the portal page (pstats.py, geoip.py)
     Field("stats.portal", "portal", "Count visitors (all domains)", "bool", True,
           "Without cookies and without storing IP addresses: visitors per day of every domain (www, frn, mail …) and area, opened articles, time on the page, country/region"),

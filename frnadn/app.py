@@ -347,9 +347,16 @@ def info_for(u, host: str = "") -> Dict[str, Any]:
             # 📰 portal page (news) – the tab in the menu leads there
             # 📰 2.36: on an address whose / is the portal (www…, IP) the News tab leads to / of the same address – menu and
             # login stay there; on a live address (frn…) to the first portal domain
-            "portal": ({"url": "/" if host and host_target(host, s) == "portal" else
-                        next((_url_of(d) for d, t in web_hosts(s) if t == "portal"), "/portal")} if s["portal.enabled"] else None),
+            "portal": (_portal_links(host, s) if s["portal.enabled"] else None),
             "start": "portal" if s["portal.enabled"] and s.get("portal.start") != "live" else "live"}
+
+
+def _portal_links(host: str, s) -> Dict[str, str]:
+    """News tab and (2.69) ⬇️ Downloads tab of the dashboard: on the portal's own address relative, otherwise on the first portal domain."""
+    if host and host_target(host, s) == "portal":
+        return {"url": "/", "downloads_url": "/downloads"}
+    base = next((_url_of(d) for d, t in web_hosts(s) if t == "portal"), "")
+    return {"url": base or "/portal", "downloads_url": (base.rstrip("/") + "/downloads") if base else "/downloads"}
 
 
 def refresh_sockets() -> None:
@@ -635,7 +642,7 @@ def _portal_info(request: Request) -> Dict[str, Any]:
             "categories": [{"id": c, "label": l} for c, l in fportal.CATEGORIES], "per_page": s["portal.per_page"],
             "user": ({"username": u["username"], "display_name": u.get("display_name") or "", "role": u["role"], "admin": is_admin(u)} if u else None),
             "chat": ctx.chat_allowed(u), "mail": bool(u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u)),
-            "news_url": "/" if host_target(host, s) == "portal" else "/portal",
+            "news_url": "/" if host_target(host, s) == "portal" else "/portal", "downloads_url": "/downloads",
             "image_layouts": fportal.IMAGE_LAYOUTS,
             "show_live": bool(s["portal.show_live"]) and (bool(u) or bool(s["dashboard.public"])),
             "show_stats": bool(s["portal.show_stats"]) and (bool(u) or bool(s["dashboard.public"]))}
@@ -2671,7 +2678,19 @@ async def portal_downloads(request: Request, category: str = "", project: Option
         raise HTTPError(404, "The portal page is switched off.")
     p = project if project in fdl.SYSTEMS else None
     items, tree = await asyncio.gather(asyncio.to_thread(fdl.list_all, ctx.db, True, category, "", p), asyncio.to_thread(fdl.tree, ctx.db, True, p))
-    return {"items": items, "categories": fdl.CATEGORIES, "projects": tree, "keep": fdl.keep_versions(ctx.settings)}
+    # 2.69: guests see everything, files are marked 🔒 (download only with an account)
+    locked = _dl_locked(request)
+    fdl.lock_files(items, locked)
+    for pr in tree:
+        for pt in pr["parts"]:
+            fdl.lock_files(pt["items"], locked)
+    return {"items": items, "categories": fdl.CATEGORIES, "projects": tree, "keep": fdl.keep_versions(ctx.settings),
+            "platforms": [[k, v] for k, v, _ in fdl.PLATFORMS], "files_locked": locked, "logged_in": bool(user_of(request))}
+
+
+def _dl_locked(request: Request) -> bool:
+    """2.69: files of the download center only for logged-in users (setting downloads.login_for_files, on by default)."""
+    return bool(ctx.settings.get("downloads.login_for_files")) and not user_of(request)
 
 
 @app.get("/dl/{did}")
@@ -2681,10 +2700,12 @@ async def download_get(did: int, request: Request):
     d = await asyncio.to_thread(fdl.get, ctx.db, did)
     if not d or (not d["published"] and not admin):
         raise HTTPError(404, "No such download.")
-    if not admin:
+    if not admin and (d["kind"] == "link" or not _dl_locked(request)):
         await asyncio.to_thread(fdl.hit, ctx.db, did)
     if d["kind"] == "link":
         return RedirectResponse(d["url"], status_code=302, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    if _dl_locked(request):                       # 2.69: a file needs an account – to the login, then back to the download
+        return RedirectResponse(f"/downloads?login={int(did)}", status_code=303, headers={"Cache-Control": "no-store"})
     f = await asyncio.to_thread(fdl.file_of, ctx.db, did, not admin)
     if not f:
         raise HTTPError(404, "The file is not on this server.")

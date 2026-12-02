@@ -506,14 +506,43 @@ Der Artikel bekommt den Abschnitt *⬇️ Downloads* mit Symbol je Bereich und e
 
 ### Auf der Portal-Seite
 
-Am Rand steht der Kasten **⬇️ Downloads** mit den neuesten fünf (Reihenfolge und An/Aus unter 🧩 Widgets); **Alle Downloads** führt
-zum **Download-Center** `/downloads`. Oben stehen Knöpfe je Projekt, darunter eine Karte je Projekt mit den Bereichen nebeneinander –
-die **neueste Version** hervorgehoben, ältere zum Aufklappen.
+**Seit 2.69 hat das Download-Center einen eigenen Menüpunkt ⬇️ Downloads** im Menüband – auf der Portal-Seite direkt neben 📰 News
+und im Live-Dashboard ebenso (er führt dort zur Portal-Domain). Der Menüpunkt ist **für alle sichtbar, auch ohne Anmeldung**.
 
-<p align="center"><img src="../images/portal-downloadcenter.png" alt="Download-Center mit allen Projekten" width="70%"></p>
+<p align="center"><img src="../images/dashboard-menue-downloads.png" alt="Menüband mit dem Menüpunkt Downloads" width="95%"></p>
 
-Jedes Projekt hat eine eigene Adresse, z. B. **`/downloads/frn`** oder **`/downloads/mail`** – dort sind die älteren Versionen gleich
-aufgeklappt. Auf dem Handy stehen die Bereiche untereinander.
+Am Rand der News steht weiterhin der Kasten **⬇️ Downloads** mit den neuesten fünf (Reihenfolge und An/Aus unter 🧩 Widgets);
+**Alle Downloads** führt ebenfalls zum **Download-Center** `/downloads`. So ist es sortiert:
+
+1. **Projekt** (N8 Gateway, ADN-FRN-Server, N8 Mail …) – oben als Knöpfe mit Anzahl, darunter eine Karte je Projekt;
+   ↗ öffnet nur dieses Projekt.
+2. **Bereich** (💾 Software, 📘 Handbuch, ⚙️ Konfiguration …) nebeneinander.
+3. **Version** – seit 2.69 stehen **alle Dateien einer Version zusammen** (z. B. Windows, macOS und Linux des Image-Builders);
+   die neueste Version ist hervorgehoben (*neueste*, Datum), ältere Versionen liegen gesammelt zum Aufklappen darunter.
+4. **Plattform** – jede Datei bekommt ein Schild (🪟 Windows, 🍎 macOS, 🐧 Linux, 🤖 Android, 📱 iOS, 🍓 Einplatinenrechner,
+   🧾 Quellcode, 📄 PDF). Erkannt wird es von selbst aus Dateiname, Titel und Adresse – innerhalb einer Version in dieser Reihenfolge.
+
+<p align="center"><img src="../images/portal-downloadcenter.png" alt="Download-Center mit allen Projekten, für Gäste" width="70%"></p>
+
+Darüber stehen **🔎 Suche** (Titel, Beschreibung, Version, Dateiname, Plattform), **Sortieren** (🗂️ Nach Projekt · 🆕 Neueste zuerst ·
+🔤 A–Z · 🔥 Am häufigsten geladen – die Wahl merkt sich der Browser) und die **Plattform-Knöpfe** (nur Plattformen, die es gibt).
+Bei *Neueste zuerst*, *A–Z* und *Am häufigsten geladen* steht alles in einer Liste.
+
+<p align="center"><img src="../images/portal-downloads-sortierung.png" alt="Neueste zuerst, nur Windows" width="70%"></p>
+
+#### Gäste: Links frei, Dateien mit Benutzerkonto (seit 2.69)
+
+- **Ohne Anmeldung** sieht man das ganze Download-Center. **Links** (z. B. GitHub-Releases, Handbücher) funktionieren für alle.
+- **Dateien, die auf dem Server liegen**, tragen für Gäste das Schild **🔒 Anmelden**; oben steht ein Hinweis mit Knopf *Anmelden*.
+  Ein Klick öffnet das Anmeldefenster („Melde dich an, um diese Datei herunterzuladen.“) – nach der Anmeldung startet der Download sofort.
+- Auch wer `/dl/<Nummer>` einer Datei direkt aufruft, landet ohne Anmeldung auf `/downloads?login=<Nummer>` mit offenem
+  Anmeldefenster (die Datei wird dabei **nicht** ausgeliefert und nicht gezählt). Jedes Benutzerkonto genügt, Admin ist nicht nötig.
+- Abschaltbar unter *Portal-Seite → **Downloads: Dateien nur für angemeldete Benutzer*** (Standard: an). Aus = Dateien für alle wie bisher.
+
+<p align="center"><img src="../images/portal-downloads-anmelden.png" alt="Anmeldefenster beim Klick auf eine Datei" width="62%"></p>
+
+Jedes Projekt hat eine eigene Adresse, z. B. **`/downloads/gateway`**, **`/downloads/frn`** oder **`/downloads/mail`** – dort sind die
+älteren Versionen gleich aufgeklappt. Auf dem Handy stehen die Bereiche untereinander, das Schild 🔒 ist dort nur ein Schloss.
 
 <p align="center"><img src="../images/portal-downloadcenter-projekt.png" alt="Ein Projekt im Download-Center" width="62%"> <img src="../images/portal-downloadcenter-mobil.png" alt="Download-Center auf dem Handy" width="26%"></p>
 
@@ -526,7 +555,8 @@ aufgeklappt. Auf dem Handy stehen die Bereiche untereinander.
 Bei **Master & Backup** werden die Einträge **und seit 2.54 auch die Dateien** abgeglichen – das Backup holt nur geänderte Dateien,
 in Stücken von 8 MB, mit SHA-256-Prüfung. Die Einstellung *Versionen behalten* geht wie alle Einstellungen mit. Technik:
 `frnadn/downloads.py`, Tabellen `downloads` (seit 2.62 mit Spalte `keep`) und `download_files`; Schnittstelle `GET /api/portal/downloads`
-(mit `projects`, `keep`, Filter `?project=`).
+(mit `projects`, `keep`, Filter `?project=`; seit 2.69 je Bereich `versions`, je Download `platform` und `locked`, dazu
+`platforms`, `files_locked` und `logged_in`).
 
 ## 🤖 Claude & MCP: Releases automatisch vorstellen (seit 2.40)
 
