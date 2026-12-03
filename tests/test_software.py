@@ -163,3 +163,9 @@ def test_portal_form_saves_all_its_fields(client):  # noqa: F811
     assert r.status_code == 200, r.text
     assert client.post("/api/admin/portal/settings", json={"changes": {"portal.domain": "x.org"}}, headers=H).status_code == 400
     assert client.post("/api/admin/portal/settings", json={"changes": {"frn.port": 1}}, headers=H).status_code == 400
+
+
+def test_software_heads_scroll_with_the_page():
+    """2.73.1: hero and guide heads are <header> elements and must not inherit the sticky portal header."""
+    css = (ROOT / "static/portal.css").read_text()
+    assert re.search(r"\.sw-hero, \.sw-guide-h \{ position: static;", css)
