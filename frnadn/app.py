@@ -3571,6 +3571,14 @@ async def api_admin_n8hello(request: Request):
     return {"entries": ctx.n8hello.recent()}
 
 
+@app.get("/api/admin/moderation")
+async def api_admin_moderation(request: Request):
+    """2.74: the last moderation requests (MC/UM/BC/UC/AA/DA/…) of FRN clients with the server log lines of the seconds
+    after them – did the Java server find the target, did it disconnect the sender, and why?"""
+    need_admin(request)
+    return {"entries": ctx.server.moderation_trace()}
+
+
 @app.get("/api/chat")
 async def api_chat(request: Request, limit: int = 100):
     u = need_view(request)

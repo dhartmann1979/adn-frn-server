@@ -146,7 +146,8 @@ def test_package_source_builder_picks_newest_releases():
     assert [a["id"] for a in picked] == [2, 3, 6]                             # no draft, no tar.gz, releases without packages skipped
     assert pq.pkg_of("n8-hotspot-imagebuilder_3.1.0-1_amd64.deb") == "n8-hotspot-imagebuilder"
     assert pq.pkg_of("n8-client-1.0.0-1-x86_64.pkg.tar.zst") == "n8-client" and pq.kind_of("x.pkg.tar.zst") == "arch"
-    assert [p for p, _, _ in pq.PACKAGES] == [p["pkg"] for p in sw.PRODUCTS if p["pkg"]]   # portal and source know the same packages
+    # every package the portal page shows is in the source (the source may carry more, e.g. n8-opengd77-cps)
+    assert {p["pkg"] for p in sw.PRODUCTS if p["pkg"]} <= {p for p, _, _ in pq.PACKAGES}
 
 
 def test_workflow_and_key_script_are_there():
@@ -179,7 +180,7 @@ ARM_REL = {"tag_name": "v1.28.0", "assets": [{"name": n, "size": 1, "browser_dow
 
 
 def test_arm64_gets_its_own_buttons():
-    """2.74: x86_64 and ARM64 never get mixed up – every button finds the file of its own architecture."""
+    """2.75: x86_64 and ARM64 never get mixed up – every button finds the file of its own architecture."""
     f = sw.resolve("client", ARM_REL, [])
     for k, x86, arm in (("deb", "_amd64.deb", "_arm64.deb"), ("rpm", ".x86_64.rpm", ".aarch64.rpm"),
                         ("arch", "-x86_64.pkg.tar.zst", "-aarch64.pkg.tar.zst"), ("tar", "linux-x64.tar.gz", "linux-arm64.tar.gz"),

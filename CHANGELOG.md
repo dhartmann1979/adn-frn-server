@@ -2,14 +2,14 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
-## 2.74.0 – 2026-12-03
+## 2.75.0 – 2026-12-03
 
 ### 🍓 N8-Software für ARM64: Raspberry Pi 4/5, Snapdragon- und andere ARM-Notebooks
 
 **Anlass:** Daniel wünscht, dass alle N8-Software-Produkte auch auf ARM/ARM64 funktionieren.
 
 **Was neu ist**
-- **N8 Client 1.29.0**, **N8 Image-Builder 3.2.0** (Hotspot) und **N8 Gateway Image-Builder 1.4.0** gibt es für Linux und Windows
+- **N8 Client 1.30.0**, **N8 Image-Builder 3.2.0** (Hotspot) und **N8 Gateway Image-Builder 1.4.0** gibt es für Linux und Windows
   zusätzlich als **ARM64** – gebaut nativ auf den ARM-Runnern von GitHub:
 
   | System | x86_64 (PC) | ARM64 |
@@ -31,8 +31,31 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 - Nicht möglich: 32-Bit-ARM (armhf) und i386 – Flutter baut Desktop-Programme nur für 64 Bit. macOS ist ohnehin universell, Android
   enthält ARM64 und ARMv7. Das N8 WalkiTalki ist ESP32-Firmware.
 
+Die Paketquelle führt seit dem Zusammenführen auch `n8-opengd77-cps` (ohne eigenen Abschnitt auf der N8-Software-Seite); der
+Abgleichstest verlangt deshalb nur noch, dass jedes Paket der Seite in der Quelle steht.
+
 Tests: `test_arm64_gets_its_own_buttons`, `test_commands_fit_both_architectures`, `test_package_source_keeps_architectures_apart`.
 Doku: [N8-Software → x86_64 und ARM64](docs/de/software.md#-x86_64-und-arm64) mit neuen Bildern; alle Bilder der Seite neu.
+
+## 2.74.0 – 2026-12-03
+
+### 🛡️ Moderations-Diagnose: was der FRN-Server mit Stumm, Sperren und Admin-Befehlen macht
+
+**Anlass:** Im N8-Client wirkten Stummschalten, Sperren, Aufheben und Entsperren nicht – der eigene Client wurde kurz getrennt
+und verband sich neu, an der Ziel-Station änderte sich nichts. Der Client sendet die Befehle genau im Format des offiziellen
+FRN-Protokolls (`MC:<ID>…</ID>` usw.). Das Server-Log zeigte `main loop, Exception msg='Cannot invoke
+"String.equalsIgnoreCase(String)" because "clientId" is null'`: der Java-Server liest die Ziel-Station aus `<IP>` (behoben im
+N8-Client 1.29.0). Damit so etwas künftig sofort sichtbar ist, hält das Portal jetzt fest, was der Server mit jedem
+Moderationsbefehl macht.
+
+- **Jeder Moderationsbefehl** (`MC`/`UM`/`BC`/`UC`/`AA`/`DA`/`AT`/`DT`/`ETX`/`RTX`/`ENA`/`TXR`) wird mit den Zeilen des
+  Server-Logs der folgenden 6 Sekunden gespeichert (die letzten 30): Absender und sein Zugang, Befehl, Ziel-ID, **ob es eine
+  Station mit dieser ID gibt** (Vergleich mit der Login-ID aus `server response: … ID=`), ob der Absender danach getrennt wurde,
+  Warnungen/Exceptions und eine kurze Einschätzung.
+- **Ereignisprotokoll:** Trennt der Server den Absender oder meldet er einen Fehler, steht dort
+  „⚠ Moderation MC von DL1AAA, Anke: Der FRN-Server hat … getrennt: …“.
+- **Neu:** `GET /api/admin/moderation` (nur Admins) liefert die Einträge mit allen Log-Zeilen.
+- Tests: `tests/test_modtrace.py` (Trennung nach `MC` mit unbekannter ID, bekannte ID ohne Auffälligkeit, nur für Admins).
 
 ## 2.73.1 – 2026-12-03
 

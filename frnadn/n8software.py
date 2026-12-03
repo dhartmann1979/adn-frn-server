@@ -8,7 +8,7 @@ N8schicht-Logo-Set und einer bebilderten Schritt-für-Schritt-Anleitung je Syste
 * bei DEB/RPM/Arch zusätzlich die **N8-Paketquelle** (signierte Repositories auf GitHub Pages, Workflow
   ``paketquelle.yml``) – einbinden, installieren, Updates mit dem System, entfernen
 * bei N8 Hotspot und N8 Gateway der **Image-Builder** Schritt für Schritt mit Bildern
-* 🍓 2.74: Linux und Windows für **x86_64 und ARM64** (Raspberry Pi 4/5 mit 64-Bit-System, Snapdragon- und andere
+* 🍓 2.75: Linux und Windows für **x86_64 und ARM64** (Raspberry Pi 4/5 mit 64-Bit-System, Snapdragon- und andere
   ARM-Notebooks) – zu jedem Download-Knopf der ARM64-Knopf (Schlüssel ``<knopf>@arm64``), Befehle passen für beide
 
 Download-Knöpfe zeigen direkt auf das passende Paket: zuerst ein veröffentlichter Eintrag im Download-Center (Projekt →

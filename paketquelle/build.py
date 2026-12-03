@@ -35,10 +35,11 @@ PACKAGES = [
     ("n8-client", "dhartmann1979/N8-Client", "N8 Client – FRN-Client"),
     ("n8-hotspot-imagebuilder", "dhartmann1979/N8-HotSpot", "N8 Image-Builder für den N8-Hotspot"),
     ("n8-gateway-imagebuilder", "dhartmann1979/N8-Gateway", "N8 Gateway Image-Builder (mit n8image)"),
+    ("n8-opengd77-cps", "dhartmann1979/N8-OpenGD77", "N8 OpenGD77 CPS – Codeplug und Firmware für GD-77, DM-1801, RD-5R"),
 ]
 KEEP = 2                      # so viele Versionen je Paket bleiben in der Quelle (Zurückgehen mit apt/dnf/pacman möglich)
 KINDS = {"deb": r"\.deb$", "rpm": r"\.rpm$", "arch": r"\.pkg\.tar\.zst$"}
-# Prozessor-Architekturen (seit 2.74): x86_64 (PC) und ARM64 (Raspberry Pi 4/5 mit 64-Bit-System, ARM-Notebooks).
+# Prozessor-Architekturen (seit 2.75): x86_64 (PC) und ARM64 (Raspberry Pi 4/5 mit 64-Bit-System, ARM-Notebooks).
 # Je Paketsystem heißen sie anders: apt amd64/arm64, dnf und pacman x86_64/aarch64.
 ARCHES = {"x86_64": {"deb": "amd64", "rpm": "x86_64", "arch": "x86_64"},
           "aarch64": {"deb": "arm64", "rpm": "aarch64", "arch": "aarch64"}}
@@ -161,7 +162,7 @@ def build(dest: Path, local: Path | None = None) -> Dict:
               "-o", "APT::FTPArchive::Release::Label=N8-Paketquelle", "-o", f"APT::FTPArchive::Release::Suite={APT_SUITE}",
               "-o", f"APT::FTPArchive::Release::Codename={APT_SUITE}", "-o", f"APT::FTPArchive::Release::Architectures={' '.join(deb_arches)}",
               "-o", f"APT::FTPArchive::Release::Components={APT_COMPONENT}",
-              "-o", "APT::FTPArchive::Release::Description=N8-Software: N8 Client und Image-Builder",
+              "-o", "APT::FTPArchive::Release::Description=N8-Software: N8 Client, Image-Builder und OpenGD77 CPS",
               "release", f"dists/{APT_SUITE}", cwd=deb_root)
     rdir = deb_root / "dists" / APT_SUITE
     (rdir / "Release").write_text(rel)
@@ -222,18 +223,18 @@ def _index(info: Dict) -> str:
 <title>N8-Paketquelle</title><style>body{{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:2em auto;padding:0 16px;
 background:#0c1230;color:#e8ecf8}}a{{color:#ffd60a}}code,pre{{background:#14204a;border-radius:6px;padding:2px 6px}}pre{{padding:10px;
 overflow:auto}}table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #26305a;padding:4px 8px;text-align:left}}</style>
-<h1>📦 N8-Paketquelle</h1><p>Signierte Paket-Repositories für die N8-Software (N8 Client, Image-Builder) –
+<h1>📦 N8-Paketquelle</h1><p>Signierte Paket-Repositories für die N8-Software (N8 Client, Image-Builder, N8 OpenGD77 CPS) –
 Anleitung je Distribution im <a href="https://www.auf-der-nachtschicht.de/software">N8-Portal → N8-Software</a>.</p>
 <p>Schlüssel: <a href="n8schicht.asc">n8schicht.asc</a> · Fingerabdruck <code>{info['fingerprint']}</code></p>
 <h2>Debian, Ubuntu, Linux Mint</h2><pre>curl -fsSL {u}/n8schicht.gpg | sudo tee /usr/share/keyrings/n8schicht.gpg >/dev/null
 echo "deb [signed-by=/usr/share/keyrings/n8schicht.gpg] {u}/deb stable main" | sudo tee /etc/apt/sources.list.d/n8schicht.list
-sudo apt update && sudo apt install n8-client</pre>
+sudo apt update && sudo apt install n8-client   # bzw. n8-opengd77-cps</pre>
 <h2>Fedora, openSUSE</h2><pre>sudo curl -fsSL -o /etc/yum.repos.d/n8schicht.repo {u}/n8schicht.repo
-sudo dnf install n8-client</pre>
+sudo dnf install n8-client   # bzw. n8-opengd77-cps</pre>
 <h2>Arch, CachyOS, Manjaro, EndeavourOS, Arch Linux ARM</h2><pre>curl -fsSL {u}/n8schicht.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key {info['fingerprint']}
 printf '\\n[n8schicht]\\nServer = {u}/arch/$arch\\n' | sudo tee -a /etc/pacman.conf
-sudo pacman -Sy n8-client</pre>
+sudo pacman -Sy n8-client   # bzw. n8-opengd77-cps</pre>
 <p>Für <b>x86_64</b> (PC, Notebook) und <b>ARM64</b> (Raspberry Pi 4/5 mit 64-Bit-System, ARM-Notebooks) – apt, dnf und pacman
 wählen die passende Architektur selbst.</p>
 <h2>Pakete</h2><table><tr><th>Paket</th><th>Version</th><th>Art</th><th>Architektur</th><th>Datei</th></tr>{rows}</table>

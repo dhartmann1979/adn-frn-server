@@ -21,7 +21,7 @@ window.N8Software = (() => {
         return p.families[0];
     }
     const code = c => `<div class="sw-code"><pre translate="no"><code>${esc(c)}</code></pre><button type="button" class="sw-copy" data-copy="${esc(c)}" title="${esc(t('Copy'))}">⧉ ${esc(t('Copy'))}</button></div>`;
-    // 🍓 2.74: zu jedem Knopf gibt es ggf. die ARM64-Datei („<knopf>@arm64“) – der passende Knopf wird hervorgehoben
+    // 🍓 2.75: zu jedem Knopf gibt es ggf. die ARM64-Datei („<knopf>@arm64“) – der passende Knopf wird hervorgehoben
     const uaArm = /aarch64|arm64|armv8/i.test(navigator.userAgent || '');
     const archOf = n => /(arm64|aarch64)/i.test(n) ? 'arm' : /(amd64|x86_64|x64)/i.test(n) ? 'x86' : '';
     function dlBtns(p, key) {

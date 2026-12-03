@@ -45,15 +45,15 @@ Ohne Internet bleiben die Anleitungen vollständig.
 
 ## 🍓 x86_64 und ARM64
 
-Seit 2.74 gibt es N8 Client, N8 Image-Builder (Hotspot) und N8 Gateway Image-Builder für Linux und Windows auch für **ARM64** –
+Seit 2.75 gibt es N8 Client, N8 Image-Builder (Hotspot) und N8 Gateway Image-Builder für Linux und Windows auch für **ARM64** –
 Raspberry Pi 4/5 mit 64-Bit-System (Raspberry Pi OS, Ubuntu, Arch Linux ARM), Snapdragon-Notebooks und andere ARM-Rechner.
 Neben jedem Download-Knopf steht dann der zweite für die andere Architektur, markiert mit **🖥️ x86_64** bzw. **🍓 ARM64**.
 Meldet der Browser ein ARM-System, steht der ARM64-Knopf vorne.
 
 <p align="center"><img src="../images/software-arm64.png" alt="Download-Knöpfe für x86_64 und ARM64" width="80%"></p>
 
-- Die Befehle der Anleitungen passen für beide: `sudo apt install ./n8-client_1.29.0-1_$(dpkg --print-architecture).deb`,
-  `….$(uname -m).rpm`, `…-$(uname -m).pkg.tar.zst`, `tar xzf N8-Client-1.29.0-linux-*.tar.gz`.
+- Die Befehle der Anleitungen passen für beide: `sudo apt install ./n8-client_1.30.0-1_$(dpkg --print-architecture).deb`,
+  `….$(uname -m).rpm`, `…-$(uname -m).pkg.tar.zst`, `tar xzf N8-Client-1.30.0-linux-*.tar.gz`.
 - Unter Windows hilft *Einstellungen → System → Info → Systemtyp* bei der Wahl (x64 oder ARM64).
 - macOS-Programme sind ohnehin für Intel und Apple Silicon in einer App, Android-APKs enthalten ARM64 und ARMv7.
 - **Nicht** dabei: 32-Bit-Systeme (armhf, i386) – Flutter baut Desktop-Programme nur für 64 Bit. Ein Raspberry Pi 3 braucht
