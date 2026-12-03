@@ -538,6 +538,8 @@ html[data-theme-mode="light"] .ps-dl-older .ps-dl-vg { border-left-color: rgba(0
 .sw-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: center; margin: 4px 0 22px;
     padding: 16px; border-radius: 18px; background: linear-gradient(135deg, var(--theme-accent-soft, rgba(90, 200, 250, .12)), rgba(255, 255, 255, .02));
     border: 1px solid rgba(255, 255, 255, .08); }
+/* Kopf des Produkts und der Anleitung scrollen mit (sonst erbt <header> die feste Kopfzeile aus app.css) */
+.sw-hero, .sw-guide-h { position: static; top: auto; z-index: auto; }
 .sw-hero h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 24px; }
 .sw-hero h3 img { width: 44px; height: 44px; border-radius: 12px; }
 .sw-hero-img { margin: 0; } .sw-hero-img img { width: 100%; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }

@@ -2,6 +2,15 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.73.1 – 2026-12-03
+
+### 📦 N8-Software: Kopf der Anleitung scrollt mit
+
+- Der Kopf jeder Produktseite (Logo, Beschreibung, Screenshot) und die Überschrift der Anleitung blieben beim Scrollen oben am
+  Bildschirm stehen und verdeckten den Text. Ursache: Sie sind als `<header>` gebaut und erbten die feste Kopfzeile des Portals
+  (`header { position: sticky }` aus `app.css`). Jetzt scrollen beide ganz normal mit, auf dem Rechner und auf dem Handy.
+- Test `test_software_heads_scroll_with_the_page` prüft die Regel.
+
 ## 2.73.0 – 2026-12-03
 
 ### 📦 N8-Software: Installationsanleitungen je Distribution, N8-Paketquelle und Image-Builder Schritt für Schritt
