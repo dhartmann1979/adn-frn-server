@@ -4,11 +4,11 @@ Signierte Paket-Repositories für die N8-Software auf GitHub Pages: **https://dh
 
 | Distribution | Format | Pfad |
 |---|---|---|
-| Debian, Ubuntu, Linux Mint, Pop!_OS … | apt (DEB) | `/deb` – Suite `stable`, Komponente `main` |
-| Fedora, openSUSE, RHEL-Klone | dnf/zypper (RPM) | `/rpm` + `/n8schicht.repo` |
-| Arch, CachyOS, Manjaro, EndeavourOS | pacman | `/arch/x86_64` – Repo `[n8schicht]` |
+| Debian, Ubuntu, Linux Mint, Raspberry Pi OS (64 Bit) … | apt (DEB) | `/deb` – Suite `stable`, Komponente `main`, `binary-amd64` und `binary-arm64` |
+| Fedora, openSUSE, RHEL-Klone | dnf/zypper (RPM) | `/rpm` (`x86_64/`, `aarch64/`, ein gemeinsames `repodata`) + `/n8schicht.repo` |
+| Arch, CachyOS, Manjaro, EndeavourOS, Arch Linux ARM | pacman | `/arch/x86_64` und `/arch/aarch64` – Repo `[n8schicht]` |
 
-Enthalten (je Paket die zwei neuesten Versionen; apt: amd64 und arm64, dnf: x86_64 und aarch64, pacman: x86_64):
+Enthalten (je Paket die zwei neuesten Versionen, Architekturen x86_64 und ARM64/aarch64 – seit 2.75):
 
 | Paket | Programm | aus |
 |---|---|---|

@@ -43,6 +43,28 @@ Jeder Knopf führt **direkt zur passenden Datei** – mit Version, Größe und H
 Die Release-Daten holt der Server höchstens **einmal pro Stunde** von GitHub, nur im Speicher (Master und Backup jeweils selbst).
 Ohne Internet bleiben die Anleitungen vollständig.
 
+## 🍓 x86_64 und ARM64
+
+Seit 2.75 gibt es N8 Client, N8 Image-Builder (Hotspot) und N8 Gateway Image-Builder für Linux und Windows auch für **ARM64** –
+Raspberry Pi 4/5 mit 64-Bit-System (Raspberry Pi OS, Ubuntu, Arch Linux ARM), Snapdragon-Notebooks und andere ARM-Rechner.
+Neben jedem Download-Knopf steht dann der zweite für die andere Architektur, markiert mit **🖥️ x86_64** bzw. **🍓 ARM64**.
+Meldet der Browser ein ARM-System, steht der ARM64-Knopf vorne.
+
+<p align="center"><img src="../images/software-arm64.png" alt="Download-Knöpfe für x86_64 und ARM64" width="80%"></p>
+
+- Die Befehle der Anleitungen passen für beide: `sudo apt install ./n8-client_1.30.0-1_$(dpkg --print-architecture).deb`,
+  `….$(uname -m).rpm`, `…-$(uname -m).pkg.tar.zst`, `tar xzf N8-Client-1.30.0-linux-*.tar.gz`.
+- Unter Windows hilft *Einstellungen → System → Info → Systemtyp* bei der Wahl (x64 oder ARM64).
+- macOS-Programme sind ohnehin für Intel und Apple Silicon in einer App, Android-APKs enthalten ARM64 und ARMv7.
+- **Nicht** dabei: 32-Bit-Systeme (armhf, i386) – Flutter baut Desktop-Programme nur für 64 Bit. Ein Raspberry Pi 3 braucht
+  dafür ein 64-Bit-System. Das N8 WalkiTalki ist Firmware für ESP32-Geräte und hat keine Desktop-Fassung.
+
+<p align="center"><img src="../images/software-arm64-windows.png" alt="Windows x64 und ARM64" width="70%"></p>
+
+Die **Paketquelle** führt beide Architekturen: apt liest `binary-amd64` bzw. `binary-arm64`, dnf nimmt `x86_64` oder `aarch64` aus
+derselben Quelle, pacman holt `…/arch/$arch` (auf Arch Linux ARM ist `$arch` = `aarch64`). Die Befehle zum Einbinden sind
+für beide gleich.
+
 ## 🔁 N8-Paketquelle
 
 <p align="center"><img src="../images/software-paketquelle-deb.png" alt="N8-Paketquelle einbinden unter Debian/Ubuntu/Mint" width="85%"></p>

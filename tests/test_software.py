@@ -90,7 +90,7 @@ def test_guides_for_every_family_and_the_package_source():
     assert f"pacman-key --lsign-key {fpr}" in arch and "Server = https://dhartmann1979.github.io/adn-frn-server/arch/$arch" in arch
     rpm = "\n".join(s.get("code", "") for s in cl["guides"]["rpm"]["repo"]["steps"])
     assert "/etc/yum.repos.d/n8schicht.repo" in rpm and "zypper addrepo" in rpm
-    assert "sudo apt install ./n8-client_1.27.0-1_amd64.deb" in "\n".join(s.get("code", "") for s in cl["guides"]["deb"]["steps"])
+    assert "sudo apt install ./n8-client_1.28.0-1_$(dpkg --print-architecture).deb" in "\n".join(s.get("code", "") for s in cl["guides"]["deb"]["steps"])
     hs = d["products"][1]
     assert len(hs["imagebuilder"]["steps"]) >= 7 and all(s.get("img") for s in hs["imagebuilder"]["steps"][:6])
     assert len(d["products"][2]["imagebuilder"]["steps"]) >= 8
@@ -113,10 +113,11 @@ def test_page_api_menu_and_switch(client):  # noqa: F811
     assert 'id="tabSoftware"' in client.get("/software").text and "n8-software.js" in client.get("/portal").text
     j = client.get("/api/portal/software").json()
     assert j["products"][0]["files"]["deb"]["name"].endswith("_amd64.deb")
+    assert j["products"][0]["files"]["deb@arm64"]["name"].endswith("_arm64.deb") and j["products"][0]["arm64"] is True
     assert client.get("/api/portal").json()["software"] is True
     # a published download of the center is used (and counted) instead of GitHub
-    fdl.save(A.ctx.db, {"title": "N8 Client 1.27.0 (DEB)", "url": "https://github.com/x/n8-client_1.27.0-1_amd64.deb",
-                        "system": "client", "version": "1.27.0", "published": True}, "chef")
+    fdl.save(A.ctx.db, {"title": "N8 Client 1.28.0 (DEB)", "url": "https://github.com/x/n8-client_1.28.0-1_amd64.deb",
+                        "system": "client", "version": "1.28.0", "published": True}, "chef")
     deb = client.get("/api/portal/software").json()["products"][0]["files"]["deb"]
     assert deb["source"] == "portal" and deb["href"].startswith("/dl/")
     assert client.post("/api/admin/settings", json={"changes": {"software.enabled": False}}, headers=H).status_code == 200
@@ -145,7 +146,8 @@ def test_package_source_builder_picks_newest_releases():
     assert [a["id"] for a in picked] == [2, 3, 6]                             # no draft, no tar.gz, releases without packages skipped
     assert pq.pkg_of("n8-hotspot-imagebuilder_3.1.0-1_amd64.deb") == "n8-hotspot-imagebuilder"
     assert pq.pkg_of("n8-client-1.0.0-1-x86_64.pkg.tar.zst") == "n8-client" and pq.kind_of("x.pkg.tar.zst") == "arch"
-    assert [p for p, _, _ in pq.PACKAGES] == [p["pkg"] for p in sw.PRODUCTS if p["pkg"]]   # portal and source know the same packages
+    # every package the portal page shows is in the source (the source may carry more, e.g. n8-opengd77-cps)
+    assert {p["pkg"] for p in sw.PRODUCTS if p["pkg"]} <= {p for p, _, _ in pq.PACKAGES}
 
 
 def test_workflow_and_key_script_are_there():
@@ -169,3 +171,47 @@ def test_software_heads_scroll_with_the_page():
     """2.73.1: hero and guide heads are <header> elements and must not inherit the sticky portal header."""
     css = (ROOT / "static/portal.css").read_text()
     assert re.search(r"\.sw-hero, \.sw-guide-h \{ position: static;", css)
+
+
+ARM_REL = {"tag_name": "v1.28.0", "assets": [{"name": n, "size": 1, "browser_download_url": "u/" + n} for n in (
+    "n8-client_1.28.0-1_amd64.deb", "n8-client_1.28.0-1_arm64.deb", "n8-client-1.28.0-1.x86_64.rpm", "n8-client-1.28.0-1.aarch64.rpm",
+    "n8-client-1.28.0-1-x86_64.pkg.tar.zst", "n8-client-1.28.0-1-aarch64.pkg.tar.zst", "N8-Client-1.28.0-linux-x64.tar.gz",
+    "N8-Client-1.28.0-linux-arm64.tar.gz", "N8-Client-1.28.0-windows-x64.zip", "N8-Client-1.28.0-windows-arm64.zip")]}
+
+
+def test_arm64_gets_its_own_buttons():
+    """2.75: x86_64 and ARM64 never get mixed up – every button finds the file of its own architecture."""
+    f = sw.resolve("client", ARM_REL, [])
+    for k, x86, arm in (("deb", "_amd64.deb", "_arm64.deb"), ("rpm", ".x86_64.rpm", ".aarch64.rpm"),
+                        ("arch", "-x86_64.pkg.tar.zst", "-aarch64.pkg.tar.zst"), ("tar", "linux-x64.tar.gz", "linux-arm64.tar.gz"),
+                        ("windows", "windows-x64.zip", "windows-arm64.zip")):
+        assert f[k]["name"].endswith(x86) and f[k + sw.ARM]["name"].endswith(arm), k
+    g = sw.resolve("gateway", {"tag_name": "v1.4.0", "assets": [{"name": n, "browser_download_url": "u"} for n in (
+        "n8-gateway-imagebuilder-1.4.0-1-aarch64.pkg.tar.zst", "n8-gateway-imagebuilder-1.4.0-1-x86_64.pkg.tar.zst",
+        "n8image-Linux-arm64", "n8image-Linux-x64")]}, [])
+    assert g["arch"]["name"].endswith("x86_64.pkg.tar.zst") and g["arch@arm64"]["name"].endswith("aarch64.pkg.tar.zst")
+    assert g["cli_linux"]["name"] == "n8image-Linux-x64" and g["cli_linux@arm64"]["name"] == "n8image-Linux-arm64"
+
+
+def test_commands_fit_both_architectures():
+    c = sw.ReleaseCache(lambda u: None)
+    c.put("rel:dhartmann1979/N8-Client", ARM_REL)
+    d = sw.page(c, [], sw.REPO_URL_DEFAULT)
+    cl = d["products"][0]
+    code = lambda fam: "\n".join(s.get("code", "") for s in cl["guides"][fam]["steps"])  # noqa: E731
+    assert "n8-client-1.28.0-1.$(uname -m).rpm" in code("rpm") and "n8-client-1.28.0-1-$(uname -m).pkg.tar.zst" in code("arch")
+    assert "N8-Client-1.28.0-linux-*.tar.gz" in code("tar")
+    assert "uname -m" in cl["guides"]["deb"]["steps"][0]["text"] and "ARM64" in cl["guides"]["windows"]["steps"][0]["text"]
+    assert "x64" not in code("deb") + code("rpm") + code("arch") + code("tar")
+    assert cl["arm64"] is True and d["products"][3]["arm64"] is False                # WalkiTalki: firmware, no ARM desktop build
+
+
+def test_package_source_keeps_architectures_apart():
+    sys.path.insert(0, str(ROOT / "paketquelle"))
+    import build as pq  # noqa: E402
+    assert pq.arch_of("n8-client_1.28.0-1_arm64.deb") == "aarch64" and pq.arch_of("n8-client_1.28.0-1_amd64.deb") == "x86_64"
+    assert pq.arch_of("n8-client-1.28.0-1.aarch64.rpm") == "aarch64" and pq.arch_of("n8-client-1.28.0-1-x86_64.pkg.tar.zst") == "x86_64"
+    assert pq.pkg_of("n8-hotspot-imagebuilder-3.2.0-1-aarch64.pkg.tar.zst") == "n8-hotspot-imagebuilder"
+    assert {v["deb"] for v in pq.ARCHES.values()} == {"amd64", "arm64"}
+    src = (ROOT / "paketquelle/build.py").read_text()
+    assert '"--arch", da' in src and "binary-{da}" in src                                 # one Packages list per architecture

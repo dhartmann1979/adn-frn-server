@@ -2,6 +2,41 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.75.0 – 2026-12-03
+
+### 🍓 N8-Software für ARM64: Raspberry Pi 4/5, Snapdragon- und andere ARM-Notebooks
+
+**Anlass:** Daniel wünscht, dass alle N8-Software-Produkte auch auf ARM/ARM64 funktionieren.
+
+**Was neu ist**
+- **N8 Client 1.30.0**, **N8 Image-Builder 3.2.0** (Hotspot) und **N8 Gateway Image-Builder 1.4.0** gibt es für Linux und Windows
+  zusätzlich als **ARM64** – gebaut nativ auf den ARM-Runnern von GitHub:
+
+  | System | x86_64 (PC) | ARM64 |
+  |---|---|---|
+  | Debian, Ubuntu, Mint, Raspberry Pi OS | `…_amd64.deb` | `…_arm64.deb` |
+  | Fedora, openSUSE | `….x86_64.rpm` | `….aarch64.rpm` |
+  | Arch, CachyOS, Manjaro / Arch Linux ARM | `…-x86_64.pkg.tar.zst` | `…-aarch64.pkg.tar.zst` |
+  | alle anderen | `…-linux-x64.tar.gz` | `…-linux-arm64.tar.gz` |
+  | Windows | `…-windows-x64.zip` | `…-windows-arm64.zip` |
+
+- **Seite N8-Software:** Neben jedem Download-Knopf steht der ARM64-Knopf (🖥️ x86_64 · 🍓 ARM64); meldet der Browser ein ARM-System,
+  steht ARM64 vorne. Die Befehle passen für beide Architekturen (`$(dpkg --print-architecture)`, `$(uname -m)`, `linux-*.tar.gz`),
+  jede Anleitung erklärt, welche Datei die richtige ist (`uname -m`, unter Windows *Einstellungen → System → Info*). Die Karten der
+  Übersicht zeigen **🍓 ARM64**. Raspberry Pi OS, Fedora ARM, Arch Linux ARM und Manjaro ARM stehen bei den Distributionen.
+- **N8-Paketquelle:** apt mit `binary-amd64` und `binary-arm64`, dnf mit `x86_64` und `aarch64` in einer Quelle, pacman mit einer
+  Datenbank je Architektur (`arch/x86_64`, `arch/aarch64` – passt zu `Server = …/arch/$arch`). Die Befehle zum Einbinden bleiben
+  gleich. Getestet in Docker: Debian 12 (`apt-get download n8-client:arm64`), Fedora 41 (`--forcearch aarch64`, `rpm -K`:
+  Signaturen OK), pacman-Datenbank für aarch64 signiert.
+- Nicht möglich: 32-Bit-ARM (armhf) und i386 – Flutter baut Desktop-Programme nur für 64 Bit. macOS ist ohnehin universell, Android
+  enthält ARM64 und ARMv7. Das N8 WalkiTalki ist ESP32-Firmware.
+
+Die Paketquelle führt seit dem Zusammenführen auch `n8-opengd77-cps` (ohne eigenen Abschnitt auf der N8-Software-Seite); der
+Abgleichstest verlangt deshalb nur noch, dass jedes Paket der Seite in der Quelle steht.
+
+Tests: `test_arm64_gets_its_own_buttons`, `test_commands_fit_both_architectures`, `test_package_source_keeps_architectures_apart`.
+Doku: [N8-Software → x86_64 und ARM64](docs/de/software.md#-x86_64-und-arm64) mit neuen Bildern; alle Bilder der Seite neu.
+
 ## 2.74.0 – 2026-12-03
 
 ### 🛡️ Moderations-Diagnose: was der FRN-Server mit Stumm, Sperren und Admin-Befehlen macht

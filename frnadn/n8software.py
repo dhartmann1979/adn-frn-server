@@ -8,6 +8,8 @@ N8schicht-Logo-Set und einer bebilderten Schritt-für-Schritt-Anleitung je Syste
 * bei DEB/RPM/Arch zusätzlich die **N8-Paketquelle** (signierte Repositories auf GitHub Pages, Workflow
   ``paketquelle.yml``) – einbinden, installieren, Updates mit dem System, entfernen
 * bei N8 Hotspot und N8 Gateway der **Image-Builder** Schritt für Schritt mit Bildern
+* 🍓 2.75: Linux und Windows für **x86_64 und ARM64** (Raspberry Pi 4/5 mit 64-Bit-System, Snapdragon- und andere
+  ARM-Notebooks) – zu jedem Download-Knopf der ARM64-Knopf (Schlüssel ``<knopf>@arm64``), Befehle passen für beide
 
 Download-Knöpfe zeigen direkt auf das passende Paket: zuerst ein veröffentlichter Eintrag im Download-Center (Projekt →
 Software, Zählung über ``/dl/<id>``), sonst die Datei am neuesten GitHub-Release. Die Release-Daten holt der Server
@@ -30,21 +32,29 @@ TTL, TTL_FAIL = 3600, 600
 # ------------------------------------------------------------------ Systeme (Reiter)
 FAMILIES: Dict[str, Dict[str, Any]] = {
     "deb": {"label": "DEB", "icon": "🟠", "title": "Debian, Ubuntu, Linux Mint",
-            "distros": ["Debian 12+", "Ubuntu 22.04+", "Linux Mint 21+", "Pop!_OS", "Zorin OS", "MX Linux", "elementary OS"]},
+            "distros": ["Debian 12+", "Ubuntu 22.04+", "Linux Mint 21+", "Raspberry Pi OS (64 Bit)", "Pop!_OS", "Zorin OS", "MX Linux",
+                        "elementary OS"]},
     "rpm": {"label": "RPM", "icon": "🔴", "title": "Fedora, openSUSE",
-            "distros": ["Fedora 39+", "openSUSE Tumbleweed/Leap", "Nobara", "AlmaLinux/Rocky 9 (mit EPEL)"]},
+            "distros": ["Fedora 39+", "openSUSE Tumbleweed/Leap", "Nobara", "AlmaLinux/Rocky 9 (mit EPEL)", "Fedora ARM (aarch64)"]},
     "arch": {"label": "Arch", "icon": "🔵", "title": "Arch Linux, CachyOS, Manjaro",
-             "distros": ["Arch Linux", "CachyOS", "Manjaro", "EndeavourOS", "Garuda"]},
+             "distros": ["Arch Linux", "CachyOS", "Manjaro", "EndeavourOS", "Garuda", "Arch Linux ARM", "Manjaro ARM"]},
     "tar": {"label": "TAR.GZ", "icon": "📦", "title": "Alle anderen Linux-Systeme",
-            "distros": ["Slackware", "Gentoo", "Void", "NixOS", "Alpine (glibc)", "jede andere x86_64-Distribution"]},
+            "distros": ["Slackware", "Gentoo", "Void", "NixOS", "Alpine (glibc)", "jede andere Distribution (x86_64 oder ARM64)"]},
     "web": {"label": "Browser", "icon": "🌐", "title": "Im Browser flashen (Chrome, Edge)",
             "distros": ["Windows", "macOS", "Linux", "ChromeOS"]},
-    "windows": {"label": "Windows", "icon": "🪟", "title": "Windows 10 und 11 (64 Bit)", "distros": []},
+    "windows": {"label": "Windows", "icon": "🪟", "title": "Windows 10 und 11 (x64 und ARM64)", "distros": []},
     "macos": {"label": "macOS", "icon": "🍎", "title": "macOS 12 oder neuer", "distros": []},
     "android": {"label": "Android", "icon": "🤖", "title": "Android 7 oder neuer", "distros": []},
     "ios": {"label": "iOS", "icon": "📱", "title": "iPhone und iPad (iOS 15+)", "distros": []},
 }
 LINUX = ("deb", "rpm", "arch", "tar")
+# 🍓 Prozessor-Architekturen: x86_64 (PC) und ARM64. ARM64-Dateien liegen unter „<knopf>@arm64“ (z. B. „deb@arm64“).
+ARM = "@arm64"
+ARCH_HINT = ("**Welche Datei?** Normaler PC oder Notebook mit Intel/AMD: **x86_64**. Raspberry Pi 4/5 mit 64-Bit-System, "
+             "Snapdragon- und andere ARM-Notebooks: **ARM64**. Im Terminal verrät es `uname -m` (`x86_64` oder `aarch64`). "
+             "32-Bit-Systeme (armhf, i386) gibt es nicht – Flutter baut Desktop-Programme nur für 64 Bit.")
+WIN_HINT = ("**x64 oder ARM64?** *Einstellungen → System → Info → Systemtyp* zeigt „x64-basierter Prozessor“ oder „ARM-basierter "
+            "Prozessor“ (Snapdragon, Surface Pro X …).")
 
 # ------------------------------------------------------------------ Produkte
 PRODUCTS: List[Dict[str, Any]] = [
@@ -88,15 +98,26 @@ ASSETS: Dict[str, Dict[str, str]] = {
     "client": {"deb": r"^n8-client_[\d.]+-\d+_amd64\.deb$", "rpm": r"^n8-client-[\d.]+-\d+\.x86_64\.rpm$",
                "arch": r"^n8-client-[\d.]+-\d+-x86_64\.pkg\.tar\.zst$", "pkgbuild": r"PKGBUILD$",
                "tar": r"linux-x64\.tar\.gz$", "windows": r"windows-x64\.zip$", "macos": r"macos\.zip$",
-               "android": r"android\.apk$", "ios": r"ios-unsigned\.ipa$"},
+               "android": r"android\.apk$", "ios": r"ios-unsigned\.ipa$",
+               "deb@arm64": r"^n8-client_[\d.]+-\d+_arm64\.deb$", "rpm@arm64": r"^n8-client-[\d.]+-\d+\.aarch64\.rpm$",
+               "arch@arm64": r"^n8-client-[\d.]+-\d+-aarch64\.pkg\.tar\.zst$", "tar@arm64": r"linux-arm64\.tar\.gz$",
+               "windows@arm64": r"windows-arm64\.zip$"},
     "hotspot": {"deb": r"^n8-hotspot-imagebuilder_.*_amd64\.deb$", "rpm": r"^n8-hotspot-imagebuilder-.*\.x86_64\.rpm$",
-                "arch": r"^n8-hotspot-imagebuilder-.*\.pkg\.tar\.zst$", "tar": r"^N8-Image-Builder-Linux-x64\.tar\.gz$",
+                "arch": r"^n8-hotspot-imagebuilder-.*-x86_64\.pkg\.tar\.zst$", "tar": r"^N8-Image-Builder-Linux-x64\.tar\.gz$",
                 "windows": r"^N8-Image-Builder-Windows-x64\.zip$", "macos": r"^N8-Image-Builder-macOS\.zip$",
-                "sums": r"SHA256SUMS\.txt$"},
+                "sums": r"SHA256SUMS\.txt$",
+                "deb@arm64": r"^n8-hotspot-imagebuilder_.*_arm64\.deb$", "rpm@arm64": r"^n8-hotspot-imagebuilder-.*\.aarch64\.rpm$",
+                "arch@arm64": r"^n8-hotspot-imagebuilder-.*-aarch64\.pkg\.tar\.zst$",
+                "tar@arm64": r"^N8-Image-Builder-Linux-arm64\.tar\.gz$", "windows@arm64": r"^N8-Image-Builder-Windows-arm64\.zip$"},
     "gateway": {"deb": r"^n8-gateway-imagebuilder_.*_amd64\.deb$", "rpm": r"^n8-gateway-imagebuilder-.*\.x86_64\.rpm$",
-                "arch": r"^n8-gateway-imagebuilder-.*\.pkg\.tar\.zst$", "tar": r"^N8-Gateway-Image-Builder-Linux-x64\.tar\.gz$",
+                "arch": r"^n8-gateway-imagebuilder-.*-x86_64\.pkg\.tar\.zst$", "tar": r"^N8-Gateway-Image-Builder-Linux-x64\.tar\.gz$",
                 "windows": r"^N8-Gateway-Image-Builder-Windows-x64\.zip$", "macos": r"^N8-Gateway-Image-Builder-macOS\.zip$",
-                "cli_linux": r"^n8image-Linux-x64$", "cli_windows": r"^n8image-Windows-x64\.exe$", "cli_macos": r"^n8image-macOS"},
+                "cli_linux": r"^n8image-Linux-x64$", "cli_windows": r"^n8image-Windows-x64\.exe$", "cli_macos": r"^n8image-macOS",
+                "deb@arm64": r"^n8-gateway-imagebuilder_.*_arm64\.deb$", "rpm@arm64": r"^n8-gateway-imagebuilder-.*\.aarch64\.rpm$",
+                "arch@arm64": r"^n8-gateway-imagebuilder-.*-aarch64\.pkg\.tar\.zst$",
+                "tar@arm64": r"^N8-Gateway-Image-Builder-Linux-arm64\.tar\.gz$",
+                "windows@arm64": r"^N8-Gateway-Image-Builder-Windows-arm64\.zip$",
+                "cli_linux@arm64": r"^n8image-Linux-arm64$", "cli_windows@arm64": r"^n8image-Windows-arm64\.exe$"},
     "walkitalki": {"manual": r"Handbuch\.pdf$", "guide": r"Anleitung\.pdf$"},
 }
 # 📟 WalkiTalki: Geräte und ihre Firmware (Name in der Datei n8-walkitalki-<id>.bin), Chip für esptool, Download-Modus
@@ -264,9 +285,10 @@ def repo_guide(fam: str, p: Dict[str, Any], repo_url: str, fpr: str) -> Dict[str
 
 def _client_guide(fam: str, f: Dict[str, Dict[str, Any]], u: str) -> List[Dict[str, str]]:
     v = (f.get("tar") or f.get("deb") or {}).get("version") or "…"
-    deb, rpm, zst = _name(f, "deb", f"n8-client_{v}-1_amd64.deb"), _name(f, "rpm", f"n8-client-{v}-1.x86_64.rpm"), \
-        _name(f, "arch", f"n8-client-{v}-1-x86_64.pkg.tar.zst")
-    tar = _name(f, "tar", f"N8-Client-{v}-linux-x64.tar.gz")
+    # Befehle für x86_64 und ARM64 gleich: die Architektur setzt die Shell ein
+    deb, rpm, zst = (f"n8-client_{v}-1_$(dpkg --print-architecture).deb", f"n8-client-{v}-1.$(uname -m).rpm",
+                     f"n8-client-{v}-1-$(uname -m).pkg.tar.zst")
+    tar = f"N8-Client-{v}-linux-*.tar.gz"
     start = _s("Starten", "Im Menü steht jetzt **N8 Client** mit Symbol – GNOME: *Aktivitäten*, KDE: *Anwendungsstarter*, "
                           "Cinnamon/XFCE: *Menü → Internet*. Oder im Terminal: `n8-client`.",
                img="/static/software/client/funk.webp", alt="N8 Client nach dem Start")
@@ -274,7 +296,8 @@ def _client_guide(fam: str, f: Dict[str, Dict[str, Any]], u: str) -> List[Dict[s
                                       "Rufzeichen und Name. Danach *Verbinden* – fertig.",
                img="/static/software/client/konto.webp", alt="FRN-Konto eintragen")
     if fam == "deb":
-        return [_s("Paket laden", "Das DEB-Paket passt für alle Debian-Abkömmlinge ab Debian 12 / Ubuntu 22.04 / Mint 21 (64 Bit).", dl="deb"),
+        return [_s("Paket laden", "Das DEB-Paket passt für alle Debian-Abkömmlinge ab Debian 12 / Ubuntu 22.04 / Mint 21 – "
+                                  "auch Raspberry Pi OS (64 Bit) mit dem ARM64-Paket. " + ARCH_HINT, dl="deb"),
                 _s("Installieren", "Im Ordner *Downloads* ein Terminal öffnen – `apt` holt fehlende Abhängigkeiten (GTK 3, ALSA) gleich mit. "
                                    "Alternativ die Datei doppelklicken (Software-Center bzw. GDebi).",
                    f"cd ~/Downloads\nsudo apt install ./{deb}"),
@@ -283,7 +306,7 @@ def _client_guide(fam: str, f: Dict[str, Dict[str, Any]], u: str) -> List[Dict[s
                                                  "danach einmal ab- und wieder anmelden. Die udev-Regel für USB-Soundkarten (CM108, AIOC) bringt das Paket mit.",
                    "sudo usermod -aG dialout $USER")]
     if fam == "rpm":
-        return [_s("Paket laden", "Das RPM-Paket passt für Fedora ab 39 und openSUSE (64 Bit).", dl="rpm"),
+        return [_s("Paket laden", "Das RPM-Paket passt für Fedora ab 39 und openSUSE. " + ARCH_HINT, dl="rpm"),
                 _s("Installieren", "`dnf` installiert die Datei samt Abhängigkeiten (gtk3, alsa-lib, libsecret). Unter openSUSE "
                                    "`sudo zypper install ./…` verwenden.", f"cd ~/Downloads\nsudo dnf install ./{rpm}"),
                 start, setup,
@@ -291,16 +314,17 @@ def _client_guide(fam: str, f: Dict[str, Dict[str, Any]], u: str) -> List[Dict[s
     if fam == "arch":
         pk = _name(f, "pkgbuild", f"N8-Client-{v}-PKGBUILD")
         pk_url = (f.get("pkgbuild") or {}).get("href") or ""
-        return [_s("Paket laden", "Fertiges Paket für pacman (x86_64) – passt für Arch Linux, CachyOS, Manjaro, EndeavourOS, Garuda.", dl="arch"),
+        return [_s("Paket laden", "Fertiges Paket für pacman – passt für Arch Linux, CachyOS, Manjaro, EndeavourOS, Garuda und "
+                                  "(ARM64) Arch Linux ARM. " + ARCH_HINT, dl="arch"),
                 _s("Installieren", "", f"cd ~/Downloads\nsudo pacman -U {zst}"),
                 _s("Oder: selbst bauen mit PKGBUILD", "Wer lieber `makepkg` nimmt (wie aus dem AUR): das PKGBUILD lädt das "
-                                                     "Release-Archiv, prüft die SHA-256-Summe und baut das Paket `n8-client-bin`.",
+                                                     "Release-Archiv passend zur Architektur (x86_64 oder aarch64), prüft die SHA-256-Summe und baut das Paket `n8-client-bin`.",
                    (f"mkdir n8-client && cd n8-client\ncurl -fsSL -o PKGBUILD {pk_url}\nmakepkg -si" if pk_url
                     else f"mkdir n8-client && cd n8-client\n# {pk} aus dem Release als PKGBUILD speichern\nmakepkg -si"), dl="pkgbuild"),
                 start, setup,
                 _s("Gateway-Betrieb (optional)", "Unter Arch heißt die Gruppe für den COM-Port `uucp`:", "sudo usermod -aG uucp $USER")]
     if fam == "tar":
-        return [_s("Archiv laden", "Das Archiv läuft auf jeder x86_64-Distribution mit glibc 2.35+, GTK 3 und ALSA/PipeWire.", dl="tar"),
+        return [_s("Archiv laden", "Das Archiv läuft auf jeder Distribution mit glibc 2.35+, GTK 3 und ALSA/PipeWire. " + ARCH_HINT, dl="tar"),
                 _s("Entpacken und einrichten", "`install.sh` installiert ohne `sudo` für dich nach `~/.local` (mit `sudo` systemweit nach "
                                                "`/opt/n8-client`), legt Startmenü-Eintrag und Icons in allen Größen an und prüft die Rechte.",
                    f"cd ~/Downloads\ntar xzf {tar}\ncd n8-client\n./install.sh"),
@@ -309,7 +333,7 @@ def _client_guide(fam: str, f: Dict[str, Dict[str, Any]], u: str) -> List[Dict[s
                               "startet neu.", img="/static/software/client/update.webp", alt="Update im N8 Client"),
                 _s("Entfernen", "", "~/.local/share/n8-client/install.sh --uninstall")]
     if fam == "windows":
-        return [_s("ZIP laden", dl="windows"),
+        return [_s("ZIP laden", WIN_HINT, dl="windows"),
                 _s("Entpacken", "Rechtsklick → **Alle extrahieren …**, z. B. nach *Dokumente\\N8 Client*."),
                 _s("Starten", "`n8_client.exe` doppelklicken. Meldet Windows „Der Computer wurde durch Windows geschützt“: "
                               "*Weitere Informationen → Trotzdem ausführen* (nur beim ersten Start).",
@@ -342,36 +366,36 @@ def _builder_guide(p: Dict[str, Any], fam: str, f: Dict[str, Dict[str, Any]]) ->
     gw = p["id"] == "gateway"
     v = (f.get("deb") or f.get("tar") or {}).get("version") or "…"
     pkg, app = p["pkg"], p["app"]
-    deb, rpm, zst = _name(f, "deb", f"{pkg}_{v}-1_amd64.deb"), _name(f, "rpm", f"{pkg}-{v}-1.x86_64.rpm"), \
-        _name(f, "arch", f"{pkg}-{v}-1-x86_64.pkg.tar.zst")
-    tar = _name(f, "tar", "N8-Gateway-Image-Builder-Linux-x64.tar.gz" if gw else "N8-Image-Builder-Linux-x64.tar.gz")
+    deb, rpm, zst = (f"{pkg}_{v}-1_$(dpkg --print-architecture).deb", f"{pkg}-{v}-1.$(uname -m).rpm",
+                     f"{pkg}-{v}-1-$(uname -m).pkg.tar.zst")
+    tar = "N8-Gateway-Image-Builder-Linux-*.tar.gz" if gw else "N8-Image-Builder-Linux-*.tar.gz"
     icon = f"/static/software/{p['id']}/ib-icon.webp"
     start = _s("Starten", f"Im Menü steht jetzt **{app}** mit seinem Symbol (GNOME: *Aktivitäten*, KDE: *Anwendungsstarter*). "
                           f"Oder im Terminal: `{p['cmd']}`." + (" Die Kommandozeile `n8image` ist mit dabei." if gw else ""),
                img=icon, alt=f"Symbol {app}")
     more = _s("Weiter mit dem Image", "Wie du mit dem Programm das Image baust, steht unten Schritt für Schritt – mit Bildern.")
     if fam == "deb":
-        return [_s("Paket laden", "Für Debian 12+, Ubuntu 22.04+, Linux Mint 21+ (64 Bit).", dl="deb"),
+        return [_s("Paket laden", "Für Debian 12+, Ubuntu 22.04+, Linux Mint 21+ und Raspberry Pi OS (64 Bit). " + ARCH_HINT, dl="deb"),
                 _s("Installieren", "`apt` holt GTK 3 gleich mit. Administratorrechte braucht nur die Installation, nicht das Programm.",
                    f"cd ~/Downloads\nsudo apt install ./{deb}"), start, more]
     if fam == "rpm":
-        return [_s("Paket laden", "Für Fedora 39+ und openSUSE (64 Bit).", dl="rpm"),
+        return [_s("Paket laden", "Für Fedora 39+ und openSUSE. " + ARCH_HINT, dl="rpm"),
                 _s("Installieren", "Unter openSUSE `sudo zypper install ./…`.", f"cd ~/Downloads\nsudo dnf install ./{rpm}"), start, more]
     if fam == "arch":
-        return [_s("Paket laden", "Für Arch Linux, CachyOS, Manjaro, EndeavourOS (x86_64).", dl="arch"),
+        return [_s("Paket laden", "Für Arch Linux, CachyOS, Manjaro, EndeavourOS und Arch Linux ARM. " + ARCH_HINT, dl="arch"),
                 _s("Installieren", "", f"cd ~/Downloads\nsudo pacman -U {zst}"), start, more]
     if fam == "tar":
         if gw:
             cmds = f"cd ~/Downloads\ntar xzf {tar}\ncd N8-Gateway-Image-Builder\n./menue-eintrag.sh      # Startmenü + Icons (ohne sudo)\n./N8-Gateway-Image-Builder"
         else:
-            cmds = f"cd ~/Downloads\ntar xzf {tar}\ncd N8-Image-Builder-*-linux-x64\n./install.sh            # Startmenü + Icons (ohne sudo)\n./n8_imagebuilder"
-        return [_s("Archiv laden", "Läuft auf jeder x86_64-Distribution mit glibc 2.35+ und GTK 3.", dl="tar"),
+            cmds = f"cd ~/Downloads\ntar xzf {tar}\ncd N8-Image-Builder-*-linux-*/\n./install.sh            # Startmenü + Icons (ohne sudo)\n./n8_imagebuilder"
+        return [_s("Archiv laden", "Läuft auf jeder Distribution mit glibc 2.35+ und GTK 3. " + ARCH_HINT, dl="tar"),
                 _s("Entpacken und starten", "Das Skript legt Startmenü-Eintrag und hochauflösende Icons für GNOME und KDE nur für "
                                             "dich an – ohne Administratorrechte.", cmds),
                 start, more]
     if fam == "windows":
         exe = "N8-Gateway-Image-Builder.exe" if gw else "n8_imagebuilder.exe"
-        return [_s("ZIP laden", dl="windows"),
+        return [_s("ZIP laden", WIN_HINT, dl="windows"),
                 _s("Entpacken und starten", f"Rechtsklick → **Alle extrahieren …**, dann `{exe}` doppelklicken. SmartScreen: "
                                             "*Weitere Informationen → Trotzdem ausführen*. Administratorrechte sind nicht nötig."),
                 more]
@@ -523,7 +547,8 @@ def page(cache: ReleaseCache, dl_items: List[Dict[str, Any]], repo_url: str) -> 
         item.update({"logo": f"/static/n8logos/{p['id']}.svg", "logo_wide": f"/static/n8logos/{p['id']}-logo.png",
                      "version": version, "released": (rel or {}).get("published_at", "") if isinstance(rel, dict) else "",
                      "release_url": f"https://github.com/{p['repo']}/releases/latest", "github": f"https://github.com/{p['repo']}",
-                     "downloads_url": f"/downloads/{p['id']}", "files": files, "guides": guides})
+                     "downloads_url": f"/downloads/{p['id']}", "files": files, "guides": guides,
+                     "arm64": any(k.endswith(ARM) for k in files)})
         if p.get("builder"):
             item["imagebuilder"] = imagebuilder_steps(p["id"])
             item["server"] = _server_guide(p["id"])
@@ -542,20 +567,22 @@ def demo_seed(cache: ReleaseCache, repo_url: str) -> None:
         return {"tag_name": tag, "published_at": "2026-12-03T08:00:00Z",
                 "assets": [{"name": n, "size": 15_000_000 if not n.endswith(".bin") else 1_400_000,
                             "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{n}"} for n in names]}
-    c, h, g = "1.27.0", "3.1.0", "1.3.0"
+    c, h, g = "1.28.0", "3.2.0", "1.4.0"
     cache.put("rel:dhartmann1979/N8-Client", rel("dhartmann1979/N8-Client", "v" + c, [
-        f"n8-client_{c}-1_amd64.deb", f"n8-client-{c}-1.x86_64.rpm", f"n8-client-{c}-1-x86_64.pkg.tar.zst", f"N8-Client-{c}-PKGBUILD",
-        f"N8-Client-{c}-linux-x64.tar.gz", f"N8-Client-{c}-windows-x64.zip", f"N8-Client-{c}-macos.zip", f"N8-Client-{c}-android.apk",
-        f"N8-Client-{c}-ios-unsigned.ipa"]), 10 ** 9)
-    cache.put("rel:dhartmann1979/N8-HotSpot", rel("dhartmann1979/N8-HotSpot", "v" + h, [
-        f"n8-hotspot-imagebuilder_{h}-1_amd64.deb", f"n8-hotspot-imagebuilder-{h}-1.x86_64.rpm",
-        f"n8-hotspot-imagebuilder-{h}-1-x86_64.pkg.tar.zst", "N8-Image-Builder-Linux-x64.tar.gz", "N8-Image-Builder-Windows-x64.zip",
-        "N8-Image-Builder-macOS.zip", "N8-Image-Builder-SHA256SUMS.txt"]), 10 ** 9)
-    cache.put("rel:dhartmann1979/N8-Gateway", rel("dhartmann1979/N8-Gateway", "v" + g, [
-        f"n8-gateway-imagebuilder_{g}-1_amd64.deb", f"n8-gateway-imagebuilder-{g}-1.x86_64.rpm",
-        f"n8-gateway-imagebuilder-{g}-1-x86_64.pkg.tar.zst", "N8-Gateway-Image-Builder-Linux-x64.tar.gz",
-        "N8-Gateway-Image-Builder-Windows-x64.zip", "N8-Gateway-Image-Builder-macOS.zip", "n8image-Linux-x64", "n8image-Windows-x64.exe",
-        "n8image-macOS-arm64"]), 10 ** 9)
+        f"n8-client_{c}-1_{d}.deb" for d in ("amd64", "arm64")] + [f"n8-client-{c}-1.{a}.rpm" for a in ("x86_64", "aarch64")] + [
+        f"n8-client-{c}-1-{a}.pkg.tar.zst" for a in ("x86_64", "aarch64")] + [f"N8-Client-{c}-PKGBUILD",
+        f"N8-Client-{c}-linux-x64.tar.gz", f"N8-Client-{c}-linux-arm64.tar.gz", f"N8-Client-{c}-windows-x64.zip",
+        f"N8-Client-{c}-windows-arm64.zip", f"N8-Client-{c}-macos.zip", f"N8-Client-{c}-android.apk", f"N8-Client-{c}-ios-unsigned.ipa"]),
+        10 ** 9)
+    for repo, ver, pkg, tar in (("N8-HotSpot", h, "n8-hotspot-imagebuilder", "N8-Image-Builder"),
+                                ("N8-Gateway", g, "n8-gateway-imagebuilder", "N8-Gateway-Image-Builder")):
+        names = [f"{pkg}_{ver}-1_{d}.deb" for d in ("amd64", "arm64")] + [f"{pkg}-{ver}-1.{a}.rpm" for a in ("x86_64", "aarch64")] \
+            + [f"{pkg}-{ver}-1-{a}.pkg.tar.zst" for a in ("x86_64", "aarch64")] \
+            + [f"{tar}-Linux-{a}.tar.gz" for a in ("x64", "arm64")] + [f"{tar}-Windows-{a}.zip" for a in ("x64", "arm64")] \
+            + [f"{tar}-macOS.zip"]
+        names += ["N8-Image-Builder-SHA256SUMS.txt"] if repo == "N8-HotSpot" else \
+            ["n8image-Linux-x64", "n8image-Linux-arm64", "n8image-Windows-x64.exe", "n8image-Windows-arm64.exe", "n8image-macOS-arm64"]
+        cache.put(f"rel:dhartmann1979/{repo}", rel(f"dhartmann1979/{repo}", "v" + ver, names), 10 ** 9)
     cache.put("rel:dhartmann1979/N8-WalkiTalki", rel("dhartmann1979/N8-WalkiTalki", "v0.4.15",
                                                     [f"n8-walkitalki-{d}{s}.bin" for d, *_ in DEVICES for s in ("", "-ota")]
                                                     + ["N8-WalkiTalki-Handbuch.pdf", "N8-WalkiTalki-Anleitung.pdf"]), 10 ** 9)

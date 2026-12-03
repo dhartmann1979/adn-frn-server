@@ -37,9 +37,12 @@ PACKAGES = [
     ("n8-gateway-imagebuilder", "dhartmann1979/N8-Gateway", "N8 Gateway Image-Builder (mit n8image)"),
     ("n8-opengd77-cps", "dhartmann1979/N8-OpenGD77", "N8 OpenGD77 CPS – Codeplug und Firmware für GD-77, DM-1801, RD-5R"),
 ]
-DEB_ARCHES = ["amd64", "arm64"]   # apt: je Architektur eine Packages-Liste; dnf liest rpm/x86_64 und rpm/aarch64
 KEEP = 2                      # so viele Versionen je Paket bleiben in der Quelle (Zurückgehen mit apt/dnf/pacman möglich)
 KINDS = {"deb": r"\.deb$", "rpm": r"\.rpm$", "arch": r"\.pkg\.tar\.zst$"}
+# Prozessor-Architekturen (seit 2.75): x86_64 (PC) und ARM64 (Raspberry Pi 4/5 mit 64-Bit-System, ARM-Notebooks).
+# Je Paketsystem heißen sie anders: apt amd64/arm64, dnf und pacman x86_64/aarch64.
+ARCHES = {"x86_64": {"deb": "amd64", "rpm": "x86_64", "arch": "x86_64"},
+          "aarch64": {"deb": "arm64", "rpm": "aarch64", "arch": "aarch64"}}
 APT_SUITE, APT_COMPONENT, PACMAN_REPO = "stable", "main", "n8schicht"
 
 
@@ -48,6 +51,11 @@ def kind_of(name: str) -> str:
         if re.search(rx, name):
             return k
     return ""
+
+
+def arch_of(name: str) -> str:
+    """x86_64 oder aarch64 aus dem Dateinamen (n8-client_1.0.0-1_arm64.deb, …-1.aarch64.rpm, …-1-aarch64.pkg.tar.zst)."""
+    return "aarch64" if re.search(r"[_.-](arm64|aarch64)(?:\.deb|\.rpm|\.pkg\.tar\.zst)$", name) else "x86_64"
 
 
 def pkg_of(name: str) -> str:
@@ -115,8 +123,8 @@ def build(dest: Path, local: Path | None = None) -> Dict:
         raise SystemExit("N8_GPG_KEY_ID fehlt (Fingerabdruck des Paketschlüssels)")
     if dest.exists():
         shutil.rmtree(dest)
-    deb_pool, rpm_dir, arch_dir = dest / "deb" / "pool" / APT_COMPONENT, dest / "rpm" / "x86_64", dest / "arch" / "x86_64"
-    for d in (deb_pool, rpm_dir, arch_dir):
+    deb_pool, rpm_root, arch_root = dest / "deb" / "pool" / APT_COMPONENT, dest / "rpm", dest / "arch"
+    for d in [deb_pool] + [rpm_root / a for a in ARCHES] + [arch_root / a for a in ARCHES]:
         d.mkdir(parents=True)
     # 1) Pakete holen
     files: List[Path] = []
@@ -127,10 +135,8 @@ def build(dest: Path, local: Path | None = None) -> Dict:
         items = stand()["_items"]
     for a in items:
         k, pkg = kind_of(a["name"]), pkg_of(a["name"])
-        if k == "arch" and "aarch64" in a["name"]:
-            continue  # pacman-Quelle nur für x86_64
-        rpm_arch_dir = rpm_dir.parent / ("aarch64" if ".aarch64." in a["name"] else "x86_64")
-        target = {"deb": deb_pool / pkg[0] / pkg, "rpm": rpm_arch_dir, "arch": arch_dir}[k] / a["name"]
+        ar = arch_of(a["name"])
+        target = {"deb": deb_pool / pkg[0] / pkg, "rpm": rpm_root / ar, "arch": arch_root / ar}[k] / a["name"]
         target.parent.mkdir(parents=True, exist_ok=True)
         if "src" in a:
             shutil.copy(a["src"], target)
@@ -144,16 +150,17 @@ def build(dest: Path, local: Path | None = None) -> Dict:
     fpr = next((l.split(":")[9] for l in run("gpg", "--with-colons", "--fingerprint", key).splitlines() if l.startswith("fpr:")), key)
     # 3) apt: Packages, Release, InRelease (signiert)
     deb_root = dest / "deb"
-    for arch in DEB_ARCHES:
-        binary = deb_root / "dists" / APT_SUITE / APT_COMPONENT / f"binary-{arch}"
+    deb_arches = [v["deb"] for v in ARCHES.values()]
+    for da in deb_arches:     # je Architektur eine eigene Liste – apt liest nur die passende
+        binary = deb_root / "dists" / APT_SUITE / APT_COMPONENT / f"binary-{da}"
         binary.mkdir(parents=True)
-        packages = run("apt-ftparchive", "--arch", arch, "packages", "pool", cwd=deb_root)
+        packages = run("apt-ftparchive", "--arch", da, "packages", "pool", cwd=deb_root)
         (binary / "Packages").write_text(packages)
         (binary / "Packages.gz").write_bytes(gzip.compress(packages.encode(), 9))
         (binary / "Packages.xz").write_bytes(lzma.compress(packages.encode()))
     rel = run("apt-ftparchive", "-o", "APT::FTPArchive::Release::Origin=Die N8schicht",
               "-o", "APT::FTPArchive::Release::Label=N8-Paketquelle", "-o", f"APT::FTPArchive::Release::Suite={APT_SUITE}",
-              "-o", f"APT::FTPArchive::Release::Codename={APT_SUITE}", "-o", f"APT::FTPArchive::Release::Architectures={' '.join(DEB_ARCHES)}",
+              "-o", f"APT::FTPArchive::Release::Codename={APT_SUITE}", "-o", f"APT::FTPArchive::Release::Architectures={' '.join(deb_arches)}",
               "-o", f"APT::FTPArchive::Release::Components={APT_COMPONENT}",
               "-o", "APT::FTPArchive::Release::Description=N8-Software: N8 Client, Image-Builder und OpenGD77 CPS",
               "release", f"dists/{APT_SUITE}", cwd=deb_root)
@@ -162,21 +169,23 @@ def build(dest: Path, local: Path | None = None) -> Dict:
     run("gpg", "--batch", "--yes", "--default-key", key, "--clearsign", "-o", str(rdir / "InRelease"), str(rdir / "Release"))
     run("gpg", "--batch", "--yes", "--default-key", key, "-abs", "-o", str(rdir / "Release.gpg"), str(rdir / "Release"))
     # 4) dnf: Pakete signieren, repodata, repomd.xml signieren
-    rpms = sorted(rpm_dir.parent.glob("*/*.rpm"))
+    rpms = sorted(rpm_root.glob("*/*.rpm"))     # eine Quelle für x86_64 und aarch64 – dnf nimmt die passende Architektur
     if rpms:
         run("rpmsign", "--define", f"_gpg_name {key}", "--define", "_gpg_digest_algo sha256", "--addsign", *map(str, rpms))
-    run("createrepo_c", "--quiet", str(rpm_dir.parent))
-    run("gpg", "--batch", "--yes", "--default-key", key, "--detach-sign", "--armor", str(rpm_dir.parent / "repodata" / "repomd.xml"))
+    run("createrepo_c", "--quiet", str(rpm_root))
+    run("gpg", "--batch", "--yes", "--default-key", key, "--detach-sign", "--armor", str(rpm_root / "repodata" / "repomd.xml"))
     (dest / "n8schicht.repo").write_text(
         "[n8schicht]\nname=N8-Paketquelle (Die N8schicht)\n"
         f"baseurl={REPO_URL}/rpm\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey={REPO_URL}/n8schicht.asc\n"
         "metadata_expire=6h\n")
     # 5) pacman: Pakete signieren, Datenbank mit repo-add (signiert) – repo-add gibt es nur unter Arch, daher im Container
-    zsts = sorted(arch_dir.glob("*.pkg.tar.zst"))
-    for z in zsts:
-        run("gpg", "--batch", "--yes", "--default-key", key, "--detach-sign", "-o", str(z) + ".sig", str(z))
-    if zsts:
-        _repo_add(arch_dir, key, [z.name for z in zsts])
+    for a in ARCHES:          # je Architektur eine Datenbank: Server = …/arch/$arch (Arch Linux ARM: $arch = aarch64)
+        arch_dir = arch_root / a
+        zsts = sorted(arch_dir.glob("*.pkg.tar.zst"))
+        for z in zsts:
+            run("gpg", "--batch", "--yes", "--default-key", key, "--detach-sign", "-o", str(z) + ".sig", str(z))
+        if zsts:
+            _repo_add(arch_dir, key, [z.name for z in zsts])
     # 6) Übersicht, Stand, Startseite
     info = {"url": REPO_URL, "fingerprint": fpr, "erstellt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "apt": {"suite": APT_SUITE, "component": APT_COMPONENT}, "pacman": {"repo": PACMAN_REPO},
@@ -201,13 +210,14 @@ def _overview(files: List[Path]) -> List[Dict]:
     for f in sorted(files):
         m = re.match(r"(.+?)[_-](\d[\w.+~]*?)(?:-\d+)?(?:[_.-](?:amd64|x86_64|arm64|aarch64))", f.name)
         out.append({"datei": f.name, "paket": pkg_of(f.name), "art": kind_of(f.name), "version": m.group(2) if m else "",
-                    "groesse": f.stat().st_size})
+                    "architektur": arch_of(f.name), "groesse": f.stat().st_size})
     return out
 
 
 def _index(info: Dict) -> str:
     u = info["url"]
-    rows = "".join(f"<tr><td>{p['paket']}</td><td>{p['version']}</td><td>{p['art'].upper()}</td><td>{p['datei']}</td></tr>"
+    rows = "".join(f"<tr><td>{p['paket']}</td><td>{p['version']}</td><td>{p['art'].upper()}</td><td>{p['architektur']}</td>"
+                   f"<td>{p['datei']}</td></tr>"
                    for p in info["pakete"])
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>N8-Paketquelle</title><style>body{{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:2em auto;padding:0 16px;
@@ -221,11 +231,13 @@ echo "deb [signed-by=/usr/share/keyrings/n8schicht.gpg] {u}/deb stable main" | s
 sudo apt update && sudo apt install n8-client   # bzw. n8-opengd77-cps</pre>
 <h2>Fedora, openSUSE</h2><pre>sudo curl -fsSL -o /etc/yum.repos.d/n8schicht.repo {u}/n8schicht.repo
 sudo dnf install n8-client   # bzw. n8-opengd77-cps</pre>
-<h2>Arch, CachyOS, Manjaro, EndeavourOS</h2><pre>curl -fsSL {u}/n8schicht.asc | sudo pacman-key --add -
+<h2>Arch, CachyOS, Manjaro, EndeavourOS, Arch Linux ARM</h2><pre>curl -fsSL {u}/n8schicht.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key {info['fingerprint']}
 printf '\\n[n8schicht]\\nServer = {u}/arch/$arch\\n' | sudo tee -a /etc/pacman.conf
 sudo pacman -Sy n8-client   # bzw. n8-opengd77-cps</pre>
-<h2>Pakete</h2><table><tr><th>Paket</th><th>Version</th><th>Art</th><th>Datei</th></tr>{rows}</table>
+<p>Für <b>x86_64</b> (PC, Notebook) und <b>ARM64</b> (Raspberry Pi 4/5 mit 64-Bit-System, ARM-Notebooks) – apt, dnf und pacman
+wählen die passende Architektur selbst.</p>
+<h2>Pakete</h2><table><tr><th>Paket</th><th>Version</th><th>Art</th><th>Architektur</th><th>Datei</th></tr>{rows}</table>
 <p>Stand {info['erstellt']}</p></html>"""
 
 
