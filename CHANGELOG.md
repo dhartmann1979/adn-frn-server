@@ -2,6 +2,23 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.74.0 – 2026-12-03
+
+### 🛡️ Moderations-Diagnose: was der FRN-Server mit Stumm, Sperren und Admin-Befehlen macht
+
+**Anlass:** Im N8-Client wirkten Stummschalten, Sperren, Aufheben und Entsperren nicht – der eigene Client wurde kurz getrennt
+und verband sich neu, an der Ziel-Station änderte sich nichts. Der Client sendet die Befehle genau im Format des offiziellen
+FRN-Protokolls (`MC:<ID>…</ID>` usw.). Warum der Java-Server sie ablehnt, steht nur in seinem Log – das hält das Portal jetzt fest.
+
+- **Jeder Moderationsbefehl** (`MC`/`UM`/`BC`/`UC`/`AA`/`DA`/`AT`/`DT`/`ETX`/`RTX`/`ENA`/`TXR`) wird mit den Zeilen des
+  Server-Logs der folgenden 6 Sekunden gespeichert (die letzten 30): Absender und sein Zugang, Befehl, Ziel-ID, **ob es eine
+  Station mit dieser ID gibt** (Vergleich mit der Login-ID aus `server response: … ID=`), ob der Absender danach getrennt wurde,
+  Warnungen/Exceptions und eine kurze Einschätzung.
+- **Ereignisprotokoll:** Trennt der Server den Absender oder meldet er einen Fehler, steht dort
+  „⚠ Moderation MC von DL1AAA, Anke: Der FRN-Server hat … getrennt: …“.
+- **Neu:** `GET /api/admin/moderation` (nur Admins) liefert die Einträge mit allen Log-Zeilen.
+- Tests: `tests/test_modtrace.py` (Trennung nach `MC` mit unbekannter ID, bekannte ID ohne Auffälligkeit, nur für Admins).
+
 ## 2.73.1 – 2026-12-03
 
 ### 📦 N8-Software: Kopf der Anleitung scrollt mit

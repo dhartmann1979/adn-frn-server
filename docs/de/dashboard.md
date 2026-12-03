@@ -146,6 +146,12 @@ Anfrage als verschlüsselt erkannt wurde. Port 80 leitet POST-Anfragen mit **308
 verarbeitet selbst nichts – ältere N8-Clients (1.23.1–1.24.0), die noch HTTP probierten, wechseln so dauerhaft auf HTTPS.
 Abgelehnte Klartext-Meldungen stehen mit Status 426 in `/api/admin/n8hello` und im Ereignisprotokoll.
 
+**Moderations-Diagnose (ab 2.74):** Wirkt Stummschalten, Sperren oder Admin-Vergabe nicht, zeigt
+**`GET /api/admin/moderation`** die letzten 30 Moderationsbefehle der Stationen (`MC`, `UM`, `BC`, `UC`, `AA`, `DA`, `AT`, `DT`,
+`ETX`, `RTX`, `ENA`, `TXR`) mit Absender, Zugang, Ziel-ID, ob eine Station mit dieser ID angemeldet ist, ob der Server den
+Absender danach getrennt hat, und allen Log-Zeilen der folgenden 6 Sekunden. Eine Trennung oder Fehlermeldung steht zusätzlich
+als „⚠ Moderation …“ im Ereignisprotokoll.
+
 Die Antwort nennt für jede Station im Raum Rolle und N8-Kennung – so zeigt der Client dieselben Abzeichen, auch wenn das Dashboard
 nicht öffentlich ist. Das Ereignisprotokoll vermerkt *„DL1ABC uses N8-Client 1.22.0 (windows, client)“*. Gespeichert werden nur
 Name, Version, System und Betriebsart (Tabelle `stations`, Spalten `app`, `app_ts`, `role`) – keine weiteren Daten.

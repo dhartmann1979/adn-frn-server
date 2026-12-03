@@ -50,6 +50,12 @@ SYSMAN_ERRORS = {
     "9": "SystemManager: the same credentials are already online on another server",
 }
 STATUS = {"qrv": 0, "qrl": 1, "qrt": 2}
+# 2.74: every moderation request (MC/UM/BC/UC/AA/DA …) is traced with the server lines of the next seconds – why did a mute
+# not work, why was the sender disconnected?
+MOD_TRACE_S = 6.0
+MOD_TRACE_LINES = 60
+MOD_TRACE_KEEP = 30
+TRACE_BAD_RE = re.compile(r"Exception|ERROR|WARN|not FRN protocol compliant|CLIENT DISCONNECT|terminated", re.I)
 CL_CROSSLINK, CL_GATEWAY, CL_PCONLY = 0, 1, 2
 
 
@@ -276,6 +282,8 @@ class LogWatch:
         self.restarts = 0
         self._task: Optional[asyncio.Task] = None
         self._tails: List[Tuple[Tail, Any]] = []
+        self.modtrace: Deque[Dict[str, Any]] = collections.deque(maxlen=MOD_TRACE_KEEP)   # 2.74: moderation diagnosis
+        self._trace: Optional[Dict[str, Any]] = None
         self.reload_rooms()
 
     # ------------------------------------------------------------ rooms
@@ -553,6 +561,7 @@ class LogWatch:
         state_changed = False
         for line in lines:
             m = LINE_RE.match(line)
+            self._trace_feed(line, parse_ts(m.group(1), m.group(2)) if m else None)
             if not m:
                 continue
             ts, level, msg = parse_ts(m.group(1), m.group(2)), m.group(3) or "", fix_text(m.group(4))
@@ -670,7 +679,61 @@ class LogWatch:
         m = ACL_RE.match(rest)
         if m:
             self.sink.config_changed(f"{room_name}: {on} – {rest[:200]}")
+            self._trace_start(room_name, on, m.group(1), m.group(2).strip(), rest, ts)
             self._acl_request(room_name, on, m.group(1), m.group(2).strip())
+
+    # ------------------------------------------------------------ 2.74: moderation diagnosis
+    def _trace_start(self, room_name: str, on: str, cmd: str, target: str, request: str, ts: float) -> None:
+        self._trace_close()
+        room = self.rooms.get(room_name)
+        want = target.strip().strip("~").lower()
+        hit = None
+        for r in ([room] if room else []) + [x for x in self.rooms.values() if x is not room]:
+            hit = next((c for c in r.clients if c.cid and c.cid.strip().strip("~").lower() == want), None)
+            if hit:
+                break
+        sender = room.find(on) if room else None
+        self._trace = {"ts": ts, "room": room_name, "sender": on, "sender_access": sender.access if sender else "",
+                       "cmd": cmd, "target": target, "request": request[:300],
+                       "target_station": hit.on if hit else "", "target_id_known": hit is not None,
+                       "lines": [], "disconnected": False, "problems": [], "verdict": ""}
+        self.modtrace.append(self._trace)
+
+    def _trace_feed(self, line: str, ts: Optional[float]) -> None:
+        t = self._trace
+        if t is None:
+            return
+        if ts is not None and ts - t["ts"] > MOD_TRACE_S:
+            self._trace_close()
+            return
+        if len(t["lines"]) < MOD_TRACE_LINES:
+            t["lines"].append(fix_text(line)[:400])
+        if TRACE_BAD_RE.search(line):
+            if len(t["problems"]) < 10:
+                t["problems"].append(fix_text(line)[:300])
+            if t["sender"] and t["sender"] in line and "DISCONNECT" in line:
+                t["disconnected"] = True
+
+    def _trace_close(self) -> None:
+        t, self._trace = self._trace, None
+        if t is None:
+            return
+        if t["disconnected"]:
+            why = next((p for p in t["problems"] if "DISCONNECT" not in p), "")
+            t["verdict"] = f"Der FRN-Server hat {t['sender']} nach {t['cmd']} getrennt" + (f": {why}" if why else "")
+        elif not t["target_id_known"]:
+            t["verdict"] = f"Keine Station mit der ID {t['target']!r} bekannt"
+        elif t["problems"]:
+            t["verdict"] = "Server meldet: " + t["problems"][0]
+        else:
+            t["verdict"] = "Keine Auffälligkeit im Server-Log"
+        if t["disconnected"] or t["problems"]:
+            self.sink.config_changed(f"⚠ Moderation {t['cmd']} von {t['sender']}: {t['verdict'][:240]}")
+
+    def moderation_trace(self) -> List[Dict[str, Any]]:
+        if self._trace and time.time() - self._trace["ts"] > MOD_TRACE_S:
+            self._trace_close()
+        return list(reversed(self.modtrace))
 
     def _acl_request(self, room_name: str, on: str, cmd: str, target: str) -> None:
         """2.47: show granted/removed admin rights and mutes at once – the FRN server tells the station its new AL only
