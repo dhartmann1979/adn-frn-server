@@ -9,7 +9,7 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 **Anlass:** Daniel wünscht, dass alle N8-Software-Produkte auch auf ARM/ARM64 funktionieren.
 
 **Was neu ist**
-- **N8 Client 1.28.0**, **N8 Image-Builder 3.2.0** (Hotspot) und **N8 Gateway Image-Builder 1.4.0** gibt es für Linux und Windows
+- **N8 Client 1.29.0**, **N8 Image-Builder 3.2.0** (Hotspot) und **N8 Gateway Image-Builder 1.4.0** gibt es für Linux und Windows
   zusätzlich als **ARM64** – gebaut nativ auf den ARM-Runnern von GitHub:
 
   | System | x86_64 (PC) | ARM64 |
