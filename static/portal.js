@@ -45,9 +45,11 @@ function renderHeader(i) {
     ['tabLive', 'tabStats', 'tabStations', 'tabChat', 'tabMail', 'tabAuthor', 'tabAdmin'].forEach(id => { const a = $(id); if (a) a.href = go(a.dataset.hash); });
     $('tabNews').href = i.news_url || '/portal';
     // 2.69: ⬇️ Downloads in the menu – the active tab follows the page
-    const onDl = location.pathname.startsWith('/downloads');
-    $('tabNews').classList.toggle('active', !onDl); $('tabDownloads').classList.toggle('active', onDl);
+    const onDl = location.pathname.startsWith('/downloads'), onSw = location.pathname.startsWith('/software');
+    $('tabNews').classList.toggle('active', !onDl && !onSw); $('tabDownloads').classList.toggle('active', onDl);
+    $('tabSoftware').classList.toggle('active', onSw); $('tabSoftware').hidden = i.software === false;   // 2.73: 📦 N8-Software
     if (onDl) document.title = `${t('Downloads')} – ${i.title}`;
+    if (onSw) document.title = `N8-Software – ${i.title}`;
     $('tabAdmin').classList.toggle('hidden', !(i.user && i.user.admin));
     if ($('tabAuthor')) $('tabAuthor').classList.toggle('hidden', !(i.user && i.user.admin));
     $('tabChat').classList.toggle('hidden', !i.chat);
@@ -552,6 +554,17 @@ function renderDownloads() {
         <h2>⬇️ ${esc(t('Download center'))}</h2>${guest}${chips}${tools}<div id="dlBody">${body || `<div class="dim ps-dl-none">${esc(t(items.length ? 'Nothing found.' : 'No downloads yet.'))}</div>`}</div></article>`;
     $('moreBtn').hidden = true; if ($('catFilter')) $('catFilter').hidden = true;
 }
+// 📦 2.73: N8-Software – installation guides; the page itself is drawn by n8-software.js
+async function renderSoftware() {
+    document.querySelector('.portal-news').classList.remove('paper');
+    const ph = document.querySelector('.pn-head'); if (ph) ph.style.display = 'none';
+    $('moreBtn').hidden = true; if ($('catFilter')) $('catFilter').hidden = true;
+    const pid = (location.pathname.match(/^\/software\/([a-z0-9]+)/) || [])[1] || '';
+    try {
+        const sw = await api('/api/portal/software');
+        N8Software.render($('newsList'), sw, sw.products.some(p => p.id === pid) ? pid : '', P.info && P.info.news_url);
+    } catch (e) { $('newsList').innerHTML = `<div class="card empty">⚠️ ${esc(e.message)}</div>`; }
+}
 function rerenderDownloads(focusQ) {
     renderDownloads();
     if (focusQ && $('dlQ')) { const q = $('dlQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -594,7 +607,7 @@ function beaconTime(kind) {
 }
 function startBeacon() {
     const m = location.pathname.match(/^\/news\/(\d+)/);
-    BEACON.n = m ? +m[1] : 0; BEACON.a = m ? 'article' : location.pathname.startsWith('/downloads') ? 'downloads' : 'portal';
+    BEACON.n = m ? +m[1] : 0; BEACON.a = m ? 'article' : location.pathname.startsWith('/downloads') ? 'downloads' : location.pathname.startsWith('/software') ? 'software' : 'portal';
     BEACON.since = document.hidden ? 0 : Date.now();
     setInterval(() => { if (!document.hidden) beaconTime('ping'); }, 30000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) beaconTime('leave'); else BEACON.since = Date.now(); });
@@ -612,6 +625,9 @@ async function load(append, quiet) {
         if (location.pathname.startsWith('/downloads')) {
             renderHero(d); setSide(d, true); paintSide();
             await loadDownloads(); renderDownloads();
+        } else if (location.pathname.startsWith('/software')) {      // 📦 2.73: N8-Software (n8-software.js)
+            renderHero(d); setSide(d, true); paintSide();
+            if (!quiet) await renderSoftware();
         } else if (m) {
             const s = await api('/api/portal?offset=0').catch(() => null);
             if (s) { P.info = { ...s, ...d }; renderHero(P.info); setSide(s, true); paintSide(); }
@@ -645,7 +661,7 @@ $('newsList').addEventListener('keydown', e => { const c = e.target.closest('.ne
 window.addEventListener('n8:lang', () => load(false));
 load(false).then(liveOpen); loadLinks(); loadDownloads(); startBeacon();
 // news: asked every 2 minutes – the widgets come live over the stream
-setInterval(() => { if (!location.pathname.startsWith('/news/') && !location.pathname.startsWith('/downloads') && !document.hidden && P.offset === 0) load(false, true); }, 120000);
+setInterval(() => { if (!location.pathname.startsWith('/news/') && !location.pathname.startsWith('/downloads') && !location.pathname.startsWith('/software') && !document.hidden && P.offset === 0) load(false, true); }, 120000);
 
 // 🖼️ 2.34: pictures in the text open large (lightbox) – arrows/keys walk through the pictures of the article
 document.addEventListener('click', e => {

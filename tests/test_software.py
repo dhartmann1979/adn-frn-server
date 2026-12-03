@@ -1,0 +1,165 @@
+"""📦 2.73: N8-Software – Anleitungen je Produkt und Distribution, Downloads (Download-Center vor GitHub), N8-Paketquelle."""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from frnadn import downloads as fdl, n8software as sw, pstats
+from tests.test_mcp import H, client  # noqa: F401  (fixture)
+
+ROOT = Path(__file__).resolve().parents[1]
+REL = {"tag_name": "v1.27.0", "published_at": "2026-12-03T08:00:00Z", "assets": [
+    {"name": n, "size": 10, "browser_download_url": "https://github.com/x/" + n} for n in (
+        "n8-client_1.27.0-1_amd64.deb", "n8-client-1.27.0-1.x86_64.rpm", "n8-client-1.27.0-1-x86_64.pkg.tar.zst",
+        "N8-Client-1.27.0-PKGBUILD", "N8-Client-1.27.0-linux-x64.tar.gz", "N8-Client-1.27.0-windows-x64.zip",
+        "N8-Client-1.27.0-macos.zip", "N8-Client-1.27.0-android.apk", "N8-Client-1.27.0-ios-unsigned.ipa")]}
+
+
+def test_every_file_finds_its_button():
+    f = sw.resolve("client", REL, [])
+    assert set(f) == {"deb", "rpm", "arch", "pkgbuild", "tar", "windows", "macos", "android", "ios"}
+    assert f["deb"]["name"] == "n8-client_1.27.0-1_amd64.deb" and f["deb"]["version"] == "1.27.0" and f["deb"]["source"] == "github"
+    assert sw.resolve("client", None, []) == {}                               # offline: no buttons, guides stay
+
+
+def test_download_center_wins_over_github():
+    dl = [{"id": 7, "system": "client", "version": "1.27.0", "published": True, "kind": "link", "href": "/dl/7",
+           "url": "https://github.com/x/n8-client_1.27.0-1_amd64.deb", "filename": ""},
+          {"id": 8, "system": "client", "version": "1.26.0", "published": True, "url": "https://e.org/n8-client-1.26.0-1.x86_64.rpm"},
+          {"id": 9, "system": "client", "version": "1.27.0", "published": True, "url": "https://github.com/x/archive/refs/tags/v1.27.0.tar.gz"}]
+    f = sw.resolve("client", REL, dl)
+    assert f["deb"]["href"] == "/dl/7" and f["deb"]["source"] == "portal"     # counted in the download center
+    assert f["rpm"]["source"] == "github"                                     # the older RPM of the center does not win
+    assert f["tar"]["name"].endswith("linux-x64.tar.gz")                      # a source package is not the Linux archive
+
+
+def test_walkitalki_devices_and_builders():
+    rel = {"tag_name": "v0.4.15", "assets": [{"name": f"n8-walkitalki-{d}{s}.bin", "browser_download_url": "u"}
+                                              for d, *_ in sw.DEVICES for s in ("", "-ota")]}
+    f = sw.resolve("walkitalki", rel, [])
+    assert f["fw:tdeck"]["name"] == "n8-walkitalki-tdeck.bin" and f["ota:tdeck"]["name"] == "n8-walkitalki-tdeck-ota.bin"
+    assert f["fw:cyd28"]["name"] == "n8-walkitalki-cyd28.bin"                 # not the -mic variant
+    g = sw.resolve("gateway", {"tag_name": "v1.3.0", "assets": [{"name": "n8-gateway-imagebuilder_1.3.0-1_amd64.deb", "browser_download_url": "u"},
+                                                                 {"name": "N8-Gateway-Image-Builder-Linux-x64.tar.gz", "browser_download_url": "u"}]}, [])
+    assert set(g) == {"deb", "tar"}
+
+
+def test_cache_refreshes_once_an_hour_and_keeps_old_data_on_errors():
+    now, calls = [1000.0], []
+
+    def fetch(url):
+        calls.append(url)
+        if len(calls) == 2:
+            raise OSError("offline")
+        return {"tag_name": f"v{len(calls)}"}
+    c = sw.ReleaseCache(fetch, lambda: now[0])
+    assert c.refresh("k", "u")["tag_name"] == "v1"
+    assert c.refresh("k", "u")["tag_name"] == "v1" and len(calls) == 1       # fresh: no second request
+    now[0] += sw.TTL
+    assert c.refresh("k", "u")["tag_name"] == "v1" and len(calls) == 2       # error: the old value stays
+    now[0] += sw.TTL_FAIL - 1
+    c.refresh("k", "u"); assert len(calls) == 2                               # retried only after 10 minutes
+    now[0] += 1
+    assert c.refresh("k", "u")["tag_name"] == "v3"
+
+
+def test_guides_for_every_family_and_the_package_source():
+    c = sw.ReleaseCache(lambda u: None)
+    sw.demo_seed(c, sw.REPO_URL_DEFAULT)
+    d = sw.page(c, [], sw.REPO_URL_DEFAULT)
+    assert [p["id"] for p in d["products"]] == ["client", "hotspot", "gateway", "walkitalki"]
+    fpr = d["repo"]["fingerprint"]
+    assert re.fullmatch(r"[0-9A-F]{40}", fpr)
+    for p in d["products"]:
+        assert p["logo"] == f"/static/n8logos/{p['id']}.svg" and (ROOT / "static" / p["logo"][8:]).exists()
+        for fam in p["families"]:
+            g = p["guides"][fam]
+            assert g["steps"], (p["id"], fam)
+            for s in g["steps"]:
+                if s.get("img"):
+                    assert (ROOT / "static" / s["img"][8:]).exists(), s["img"]
+                if s.get("dl") and p["id"] != "walkitalki":
+                    assert s["dl"] in p["files"], (p["id"], fam, s["dl"])
+            assert ("repo" in g) == (fam in ("deb", "rpm", "arch") and bool(p["pkg"]))
+    cl = d["products"][0]
+    deb = "\n".join(s.get("code", "") for s in cl["guides"]["deb"]["repo"]["steps"])
+    assert "signed-by=/usr/share/keyrings/n8schicht.gpg] https://dhartmann1979.github.io/adn-frn-server/deb stable main" in deb
+    assert "sudo apt install n8-client" in deb
+    arch = "\n".join(s.get("code", "") for s in cl["guides"]["arch"]["repo"]["steps"])
+    assert f"pacman-key --lsign-key {fpr}" in arch and "Server = https://dhartmann1979.github.io/adn-frn-server/arch/$arch" in arch
+    rpm = "\n".join(s.get("code", "") for s in cl["guides"]["rpm"]["repo"]["steps"])
+    assert "/etc/yum.repos.d/n8schicht.repo" in rpm and "zypper addrepo" in rpm
+    assert "sudo apt install ./n8-client_1.27.0-1_amd64.deb" in "\n".join(s.get("code", "") for s in cl["guides"]["deb"]["steps"])
+    hs = d["products"][1]
+    assert len(hs["imagebuilder"]["steps"]) >= 7 and all(s.get("img") for s in hs["imagebuilder"]["steps"][:6])
+    assert len(d["products"][2]["imagebuilder"]["steps"]) >= 8
+    assert len(d["products"][3]["devices"]) == len(sw.DEVICES)
+
+
+def test_unknown_fingerprint_is_not_shown():
+    c = sw.ReleaseCache(lambda u: None)
+    c.put("repo:" + sw.REPO_URL_DEFAULT, {"fingerprint": "<script>"})
+    d = sw.page(c, [], sw.REPO_URL_DEFAULT)
+    assert d["repo"]["fingerprint"] == ""
+    arch = "\n".join(s.get("code", "") for s in d["products"][0]["guides"]["arch"]["repo"]["steps"])
+    assert "n8schicht.json" in arch                                           # fingerprint is fetched from the source instead
+
+
+def test_page_api_menu_and_switch(client):  # noqa: F811
+    A = client.A
+    sw.demo_seed(A.SOFTWARE_CACHE, sw.REPO_URL_DEFAULT)
+    assert client.get("/software").status_code == 200 and client.get("/software/client").status_code == 200
+    assert 'id="tabSoftware"' in client.get("/software").text and "n8-software.js" in client.get("/portal").text
+    j = client.get("/api/portal/software").json()
+    assert j["products"][0]["files"]["deb"]["name"].endswith("_amd64.deb")
+    assert client.get("/api/portal").json()["software"] is True
+    # a published download of the center is used (and counted) instead of GitHub
+    fdl.save(A.ctx.db, {"title": "N8 Client 1.27.0 (DEB)", "url": "https://github.com/x/n8-client_1.27.0-1_amd64.deb",
+                        "system": "client", "version": "1.27.0", "published": True}, "chef")
+    deb = client.get("/api/portal/software").json()["products"][0]["files"]["deb"]
+    assert deb["source"] == "portal" and deb["href"].startswith("/dl/")
+    assert client.post("/api/admin/settings", json={"changes": {"software.enabled": False}}, headers=H).status_code == 200
+    assert client.get("/api/portal/software").status_code == 404
+    assert client.get("/software", follow_redirects=False).status_code == 302
+    assert client.get("/api/portal").json()["software"] is False
+
+
+def test_visitor_area():
+    assert pstats.area_of("/software", "portal") == ("software", 0)
+    assert pstats.area_of("/software/gateway", "portal") == ("software", 0)
+    assert "software" in pstats.PORTAL_AREAS
+
+
+def test_package_source_builder_picks_newest_releases():
+    sys.path.insert(0, str(ROOT / "paketquelle"))
+    import build as pq  # noqa: E402
+    rels = [{"tag_name": "v3", "draft": True, "assets": [{"name": "n8-client_3.0.0-1_amd64.deb", "id": 1, "browser_download_url": "u"}]},
+            {"tag_name": "v2", "assets": [{"name": "n8-client_2.0.0-1_amd64.deb", "id": 2, "browser_download_url": "u"},
+                                          {"name": "n8-client-2.0.0-1.x86_64.rpm", "id": 3, "browser_download_url": "u"},
+                                          {"name": "N8-Client-2.0.0-linux-x64.tar.gz", "id": 4, "browser_download_url": "u"}]},
+            {"tag_name": "v1.9", "assets": [{"name": "N8-Client-1.9-windows-x64.zip", "id": 5, "browser_download_url": "u"}]},
+            {"tag_name": "v1", "assets": [{"name": "n8-client-1.0.0-1-x86_64.pkg.tar.zst", "id": 6, "browser_download_url": "u"}]},
+            {"tag_name": "v0", "assets": [{"name": "n8-client_0.1.0-1_amd64.deb", "id": 7, "browser_download_url": "u"}]}]
+    picked = pq.pick_assets(rels, "n8-client", keep=2)
+    assert [a["id"] for a in picked] == [2, 3, 6]                             # no draft, no tar.gz, releases without packages skipped
+    assert pq.pkg_of("n8-hotspot-imagebuilder_3.1.0-1_amd64.deb") == "n8-hotspot-imagebuilder"
+    assert pq.pkg_of("n8-client-1.0.0-1-x86_64.pkg.tar.zst") == "n8-client" and pq.kind_of("x.pkg.tar.zst") == "arch"
+    assert [p for p, _, _ in pq.PACKAGES] == [p["pkg"] for p in sw.PRODUCTS if p["pkg"]]   # portal and source know the same packages
+
+
+def test_workflow_and_key_script_are_there():
+    wf = (ROOT / ".github/workflows/paketquelle.yml").read_text()
+    assert "N8_REPO_GPG_KEY" in wf and "deploy-pages" in wf and "cron" in wf
+    r = subprocess.run(["bash", "-n", str(ROOT / "paketquelle/schluessel-erzeugen.sh")], capture_output=True)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(json.dumps(sw.FAMILIES))["deb"]["label"] == "DEB"
+
+
+def test_portal_form_saves_all_its_fields(client):  # noqa: F811
+    """The ⚙️ Portal page form sends every field of its section – before 2.73 downloads.*/stats.* made the save fail."""
+    r = client.post("/api/admin/portal/settings", json={"changes": {"portal.per_page": 9, "downloads.keep_versions": 4,
+                                                                    "software.enabled": True, "stats.portal": True}}, headers=H)
+    assert r.status_code == 200, r.text
+    assert client.post("/api/admin/portal/settings", json={"changes": {"portal.domain": "x.org"}}, headers=H).status_code == 400
+    assert client.post("/api/admin/portal/settings", json={"changes": {"frn.port": 1}}, headers=H).status_code == 400

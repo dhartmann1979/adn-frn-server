@@ -1,0 +1,103 @@
+# 📦 N8-Paketquelle – signierte Repositories für apt (Debian, Ubuntu, Mint), dnf (Fedora, openSUSE) und pacman
+# (Arch, CachyOS, Manjaro) auf GitHub Pages: https://dhartmann1979.github.io/adn-frn-server/
+#
+# Sammelt die Linux-Pakete aus den Releases von N8-Client, N8-HotSpot (Image-Builder) und N8-Gateway (Image-Builder),
+# signiert sie und veröffentlicht die Quelle. Läuft stündlich, baut aber nur neu, wenn ein Release neue Pakete bringt.
+#
+# Einmalig einrichten (siehe paketquelle/README.md):
+#   1. Settings → Pages → Source: „GitHub Actions“
+#   2. Settings → Secrets and variables → Actions → Secret N8_REPO_GPG_KEY (privater Schlüssel, paketquelle/schluessel-erzeugen.sh)
+name: N8-Paketquelle
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      neu:
+        description: 'Immer neu bauen (auch ohne neue Pakete)'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['paketquelle/**', '.github/workflows/paketquelle.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: paketquelle
+  cancel-in-progress: false
+
+jobs:
+  bauen:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N8_REPO_URL: https://dhartmann1979.github.io/adn-frn-server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stand prüfen (neue Pakete?)
+        id: stand
+        run: |
+          python3 paketquelle/build.py stand > stand-neu.json
+          curl -fsSL "$N8_REPO_URL/stand.json" -o stand-alt.json 2>/dev/null || echo '{}' > stand-alt.json
+          if [ "${{ github.event_name }}" = "schedule" ] && cmp -s stand-neu.json stand-alt.json; then
+            echo "Keine neuen Pakete – nichts zu tun."; echo "bauen=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.neu }}" != "true" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ] && cmp -s stand-neu.json stand-alt.json; then
+            echo "Keine neuen Pakete – nichts zu tun (Haken „Immer neu bauen“ setzen)."; echo "bauen=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bauen=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Schlüssel laden
+        if: steps.stand.outputs.bauen == 'true'
+        id: key
+        env:
+          KEY: ${{ secrets.N8_REPO_GPG_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning title=N8-Paketquelle::Secret N8_REPO_GPG_KEY fehlt – Quelle wird nicht veröffentlicht (siehe paketquelle/README.md)"
+            echo "### ⚠️ N8-Paketquelle: Schlüssel fehlt" >> "$GITHUB_STEP_SUMMARY"
+            echo "Secret **N8_REPO_GPG_KEY** anlegen (paketquelle/schluessel-erzeugen.sh), dann diesen Workflow neu starten." >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 -p "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$KEY" | gpg --batch --import
+          FPR=$(gpg --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10; exit}')
+          echo "N8_GPG_KEY_ID=$FPR" >> "$GITHUB_ENV"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - name: Werkzeuge
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils createrepo-c rpm gnupg zstd >/dev/null
+          docker pull -q archlinux:base
+      - name: Quelle bauen und signieren
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          python3 paketquelle/build.py bauen site
+          cp stand-neu.json site/stand.json
+          {
+            echo "### 📦 N8-Paketquelle"
+            echo ""
+            echo "Fingerabdruck: \`$N8_GPG_KEY_ID\`"
+            echo ""
+            echo "| Paket | Version | Art | Datei |"
+            echo "|---|---|---|---|"
+            python3 -c "import json;[print(f\"| {p['paket']} | {p['version']} | {p['art']} | {p['datei']} |\") for p in json.load(open('site/n8schicht.json'))['pakete']]"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/configure-pages@v5
+        if: steps.key.outputs.ok == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.key.outputs.ok == 'true'
+        with:
+          path: site
+      - id: deploy
+        if: steps.key.outputs.ok == 'true'
+        uses: actions/deploy-pages@v4

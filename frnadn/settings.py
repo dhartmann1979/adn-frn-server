@@ -194,6 +194,14 @@ FIELDS: List[Field] = [
     Field("downloads.login_for_files", "portal", "Downloads: files only for logged-in users", "bool", True,
           "Visitors without account see the whole download center and can use links (e.g. GitHub releases); downloading a file "
           "stored on this server needs an account – the click opens the login"),
+    # 2.73: 📦 N8-Software – Installationsanleitungen und N8-Paketquelle (n8software.py)
+    Field("software.enabled", "portal", "N8-Software page on", "bool", True,
+          "Menu entry 📦 N8-Software on the portal: N8 Client, N8 Hotspot, N8 Gateway and N8 WalkiTalki with step-by-step guides "
+          "per Linux family (DEB, RPM, Arch, TAR.GZ), Windows, macOS, Android and the image builders – downloads come from the "
+          "download center or the newest GitHub release"),
+    Field("software.repo_url", "portal", "N8-Paketquelle address", "text", "https://dhartmann1979.github.io/adn-frn-server",
+          "Signed apt/dnf/pacman repositories (GitHub Pages of the portal repo, workflow paketquelle.yml) – the guides show "
+          "this address and the key fingerprint from its n8schicht.json"),
     # 2.41: 📈 visitor statistics of the portal page (pstats.py, geoip.py)
     Field("stats.portal", "portal", "Count visitors (all domains)", "bool", True,
           "Without cookies and without storing IP addresses: visitors per day of every domain (www, frn, mail …) and area, opened articles, time on the page, country/region"),

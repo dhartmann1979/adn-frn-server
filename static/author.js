@@ -81,7 +81,7 @@
     };
 
     // ------------------------------------------------------------ 🌐 every domain and subdomain (2.45)
-    const AREA = { portal: ['📰', 'Portal page (news)'], article: ['📄', 'Articles'], downloads: ['⬇️', 'Downloads'], live: ['🎙️', 'Live dashboard'],
+    const AREA = { portal: ['📰', 'Portal page (news)'], article: ['📄', 'Articles'], downloads: ['⬇️', 'Downloads'], software: ['📦', 'N8-Software'], live: ['🎙️', 'Live dashboard'],
         stats: ['📊', 'Statistics'], stations: ['📻', 'Stations'], chat: ['💬', 'Chat'], mail: ['✉️', 'Webmail'], author: ['✍️', 'Authoring system'],
         admin: ['⚙️', 'Admin area'], account: ['👤', 'Account'], other: ['📁', 'Other pages'] };
     const areaName = a => { const x = AREA[a] || ['📁', a]; return `${x[0]} ${h(T(x[1]))}`; };

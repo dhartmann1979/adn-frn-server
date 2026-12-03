@@ -418,6 +418,7 @@ die Tabs des Dashboards kamen nie in der Statistik an.
 | 📰 Portal-Seite (News) | `/` einer Portal-Domain, `/portal` |
 | 📄 Artikel | `/news/<Nummer>` (zählt auch für *Meistgelesene Artikel*) |
 | ⬇️ Downloads | `/downloads` |
+| 📦 N8-Software | `/software` – Installationsanleitungen und N8-Paketquelle, siehe [N8-Software](software.md) |
 | 🎙️ Live-Dashboard | `/` einer Live-Domain, `/dashboard` |
 | 📊 Statistik · 📻 Stationen · 💬 Chat · ✉️ Webmail · ✍️ Autorensystem · ⚙️ Admin-Bereich | Tab im Dashboard (meldet die Seite) |
 | 📁 Andere Seiten | alles andere, was eine Seite ist (z. B. Einrichtung) |

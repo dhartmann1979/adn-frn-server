@@ -31,8 +31,8 @@ def day_of(t: Optional[float] = None) -> str:
 
 
 # 2.45: 🌐 areas a visitor can open – the page itself (counted by the server) and the tabs of the live dashboard (beacon "tab")
-AREAS = ("portal", "article", "downloads", "live", "stats", "stations", "chat", "mail", "author", "admin", "account", "other")
-PORTAL_AREAS = ("portal", "article", "downloads")
+AREAS = ("portal", "article", "downloads", "software", "live", "stats", "stations", "chat", "mail", "author", "admin", "account", "other")
+PORTAL_AREAS = ("portal", "article", "downloads", "software")   # 2.73: 📦 N8-Software
 TAB_AREAS = ("live", "stats", "stations", "chat", "mail", "author", "admin", "account")
 
 
@@ -49,6 +49,8 @@ def area_of(path: str, target: str) -> Tuple[str, int]:
         return "portal", 0
     if path == "/downloads":
         return "downloads", 0
+    if path == "/software" or path.startswith("/software/"):   # 2.73: 📦 N8-Software
+        return "software", 0
     m = re.match(r"^/news/(\d{1,9})$", path)
     if m:
         return "article", int(m.group(1))

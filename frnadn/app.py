@@ -66,6 +66,7 @@ from . import mcpauth as foauth
 from . import mfa as fmfa
 from . import mailoauth as fmoauth
 from . import downloads as fdl
+from . import n8software as fsoftware
 from . import pstats as fpstats
 from .geoip import GeoIP
 from . import __version__, branding as brandstore, clientsw, links as linkstore, siteicons, updater
@@ -76,7 +77,7 @@ from .frn.javasrv import JavaServer, with_peer
 from .frn.logwatch import LogWatch, quiet_text
 from .frn.store import MAX_ROOMS, ROOM_COLUMNS, Store
 from .live import Live
-from .settings import Settings, SettingsError
+from .settings import FIELDS, Settings, SettingsError
 from .stats import RANGES, Stats
 from .system import System
 
@@ -518,6 +519,15 @@ async def portal_downloads_page(project: str = ""):
     return _page("portal.html")
 
 
+# 📦 2.73: N8-Software – Installationsanleitungen je Produkt und Distribution (n8software.py)
+@app.get("/software")
+@app.get("/software/{pid}")
+async def portal_software_page(pid: str = ""):
+    if not ctx.settings.get("portal.enabled") or not ctx.settings.get("software.enabled"):
+        return RedirectResponse("/portal" if ctx.settings.get("portal.enabled") else "/", status_code=302)
+    return _page("portal.html")
+
+
 # ⚖️ 2.53: Impressum und Datenschutzerklärung (N8 Legal, gleich in allen N8-Systemen) – gepflegt unter 🎨 Darstellung
 from . import n8_legal as _n8legal  # noqa: E402
 
@@ -647,6 +657,7 @@ def _portal_info(request: Request) -> Dict[str, Any]:
             "user": ({"username": u["username"], "display_name": u.get("display_name") or "", "role": u["role"], "admin": is_admin(u)} if u else None),
             "chat": ctx.chat_allowed(u), "mail": bool(u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u)),
             "news_url": "/" if host_target(host, s) == "portal" else "/portal", "downloads_url": "/downloads",
+            "software": bool(s["software.enabled"]),                        # 2.73: 📦 menu entry N8-Software
             "image_layouts": fportal.IMAGE_LAYOUTS,
             "show_live": bool(s["portal.show_live"]) and (bool(u) or bool(s["dashboard.public"])),
             "show_stats": bool(s["portal.show_stats"]) and (bool(u) or bool(s["dashboard.public"]))}
@@ -2692,6 +2703,44 @@ async def portal_downloads(request: Request, category: str = "", project: Option
             "platforms": [[k, v] for k, v, _ in fdl.PLATFORMS], "files_locked": locked, "logged_in": bool(user_of(request))}
 
 
+SOFTWARE_CACHE = fsoftware.ReleaseCache()
+_SOFTWARE_BUSY = threading.Lock()
+if DEMO:
+    fsoftware.demo_seed(SOFTWARE_CACHE, fsoftware.REPO_URL_DEFAULT)
+
+
+def _software_repo_url() -> str:
+    u = str(ctx.settings.get("software.repo_url") or "").strip().rstrip("/")
+    return u if fdl.URL_RE.match(u or "") else fsoftware.REPO_URL_DEFAULT
+
+
+def _software_refresh(repo_url: str) -> None:
+    """GitHub-Releases und Paketquelle holen – nie zweimal gleichzeitig, im Vorführmodus nie (keine Netzzugriffe)."""
+    if DEMO or not _SOFTWARE_BUSY.acquire(blocking=False):
+        return
+    try:
+        SOFTWARE_CACHE.refresh_all(repo_url)
+    finally:
+        _SOFTWARE_BUSY.release()
+
+
+@app.get("/api/portal/software")
+async def portal_software(request: Request):
+    """📦 2.73: Produkte, Downloads je System (Download-Center, sonst GitHub-Release), Anleitungen, Paketquelle."""
+    if not ctx.settings.get("portal.enabled") or not ctx.settings.get("software.enabled"):
+        raise HTTPError(404, "The software page is switched off.")
+    repo_url = _software_repo_url()
+    if SOFTWARE_CACHE.any_stale(repo_url):
+        t = asyncio.create_task(asyncio.to_thread(_software_refresh, repo_url))
+        if SOFTWARE_CACHE.get("rel:" + fsoftware.PRODUCTS[0]["repo"]) is None:   # erster Aufruf: kurz warten, sonst sofort antworten
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(t), 6)
+    # die Adresse (url) braucht es für den Dateinamen – nach außen geht nur href (/dl/<id>), nie die url selbst
+    items = [d for d in await asyncio.to_thread(fdl.list_all, ctx.db, False) if d.get("published")]
+    fdl.lock_files(items, _dl_locked(request))
+    return fsoftware.page(SOFTWARE_CACHE, items, repo_url)
+
+
 def _dl_locked(request: Request) -> bool:
     """2.69: files of the download center only for logged-in users (setting downloads.login_for_files, on by default)."""
     return bool(ctx.settings.get("downloads.login_for_files")) and not user_of(request)
@@ -3225,7 +3274,9 @@ async def admin_portal(request: Request):
 async def admin_portal_settings(request: Request):
     b = await body(request)
     changes = b.get("changes") or {}
-    if not isinstance(changes, dict) or any(not str(k).startswith("portal.") or k == "portal.domain" for k in changes):
+    # 2.73: every field of the section „portal“ (also downloads.*, stats.*, software.*) – the form sends all of them
+    allowed = {f.key for f in FIELDS if f.section == "portal"} - {"portal.domain"}
+    if not isinstance(changes, dict) or any(k not in allowed for k in changes):
         raise HTTPError(400, "Invalid request.")
     keys = await _save(request, changes)
     await push({"type": "news"})

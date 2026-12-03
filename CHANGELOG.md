@@ -2,6 +2,60 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.73.0 – 2026-12-03
+
+### 📦 N8-Software: Installationsanleitungen je Distribution, N8-Paketquelle und Image-Builder Schritt für Schritt
+
+**Anlass:** Daniel wünscht sich auf der Portal-Seite einen Bereich „N8-Software“, in dem N8-Client, N8-Hotspot, N8-Gateway und
+N8-WalkiTalki je eine Rubrik mit Symbol und eine Schritt-für-Schritt-Anleitung mit Download-Link direkt zum passenden Paket bekommen –
+für DEB- (Ubuntu, Mint), RPM- (Fedora) und TAR.GZ-Systeme (CachyOS, Arch, Slackware und alle anderen). Bei Hotspot und Gateway auch
+der Image-Builder, ordentlich bebildert. Dazu Paket-Repositories für die Distributionen mit Anleitung zum Einbinden.
+
+**📦 Neue Seite N8-Software (`/software`, Menüpunkt neben ⬇️ Downloads)**
+
+| Rubrik | Inhalt |
+|---|---|
+| N8 Client | DEB, RPM, Arch (Paket oder PKGBUILD), TAR.GZ, Windows, macOS, Android, iOS – jeweils Laden, Installieren, Starten, FRN-Konto, Gateway-Rechte (`dialout`/`uucp`) |
+| N8 Hotspot | N8 Image-Builder installieren (DEB/RPM/Arch/TAR.GZ/Windows/macOS) und **Schritt für Schritt** mit 6 Bildern der App: Board, Modem, Netzwerk, Hotspot, Bauen, Fertig, microSD, erster Start; aufklappbar die Installation ohne Image-Builder |
+| N8 Gateway | N8 Gateway Image-Builder (mit `n8image`) installieren und **Schritt für Schritt** mit 8 Bildern: Willkommen, Platine, Verdrahtung, Netzwerk, System, Bauen, SD-Karte, erster Start |
+| N8 WalkiTalki | Firmware im Browser (ESP Web Flasher) oder mit `esptool` aus der Distribution; Tabelle aller 7 Geräte mit Erstinstallation (`0x0`), Update ohne Datenverlust (`-ota.bin`, `0x10000`) und Download-Modus |
+
+- **Rubriken mit Symbol** aus dem N8schicht-Logo-Set, Übersicht als Karten mit Bild, Version und den unterstützten Systemen.
+- **Reiter je System** mit Distributionen (🟠 DEB · 🔴 RPM · 🔵 Arch · 📦 TAR.GZ · 🪟 · 🍎 · 🤖 · 📱 · 🌐). Die Seite schlägt das
+  System des Besuchers vor und merkt sich die Wahl; Links mit Reiter: `/software/client#arch`.
+- **Download-Knöpfe direkt zur Datei** (Name, Version, Größe): zuerst ein veröffentlichter Eintrag des **Download-Centers** mit dieser
+  Datei (gezählt über `/dl/<id>`, Dateien wie dort erst nach Anmeldung), sonst die Datei am **neuesten GitHub-Release**. Release-Daten
+  holt der Server höchstens einmal pro Stunde (im Speicher, bei Fehlern nach 10 Minuten neu); ohne Internet führen die Knöpfe zur
+  Release-Seite, die Anleitungen bleiben vollständig.
+- Jeder Befehl mit **⧉ Kopieren**, Bilder groß per Klick, Image-Builder-Bilder abwechselnd links und rechts, Terminal-Bilder für
+  `apt`, `dnf` und `pacman`, auf dem Handy einspaltig.
+- **🔁 N8-Paketquelle** bei DEB, RPM und Arch: einbinden (Schlüssel, Quelle), installieren, Updates, wieder entfernen – mit echter
+  Adresse und dem **Fingerabdruck** des Schlüssels (aus `n8schicht.json` der Quelle). openSUSE mit `zypper`.
+- Einstellungen (Admin → Portal-Seite): `software.enabled` (an), `software.repo_url`. Statistik: eigener Bereich **📦 N8-Software**.
+- API `GET /api/portal/software`; Modul `frnadn/n8software.py`, Oberfläche `static/n8-software.js`.
+
+**🔁 N8-Paketquelle (GitHub Pages dieses Repos)**
+
+- Workflow `.github/workflows/paketquelle.yml` sammelt stündlich die Linux-Pakete aus den Releases von **N8-Client**, **N8-HotSpot**
+  (Image-Builder) und **N8-Gateway** (Image-Builder) – je Paket die zwei neuesten Versionen – und baut nur neu, wenn sich etwas
+  geändert hat:
+  - **apt:** `Packages`, `Release`, signiert als `InRelease`/`Release.gpg`; Einbindung mit `signed-by` (eigener Schlüsselbund)
+  - **dnf/zypper:** jedes RPM signiert (`rpmsign`), `createrepo_c`, `repomd.xml.asc`, fertige `n8schicht.repo`
+  - **pacman:** jedes Paket mit `.sig`, Datenbank `n8schicht.db` signiert (`repo-add --sign`)
+- `paketquelle/build.py` (stand/bauen), `paketquelle/schluessel-erzeugen.sh` (Signierschlüssel einmalig erzeugen und als Secret
+  `N8_REPO_GPG_KEY` hinterlegen), `paketquelle/README.md`.
+- Getestet mit **Debian 12** (apt), **Fedora 41** (dnf, `rpm -K`: Signaturen OK) und **Arch Linux** (pacman mit `SigLevel = Required`).
+- **Einmalig einzurichten:** Pages auf „GitHub Actions“ stellen und den Schlüssel als Secret hinterlegen (siehe README).
+
+**Gegenstücke in den anderen Repos:** N8-Client 1.27.0 (DEB, RPM, Arch, PKGBUILD; Selbst-Update aus bei Paket-Installation),
+N8-Hotspot 3.1.0 und N8-Gateway 1.3.0 (Image-Builder als DEB/RPM/Arch, hochauflösende hicolor-Icons, Fenster-Icon unter GNOME und KDE).
+
+**Nebenbei behoben:** Das Formular *Admin → Portal → ⚙️ Portal-Seite* schickt alle Felder seines Bereichs – `downloads.*` und
+`stats.*` wurden vom Server bisher abgelehnt („Invalid request“). Jetzt gelten alle Felder des Bereichs (außer `portal.domain`).
+
+Tests: `tests/test_software.py` (Zuordnung der Dateien, Download-Center vor GitHub, Zwischenspeicher, Anleitungen und Bilder je
+System, Fingerabdruck, Seite/API/Schalter, Statistik-Bereich, Auswahl der Pakete für die Quelle). Doku: [N8-Software](docs/de/software.md).
+
 ## 2.72.0 – 2026-12-02
 
 ### 🔒 N8-Kennung nur noch verschlüsselt – Gegenstück zu N8-Client 1.26.0
