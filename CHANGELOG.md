@@ -8,7 +8,10 @@ Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`
 
 **Anlass:** Im N8-Client wirkten Stummschalten, Sperren, Aufheben und Entsperren nicht – der eigene Client wurde kurz getrennt
 und verband sich neu, an der Ziel-Station änderte sich nichts. Der Client sendet die Befehle genau im Format des offiziellen
-FRN-Protokolls (`MC:<ID>…</ID>` usw.). Warum der Java-Server sie ablehnt, steht nur in seinem Log – das hält das Portal jetzt fest.
+FRN-Protokolls (`MC:<ID>…</ID>` usw.). Das Server-Log zeigte `main loop, Exception msg='Cannot invoke
+"String.equalsIgnoreCase(String)" because "clientId" is null'`: der Java-Server liest die Ziel-Station aus `<IP>` (behoben im
+N8-Client 1.29.0). Damit so etwas künftig sofort sichtbar ist, hält das Portal jetzt fest, was der Server mit jedem
+Moderationsbefehl macht.
 
 - **Jeder Moderationsbefehl** (`MC`/`UM`/`BC`/`UC`/`AA`/`DA`/`AT`/`DT`/`ETX`/`RTX`/`ENA`/`TXR`) wird mit den Zeilen des
   Server-Logs der folgenden 6 Sekunden gespeichert (die letzten 30): Absender und sein Zugang, Befehl, Ziel-ID, **ob es eine
