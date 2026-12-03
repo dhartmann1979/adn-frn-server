@@ -8,13 +8,14 @@ Signierte Paket-Repositories für die N8-Software auf GitHub Pages: **https://dh
 | Fedora, openSUSE, RHEL-Klone | dnf/zypper (RPM) | `/rpm` + `/n8schicht.repo` |
 | Arch, CachyOS, Manjaro, EndeavourOS | pacman | `/arch/x86_64` – Repo `[n8schicht]` |
 
-Enthalten (je Paket die zwei neuesten Versionen, Architektur x86_64):
+Enthalten (je Paket die zwei neuesten Versionen; apt: amd64 und arm64, dnf: x86_64 und aarch64, pacman: x86_64):
 
 | Paket | Programm | aus |
 |---|---|---|
 | `n8-client` | N8 Client (FRN-Client) | [N8-Client](https://github.com/dhartmann1979/N8-Client/releases) |
 | `n8-hotspot-imagebuilder` | N8 Image-Builder für den N8-Hotspot | [N8-HotSpot](https://github.com/dhartmann1979/N8-HotSpot/releases) |
 | `n8-gateway-imagebuilder` | N8 Gateway Image-Builder + `n8image` | [N8-Gateway](https://github.com/dhartmann1979/N8-Gateway/releases) |
+| `n8-opengd77-cps` | N8 OpenGD77 CPS (Codeplug und Firmware, Kommandozeile `n8gd77`) | [N8-OpenGD77](https://github.com/dhartmann1979/N8-OpenGD77/releases) |
 
 Die Anleitung zum Einbinden je Distribution steht im N8-Portal unter **N8-Software**
 (https://www.auf-der-nachtschicht.de/software) und auf der Startseite der Quelle.
