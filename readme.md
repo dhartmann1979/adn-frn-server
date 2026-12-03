@@ -20,6 +20,7 @@
   <a href="docs/de/dashboard.md">Dashboard</a> ·
   <a href="docs/de/adminbereich.md">Admin-Portal</a> ·
   <a href="docs/de/portal.md">Portal-Seite</a> ·
+  <a href="docs/de/software.md">📦 N8-Software</a> ·
   <a href="docs/de/email.md">E-Mail</a> ·
   <a href="docs/de/master-backup.md">Master &amp; Backup</a> ·
   <a href="docs/de/updates.md">Updates</a> ·
@@ -118,6 +119,10 @@ Der Installer ist für eine **saubere Neuinstallation** gedacht und bricht ab, w
 <tr>
 <td width="50%"><img src="docs/images/autorensystem-downloads.png" alt="Downloads"><br><b>⬇️ Download-Center</b>: nach Projekt (ADN-FRN-Server, N8 Mail …) und Bereich (💾 Software, 📘 Handbuch …) sortiert, je Bereich die letzten 5 Versionen – als Link (Standard) oder Datei bis 50 MB mit SHA-256; Releases von Claude (MCP) sortieren sich selbst ein.</td>
 <td width="50%"><img src="docs/images/portal-downloadcenter-projekt.png" alt="Download-Center auf der Portal-Seite"><br><b>⬇️ Download-Center auf der Portal-Seite</b>: Kasten am Rand, <code>/downloads</code> mit allen Projekten und <code>/downloads/&lt;projekt&gt;</code> – neueste Version vorn, ältere zum Aufklappen.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/software-uebersicht.png" alt="N8-Software"><br><b>📦 N8-Software</b> (seit 2.73): N8 Client, N8 Hotspot, N8 Gateway und N8 WalkiTalki mit bebilderter Schritt-für-Schritt-Anleitung je System – 🟠 DEB, 🔴 RPM, 🔵 Arch, 📦 TAR.GZ, Windows, macOS, Android – und Download-Knopf direkt zum passenden Paket.</td>
+<td width="50%"><img src="docs/images/software-paketquelle-deb.png" alt="N8-Paketquelle"><br><b>🔁 N8-Paketquelle</b>: signierte Repositories für apt, dnf/zypper und pacman auf GitHub Pages – einmal einbinden, N8 Client und Image-Builder kommen mit den System-Updates. Dazu die <b>Image-Builder</b> von Hotspot und Gateway Schritt für Schritt.</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/portal.png" alt="Portal-Seite"><br><b>📰 Portal-Seite</b>: News der Betreiber, eigene Domain mit Let's Encrypt, RSS – nur Admins sind Autoren. Am Rand 🧩 Widgets mit den Live-Daten von HBlink4, N8 Crosslink, N8 Hotspot und N8 Gateway.</td>

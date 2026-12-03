@@ -41,6 +41,8 @@
             <a class="tab-link active" href="/portal" id="tabNews">📰 News</a>
             <!-- 2.69: ⬇️ the download center as a menu entry of its own – open to everybody (files need an account) -->
             <a class="tab-link" href="/downloads" id="tabDownloads">⬇️ Downloads</a>
+            <!-- 2.73: 📦 N8-Software – installation guides per product and Linux family, N8 package source, image builders -->
+            <a class="tab-link" href="/software" id="tabSoftware">📦 N8-Software</a>
             <a class="tab-link" href="/dashboard" id="tabLive">🎙️ Live</a>
             <a class="tab-link" href="/dashboard" id="tabStats" data-hash="#stats">📈 <span class="t-long">Statistics</span><span class="t-short">Stats</span></a>
             <a class="tab-link" href="/dashboard" id="tabStations" data-hash="#stations">📇 <span class="t-long">Stations</span><span class="t-short">Stations</span></a>
@@ -112,6 +114,7 @@
         <a href="/portal/rss.xml">RSS</a>
     </footer>
 </div>
+<script src="/static/n8-software.js?v={{V}}"></script>
 <script src="/static/portal.js?v={{V}}"></script>
 <script>N8Kit.langSwitch(document.querySelector('header .chips'), { before: document.getElementById('userArea') });</script>
 </body>
