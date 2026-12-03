@@ -21,17 +21,28 @@ window.N8Software = (() => {
         return p.families[0];
     }
     const code = c => `<div class="sw-code"><pre translate="no"><code>${esc(c)}</code></pre><button type="button" class="sw-copy" data-copy="${esc(c)}" title="${esc(t('Copy'))}">⧉ ${esc(t('Copy'))}</button></div>`;
-    function dlBtn(p, key, small) {
+    // 🍓 2.74: zu jedem Knopf gibt es ggf. die ARM64-Datei („<knopf>@arm64“) – der passende Knopf wird hervorgehoben
+    const uaArm = /aarch64|arm64|armv8/i.test(navigator.userAgent || '');
+    const archOf = n => /(arm64|aarch64)/i.test(n) ? 'arm' : /(amd64|x86_64|x64)/i.test(n) ? 'x86' : '';
+    function dlBtns(p, key) {
+        const arm = (p.files || {})[key + '@arm64'];
+        if (!arm) return dlBtn(p, key);
+        const pcFirst = !uaArm;
+        const a = dlBtn(p, key, false, pcFirst ? 'primary' : 'ghost'), b = dlBtn(p, key + '@arm64', false, pcFirst ? 'ghost' : 'primary');
+        return pcFirst ? a + b : b + a;
+    }
+    function dlBtn(p, key, small, cls) {
         const f = (p.files || {})[key];
         if (!f) return `<a class="btn sw-dl sw-dl-wait${small ? ' small' : ''}" href="${esc(p.release_url)}" target="_blank" rel="noopener">🔗 ${esc(t('Release page'))}<small>${esc(t('the file comes with the next release'))}</small></a>`;
         const ext = f.name.match(/\.(deb|rpm|pkg\.tar\.zst|tar\.gz|zip|apk|ipa|exe|bin|pdf)$/i), lock = f.locked;
-        return `<a class="btn ${small ? 'small' : 'primary'} sw-dl" href="${esc(f.href)}" ${lock ? `data-dl-login="${esc(f.href)}"` : f.source === 'github' ? 'rel="noopener"' : ''}>
-            <span translate="no">${lock ? '🔒' : '⬇️'} ${esc(f.name)}</span><small>${[f.version && 'v' + f.version, fmtSize(f.size), ext && ext[1].toUpperCase(), f.source === 'portal' ? t('download center') : 'GitHub'].filter(Boolean).map(esc).join(' · ')}</small></a>`;
+        const ar = archOf(f.name), arTag = ar === 'arm' ? `<em class="sw-arch arm">🍓 ARM64</em>` : ar === 'x86' ? `<em class="sw-arch">🖥️ x86_64</em>` : '';
+        return `<a class="btn ${small ? 'small' : cls || 'primary'} sw-dl" href="${esc(f.href)}" ${lock ? `data-dl-login="${esc(f.href)}"` : f.source === 'github' ? 'rel="noopener"' : ''}>
+            ${arTag}<span translate="no">${lock ? '🔒' : '⬇️'} ${esc(f.name)}</span><small>${[f.version && 'v' + f.version, fmtSize(f.size), ext && ext[1].toUpperCase(), f.source === 'portal' ? t('download center') : 'GitHub'].filter(Boolean).map(esc).join(' · ')}</small></a>`;
     }
     function step(p, s, i) {
         const pic = s.img ? `<figure class="sw-shot${/icon\.webp$/.test(s.img) ? ' sw-icon' : ''}"><img src="${esc(s.img)}" alt="${esc(s.alt || s.title)}" loading="lazy"></figure>` : '';
         return `<li class="sw-step${s.img ? ' has-img' : ''}"><span class="sw-num">${i + 1}</span><div class="sw-body">
-            <h4>${esc(s.title)}</h4>${s.text ? `<div class="md">${md(s.text)}</div>` : ''}${s.dl ? `<div class="sw-dls">${dlBtn(p, s.dl)}</div>` : ''}
+            <h4>${esc(s.title)}</h4>${s.text ? `<div class="md">${md(s.text)}</div>` : ''}${s.dl ? `<div class="sw-dls">${dlBtns(p, s.dl)}</div>` : ''}
             ${s.code ? code(s.code) : ''}${s.note ? `<p class="dim">${esc(s.note)}</p>` : ''}</div>${pic}</li>`;
     }
     const steps = (p, list) => `<ol class="sw-steps">${(list || []).map((s, i) => step(p, s, i)).join('')}</ol>`;
@@ -92,7 +103,7 @@ window.N8Software = (() => {
         return `<div class="sw-over">${d.products.map(p => `<a class="sw-card" href="/software/${esc(p.id)}">
             <div class="sw-card-img"><img src="${esc(p.hero)}" alt="" loading="lazy"></div>
             <div class="sw-card-tx"><h3><img src="${esc(p.logo)}" alt=""> <span translate="no">${esc(p.title)}</span>${p.version ? ` <em class="sw-ver" translate="no">v${esc(p.version)}</em>` : ''}</h3>
-            <div class="md">${md(p.intro)}</div><div class="sw-fam-mini">${p.families.map(f => `<span title="${esc(d.families[f].title)}">${d.families[f].icon} ${esc(d.families[f].label)}</span>`).join('')}</div>
+            <div class="md">${md(p.intro)}</div><div class="sw-fam-mini">${p.families.map(f => `<span title="${esc(d.families[f].title)}">${d.families[f].icon} ${esc(d.families[f].label)}</span>`).join('')}${p.arm64 ? `<span class="arm" title="${esc(t('Linux and Windows also for ARM64 (Raspberry Pi 4/5, ARM notebooks)'))}">🍓 ARM64</span>` : ''}</div>
             <span class="btn small primary">📖 ${esc(t(p.imagebuilder ? 'Guide and image builder' : 'Open the guide'))}</span></div></a>`).join('')}</div>
             <section class="sw-repo sw-repo-over"><h3>🔁 ${esc(t('N8 package source for Linux'))}</h3>
             <p class="sw-lead">${esc(t('Signed repositories for apt (Debian, Ubuntu, Mint), dnf (Fedora, openSUSE) and pacman (Arch, CachyOS, Manjaro): include once, then the N8 Client and the image builders update together with the system.'))}</p>
@@ -169,6 +180,7 @@ N8Kit.i18n.add({ base: 'en', de: {
     'Signed repositories for apt (Debian, Ubuntu, Mint), dnf (Fedora, openSUSE) and pacman (Arch, CachyOS, Manjaro): include once, then the N8 Client and the image builders update together with the system.':
         'Signierte Repositories für apt (Debian, Ubuntu, Mint), dnf (Fedora, openSUSE) und pacman (Arch, CachyOS, Manjaro): einmal einbinden, dann kommen N8 Client und Image-Builder mit den System-Updates.',
     'How to include it is in every guide under DEB, RPM and Arch.': 'Wie man sie einbindet, steht in jeder Anleitung unter DEB, RPM und Arch.',
+    'Linux and Windows also for ARM64 (Raspberry Pi 4/5, ARM notebooks)': 'Linux und Windows auch für ARM64 (Raspberry Pi 4/5, ARM-Notebooks)',
     'Version': 'Version', 'Manual': 'Handbuch', 'Download center': 'Download-Center', 'Straight to the image builder': 'Direkt zum Image-Builder',
     'Which system do you use?': 'Welches System nutzt du?', 'All news': 'Alle News',
     'Install the programs of Die N8schicht step by step – for your Linux distribution, Windows, macOS or the phone. Every button leads straight to the right package.':

@@ -540,6 +540,12 @@ html[data-theme-mode="light"] .ps-dl-older .ps-dl-vg { border-left-color: rgba(0
     border: 1px solid rgba(255, 255, 255, .08); }
 /* Kopf des Produkts und der Anleitung scrollen mit (sonst erbt <header> die feste Kopfzeile aus app.css) */
 .sw-hero, .sw-guide-h { position: static; top: auto; z-index: auto; }
+/* 🍓 2.74: x86_64- und ARM64-Knopf nebeneinander */
+.sw-dl .sw-arch { display: inline-block; font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 7px; margin-right: 6px; border-radius: 99px;
+    background: rgba(255, 255, 255, .12); vertical-align: 1px; }
+.sw-dl .sw-arch.arm { background: rgba(255, 69, 105, .22); }
+.btn.ghost.sw-dl { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .14); }
+.sw-fam-mini span.arm { background: rgba(255, 69, 105, .16); }
 .sw-hero h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 24px; }
 .sw-hero h3 img { width: 44px; height: 44px; border-radius: 12px; }
 .sw-hero-img { margin: 0; } .sw-hero-img img { width: 100%; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
