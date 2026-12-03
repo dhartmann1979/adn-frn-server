@@ -2,6 +2,15 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.76.0 – 2026-12-03
+
+### 🛡️ Admin-Vergabe durch Raum-Owner und Admins sofort sichtbar
+
+- `AARequest`/`DARequest` im Server-Log setzen die Rolle der Station jetzt auch dann sofort, wenn ein **Raum-Owner (NETOWNER)
+  oder Admin** sie schickt – bisher nur beim Server-Owner. Der Java-Server nimmt die Befehle auch von ihnen an (N8-Client ab
+  1.32.0 gibt die Knöpfe *Admin* und *Admin entziehen* dafür frei).
+- Test `test_admin_rights_show_at_once` angepasst: ein Admin vergibt Admin-Rechte.
+
 ## 2.75.0 – 2026-12-03
 
 ### 🍓 N8-Software für ARM64: Raspberry Pi 4/5, Snapdragon- und andere ARM-Notebooks

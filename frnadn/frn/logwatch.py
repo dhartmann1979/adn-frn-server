@@ -737,7 +737,8 @@ class LogWatch:
 
     def _acl_request(self, room_name: str, on: str, cmd: str, target: str) -> None:
         """2.47: show granted/removed admin rights and mutes at once – the FRN server tells the station its new AL only
-        at the next login. Only the server owner may send AA/DA (FRN protocol 2.2.1), admins may mute."""
+        at the next login. 2.75: AA/DA from owners, room owners and admins (the published protocol says "owner only", but the
+        Java server takes them from NETOWNER/ADMIN too); admins may mute."""
         room = self.rooms.get(room_name)
         if room is None or not target:
             return
@@ -746,7 +747,7 @@ class LogWatch:
         if sender is None or c is None or c is sender:
             return
         changed = False
-        if cmd in ("AA", "DA") and str(sender.access).upper() == "OWNER":
+        if cmd in ("AA", "DA") and str(sender.access).upper() in ("OWNER", "NETOWNER", "ADMIN"):   # 2.75: not only the owner
             if cmd == "AA" and str(c.access).upper() in ("OK", ""):
                 c.access, changed = "ADMIN", True
             elif cmd == "DA" and str(c.access).upper() == "ADMIN":

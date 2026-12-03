@@ -152,9 +152,9 @@ ACL = """2026-11-29 16:02:00,000 INFO  - socket connect from ip 198.51.100.8
 def test_admin_rights_show_at_once(client):
     """2.47: AA/DA of the server owner change the role right away (the FRN server tells the station only at the next login)."""
     srv = client.A.ctx.server
-    srv.feed_main(ACL.splitlines())        # DL2BBB is only admin: AA is ignored (owner only, FRN protocol 2.2.1)
     roles = lambda: {s["callsign"]: s["role"] for s in client.post("/api/n8/hello", json=hello(), headers=H).json()["stations"]}
-    assert roles()["DL3CCC"] == ""
+    srv.feed_main(ACL.splitlines())        # 2.75: an admin (DL2BBB) may grant admin rights too
+    assert roles()["DL3CCC"] == "admin"
     srv.feed_main(["2026-11-29 16:02:06,000 INFO  - {Test [DL1AAA, Anke]}: AARequest [id=~c002~]"])
     assert roles()["DL3CCC"] == "admin"
     dirs = {x["callsign"]: x for x in client.get("/api/stations").json()["stations"]}
