@@ -55,7 +55,7 @@ def test_hello_marks_station_and_returns_roles(client):
     assert d["role"] == "owner" and d["room"] == "Test"
     st = {s["callsign"]: s for s in d["stations"]}
     assert st["DL1AAA"]["app"]["version"] == "1.22.0" and st["DL1AAA"]["id"] == "~bf8d~"
-    assert st["DL2BBB"] == {"id": "~c001~", "callsign": "DL2BBB", "role": "admin", "app": None}
+    assert st["DL2BBB"] == {"id": "~c001~", "callsign": "DL2BBB", "role": "admin", "pending": False, "app": None}
     # live list and station window
     client.A.ctx.settings.update({"dashboard.public": True}, "test")
     live = client.get("/api/live").json()
@@ -180,3 +180,68 @@ def test_hello_only_over_https(client, app_mod):
     assert app_mod.ctx.n8hello.recent()[0]["status"] == 426
     assert app_mod.ctx.n8hello.recent()[0]["callsign"] == "DL1AAA"
     assert any("426" in x["text"] for x in app_mod.ctx.live.events)
+
+
+ADMIN_XML = """<?xml version='1.0' encoding='utf-8'?>
+<Admin>
+  <Net>Test</Net>
+  <Client>
+    <ID>~c002~</ID>
+    <EMailAddressEncrypted>xyz</EMailAddressEncrypted>
+    <OperatorName>DL3CCC, Carla</OperatorName>
+    <Admin>true</Admin>
+  </Client>
+</Admin>
+"""
+
+
+def test_rolebook_reads_server_files(tmp_path):
+    """2.77: owner and room owner from server.properties, admins from AdminListNN.xml."""
+    from frnadn.frn.roles import RoleBook
+    (tmp_path / "acl").mkdir()
+    (tmp_path / "server.properties").write_text("server_owner=Boss@example.org\nnet01=Test\nnet01_owner=r1@example.org, r2@example.org\n"
+                                                "net02=N\\u00e4chte\n")
+    (tmp_path / "acl" / "AdminList01.xml").write_text(ADMIN_XML)
+    rb = RoleBook(tmp_path)
+    assert rb.refresh() and not rb.refresh()                          # only read again when a file changed
+    assert rb.role("Test", "OK", "", "boss@example.org", "DL0X") == "owner"
+    assert rb.role("Test", "OK", "", "R2@example.org", "DL0X") == "netowner"
+    assert rb.role("Nächte", "OK", "", "r2@example.org", "DL0X") == ""          # room owner only of his room
+    assert rb.role("Test", "OK", "c002", "", "") == "admin"                     # by ID (~ and case do not matter)
+    assert rb.role("Test", "OK", "~ffff~", "", "dl3ccc") == "admin"             # by callsign after a new login
+    assert rb.role("Test", "ADMIN", "~c009~", "x@example.org", "DL9ZZZ") == ""  # AL of the login is outdated: list wins
+    assert rb.role("Nächte", "ADMIN", "", "", "DL9ZZZ") == "admin"              # no admin list for the room: AL counts
+    assert rb.role("Test", "OWNER", "", "", "") == "owner"
+
+
+def test_admin_list_is_the_truth(client, tmp_path, monkeypatch):
+    """2.77: badges follow the server's admin list – an AA the server does not write is taken back after the hold time."""
+    from frnadn.frn import logwatch
+    srv = client.A.ctx.server
+    home = srv.roles.home
+    (home / "acl").mkdir(parents=True, exist_ok=True)
+    (home / "acl" / "AdminList07.xml").write_text(ADMIN_XML.replace("~c002~", "~zzzz~").replace("DL3CCC, Carla", "DL7XXX"))
+    roles = lambda: {s["callsign"]: s["role"] for s in client.post("/api/n8/hello", json=hello(), headers=H).json()["stations"]}
+    srv.apply_roles()
+    assert roles()["DL2BBB"] == ""                     # AL=ADMIN at login, but no longer in the admin list
+    srv.feed_main(ACL.splitlines()[:4])
+    assert roles()["DL3CCC"] == ""
+    srv.feed_main(["2026-11-29 16:02:06,000 INFO  - {Test [DL1AAA, Anke]}: AARequest [id=~c002~]"])
+    st = {s["callsign"]: s for s in client.post("/api/n8/hello", json=hello(), headers=H).json()["stations"]}
+    assert st["DL3CCC"]["role"] == "admin" and st["DL3CCC"]["pending"] is True     # shown at once, waiting for the list
+    # the server does not write its list: after the hold time the badge goes back
+    monkeypatch.setattr(logwatch.time, "time", lambda: 10 ** 10)
+    srv.apply_roles()
+    assert roles()["DL3CCC"] == ""
+    assert any("nicht bestätigt" in e["text"] for e in client.A.ctx.live.events)
+    # now the server writes the admin into its list → admin, confirmed
+    monkeypatch.undo()
+    srv.feed_main(["2026-11-29 16:02:09,000 INFO  - {Test [DL1AAA, Anke]}: AARequest [id=~c002~]"])
+    (home / "acl" / "AdminList07.xml").write_text(ADMIN_XML)
+    import os
+    os.utime(home / "acl" / "AdminList07.xml", (1, 2))
+    srv.apply_roles()
+    st = {s["callsign"]: s for s in client.post("/api/n8/hello", json=hello(), headers=H).json()["stations"]}
+    assert st["DL3CCC"]["role"] == "admin" and st["DL3CCC"]["pending"] is False
+    info = client.A.ctx.server.roles_info()
+    assert info["admin_lists"]["Test"] == ["DL3CCC"]

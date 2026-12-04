@@ -38,7 +38,7 @@ Unter 1100 px Breite (Tablet, Handy) ist alles einspaltig: Kacheln, On air, Räu
 Erkannt wird das an Band, Beschreibung und Client-Art; der Admin kann jedes Bild durch ein eigenes ersetzen
 ([Admin → Theme → Client logos](adminbereich.md#-theme)).
 
-**Rollen:** 👑 *Owner* und 🛡️ *Admin* des Raums stehen direkt **hinter dem Avatar und vor dem Rufzeichen**. Ein grüner Punkt hinter
+**Rollen:** 👑 *Server owner*, ⭐ *Room owner* und 🛡️ *Admin* des Raums stehen direkt **hinter dem Avatar und vor dem Rufzeichen**. Ein grüner Punkt hinter
 dem Rufzeichen heißt: spricht gerade.
 
 ## Kopfzeile und Menü
@@ -112,12 +112,20 @@ Ein Klick auf eine Station öffnet ihre Detailansicht. Moderiert wird – wie be
 
 <p align="center"><img src="../images/station-n8.png" alt="Detailansicht mit Rolle Admin und N8-Client 1.22.0 · Windows" width="60%"></p>
 
-- **Rolle** – 👑 *Owner* (Besitzer des Servers), 👑 *Room owner* (Besitzer des Raums, `NETOWNER`), 🛡️ *Admin*. Sie kommt aus der Antwort des
-  Java-FRN-Servers bei der Anmeldung (`AL=`) und steht in der **Stationsliste** vor dem Rufzeichen, in der **Detailansicht** als Pill
-  und im Reiter **📇 Stations** (Rolle bei der letzten Anmeldung).
-- **Sofort nach der Vergabe (seit 2.47)** – ernennt der Server-Owner eine Station zum Admin (`AA`) oder entzieht die Rechte (`DA`),
-  zeigt das Portal die neue Rolle sofort, nicht erst nach der nächsten Anmeldung der Station; ebenso Stummschalten/Aufheben
-  (`MC`/`UM`). Ausgewertet werden die Zeilen `AARequest […]` usw. im Java-Log; AA/DA zählen nur vom Owner, wie im FRN-Protokoll.
+- **Rolle** – 👑 *Server owner* (Besitzer des Servers, gelb), ⭐ *Room owner* (Besitzer des Raums, `NETOWNER`, orange), 🛡️ *Admin* (blau) –
+  dieselben Abzeichen wie im N8-Client und im DMR-Dashboard. Sie steht in der **Stationsliste** vor dem Rufzeichen, in der
+  **Detailansicht** als Pill und im Reiter **📇 Stations** (zuletzt gesehene Rolle).
+- **Woher die Rolle kommt (seit 2.77)** – aus den Dateien, mit denen der Java-FRN-Server selbst arbeitet, nicht mehr aus der Anmeldung:
+  Server-Owner = `server_owner` und Raum-Owner = `netNN_owner` in der `server.properties`, Admins = `acl/AdminListNN.xml` des Raums
+  (Treffer über Client-ID, E-Mail oder Rufzeichen). Das Portal liest die Dateien nur neu, wenn sich eine ändert (Prüfung alle 3 s).
+  Hat ein Raum keine Admin-Liste, zählt die `AL=` der Anmeldung. Bis 2.76 galt nur `AL=` plus eine Vermutung nach jedem `AA`/`DA` –
+  ein später entzogener Admin behielt sein Abzeichen, ein abgelehnter Befehl wurde trotzdem angezeigt, und nach einem Neustart
+  des Dashboards fehlten die Rollen.
+- **Sofort nach der Vergabe** – ernennt ein Owner, Raum-Owner oder Admin eine Station zum Admin (`AA`) oder entzieht die Rechte (`DA`),
+  zeigt das Portal die neue Rolle sofort – seit 2.77 **blass mit gestricheltem Rand**, bis der FRN-Server sie in seine Admin-Liste
+  geschrieben hat. Ändert sich die Liste nicht innerhalb von 20 s, gilt wieder der Stand der Liste und das Ereignisprotokoll meldet
+  *„⚠ … nicht bestätigt“*. Stummschalten/Aufheben (`MC`/`UM`) erscheint ebenfalls sofort. Diagnose für Admins:
+  `GET /api/admin/moderation` → `roles` (gelesene Admin-Listen, Rolle und offene Vergabe jeder Station).
 - **N8-Abzeichen** – hinter dem Rufzeichen, wenn die Station den **N8-Client** nutzt; der Tooltip und die Detailansicht nennen Version,
   System und bei Crosslink/Gateway die Betriebsart, z. B. *N8-Client 1.22.0 · Linux · Gateway*. Ist die Station gerade nicht online,
   zeigt die Detailansicht den zuletzt gemeldeten Stand mit Zeit.
@@ -175,7 +183,7 @@ Für lange Zeiträume rechnet frn_adn mit Tagessummen und speichert Ergebnisse i
 ## Tab 📇 Stations
 
 Alle gehörten Stationen mit Suche (Rufzeichen, Name, Ort, Land) und Filtern *Online now* und *Talked (30 d)*. Vor dem Rufzeichen
-die Rolle bei der letzten Anmeldung (👑/🛡️), dahinter das N8-Abzeichen für Stationen mit N8-Client.
+die zuletzt gesehene Rolle (👑/⭐/🛡️), dahinter das N8-Abzeichen für Stationen mit N8-Client.
 
 <p align="center"><img src="../images/stations.png" alt="Stationen" width="90%"></p>
 

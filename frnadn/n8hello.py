@@ -23,7 +23,7 @@ import re
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from .frn.logwatch import app_public, role_of
+from .frn.logwatch import app_public
 
 OS = ("windows", "macos", "linux", "android", "ios", "web", "other")
 MODES = ("client", "crosslink", "gateway")
@@ -170,7 +170,7 @@ class Hello:
         first = c.app.get("version") != app["version"]
         c.app = {**app, "ts": time.time()}
         self.live.n8_hello(room.name, c, first)
-        return {"ok": True, "room": room.name, "role": role_of(c.access), "stations": self.stations(room)}
+        return {"ok": True, "room": room.name, "role": c.role, "stations": self.stations(room)}
 
     def recent(self) -> List[Dict[str, Any]]:
         """The last hellos with their result – for the admins (why is a station not shown as N8-Client?)."""
@@ -178,5 +178,5 @@ class Hello:
 
     @staticmethod
     def stations(room) -> List[Dict[str, Any]]:
-        return [{"id": x.cid, "callsign": x.callsign, "role": role_of(x.access), "app": app_public(x.app)}
+        return [{"id": x.cid, "callsign": x.callsign, "role": x.role, "pending": x.guess is not None, "app": app_public(x.app)}
                 for x in room.clients if not x.is_parrot]

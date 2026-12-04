@@ -2,6 +2,32 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.77.0 – 2026-12-04
+
+### 👑 Rollen der Stationen aus den Listen des FRN-Servers
+
+**Das Problem (Daniel, 04.12.2026):** Die Abzeichen an den Stationen passten nicht zu dem, was im Raum gesetzt ist.
+
+**Die Ursachen:** Die Rolle war die `AL=` der Anmeldung – sie stimmt nur im Moment der Anmeldung. Ein später entzogener Admin
+behielt sein 🛡️, ein später ernannter bekam es nur über eine Vermutung aus `AARequest` im Log – auch dann, wenn der FRN-Server
+den Befehl abgelehnt hatte. Nach einem Neustart des Dashboards hatten die Stationen aus der wiederhergestellten Liste gar keine Rolle.
+
+**Jetzt:**
+- Neu `frnadn/frn/roles.py` (**RoleBook**): liest `server.properties` (`server_owner` → Server-Owner, `netNN_owner` → Raum-Owner) und
+  `acl/AdminListNN.xml` (Admins des Raums; Treffer über Client-ID, E-Mail oder Rufzeichen) – nur neu, wenn sich eine Datei ändert.
+  Die Rollen werden bei jeder Anmeldung und alle 3 s geprüft; eine Änderung landet im Ereignisprotokoll und in der Stationsdatenbank.
+- Räume ohne Admin-Liste: es zählt weiter die `AL=` der Anmeldung.
+- `AA`/`DA` zeigen die neue Rolle sofort als **vermutet** (`role_pending`, blass mit gestricheltem Rand). Schreibt der FRN-Server
+  seine Admin-Liste nicht innerhalb von 20 s, gilt wieder die Liste und das Ereignisprotokoll meldet *„⚠ … nicht bestätigt“*.
+- `MC`/`UM` und `AA`/`DA` prüfen die Rolle des Absenders jetzt über dieselbe Quelle.
+- **Abzeichen** wie im N8-Client (ab 1.35.0) und im DMR-Dashboard (HBlink4-FreeRadioID ab 1.27.0): 👑 Server owner (gelb),
+  ⭐ Room owner (orange, bisher dieselbe Krone wie der Owner), 🛡️ Admin (blau).
+- `POST /api/n8/hello` liefert je Station zusätzlich `pending` – der N8-Client zählt eine nur vermutete Rolle nicht als Bestätigung.
+- `GET /api/admin/moderation` enthält `roles`: gelesene Admin-Listen, Anzahl Owner je Raum, Fehler beim Lesen und Rolle/AL/offene
+  Vergabe jeder Station.
+
+Tests: `test_rolebook_reads_server_files`, `test_admin_list_is_the_truth`.
+
 ## 2.76.0 – 2026-12-03
 
 ### 🛡️ Admin-Vergabe durch Raum-Owner und Admins sofort sichtbar

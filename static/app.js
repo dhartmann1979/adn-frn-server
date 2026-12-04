@@ -94,14 +94,17 @@ function roleOf(c) {
     if (c.role !== undefined) return c.role || '';
     return { OWNER: 'owner', NETOWNER: 'netowner', ADMIN: 'admin' }[c.access] || '';
 }
-const ROLE_LABEL = { owner: ['👑', 'Owner'], netowner: ['👑', 'Room owner'], admin: ['🛡️', 'Admin'] };
+// 2.77: one badge per role – same symbols and colours as the N8-Client (server owner, room owner, admin); a granted or removed
+// admin right shows at once but stays faint until the FRN server wrote it into its admin list (role_pending)
+const ROLE_LABEL = { owner: ['👑', 'Server owner'], netowner: ['⭐', 'Room owner'], admin: ['🛡️', 'Admin'] };
 function roleBadge(c) {
     const r = roleOf(c), x = ROLE_LABEL[r];
-    return x ? `<span class="role-badge ${r === 'admin' ? 'admin' : 'owner'}" title="${esc(x[1])}">${x[0]}</span>` : '';
+    const p = c && c.role_pending, t = x ? x[1] + (p ? ' – waiting for the server' : '') : '';
+    return x ? `<span class="role-badge ${r}${p ? ' pending' : ''}" title="${esc(t)}" aria-label="${esc(t)}">${x[0]}</span>` : '';
 }
 function rolePill(c) {
     const r = roleOf(c), x = ROLE_LABEL[r];
-    return x ? `<span class="pill role-pill ${r === 'admin' ? 'admin' : 'owner'}">${x[0]} ${esc(x[1])}</span>` : '';
+    return x ? `<span class="pill role-pill ${r}${c && c.role_pending ? ' pending' : ''}">${x[0]} ${esc(x[1])}</span>` : '';
 }
 // 2.46: station uses the N8-Client (registered itself via POST /api/n8/hello)
 const N8_OS = { windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS', web: 'Web' };

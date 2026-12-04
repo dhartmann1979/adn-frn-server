@@ -15,7 +15,7 @@ N8Kit.i18n.add({
         'OAuth for mail programs (XOAUTH2 / OAUTHBEARER)': 'OAuth für Mailprogramme (XOAUTH2 / OAUTHBEARER)',
         'On: mail programs and apps can log in with OAuth 2.0 instead of the password – IMAP and SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV and the webmail API. Issuer https://<domain>/oauth/mail, built-in client id n8mail. Users with two-factor login can lock their password for mail programs – then only OAuth and app passwords work': 'An: Mailprogramme und Apps melden sich mit OAuth 2.0 statt mit dem Passwort an – IMAP und SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV und die Webmail-API. Aussteller https://<domain>/oauth/mail, eingebaute Client-ID n8mail. Wer die Zwei-Faktor-Anmeldung nutzt, kann sein Passwort für Mailprogramme sperren – dann gehen nur noch OAuth und App-Passwörter',
         // 2.46: roles and N8-Client in the station list, station window and directory
-        'Room owner': 'Raum-Owner', 'Owner': 'Owner',
+        'Room owner': 'Raum-Owner', 'Owner': 'Owner', 'Server owner': 'Server-Owner', 'waiting for the server': 'wartet auf den Server',
         // 2.14.0: admin menu tree
         'Server & data': 'Server & Daten', 'Upgrade Java now': 'Java jetzt aktualisieren', 'Java FRN server': 'Java-FRN-Server',
         // 2.14.0: Keep-Alive (N8 Admin-Kit)

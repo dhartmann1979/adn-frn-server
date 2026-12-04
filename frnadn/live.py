@@ -14,7 +14,6 @@ from typing import Any, Callable, Deque, Dict, List, Optional
 
 from .db import DB
 from . import clientsw
-from .frn.logwatch import role_of
 
 LAST_HEARD = 60
 EVENTS = 800
@@ -77,7 +76,7 @@ class Live:
                   "country=CASE WHEN excluded.country<>'' THEN excluded.country ELSE country END, "
                   "city=CASE WHEN excluded.city<>'' THEN excluded.city ELSE city END, descr=excluded.descr, "
                   "client=excluded.client, last_ts=MAX(last_ts, excluded.last_ts), last_net=excluded.last_net",
-                  (c.callsign, c.cid, c.name, c.band, c.country, c.city, c.descr, c.client, ts, ts, room, role_of(c.access)))
+                  (c.callsign, c.cid, c.name, c.band, c.country, c.city, c.descr, c.client, ts, ts, room, c.role))
 
     # ------------------------------------------------------------ sink of the FRN server
     def server_state(self, state: Dict[str, Any]) -> None:
@@ -148,6 +147,20 @@ class Live:
         self._station(c, room, time.time())
         what = {"AA": "is admin now", "DA": "is no longer admin", "MC": "muted", "UM": "unmuted"}.get(cmd, cmd)
         self._event("config", f"{c.callsign} ({c.name}) {what} in {room}", room)
+
+    def role_changed(self, room: str, c, old: str, new: str, why: str) -> None:
+        """2.77: the role of a station changed – after AA/DA or because the server's admin list/owners say so."""
+        self._station(c, room, time.time())
+        names = {"owner": "owner", "netowner": "room owner", "admin": "admin", "": "normal station"}
+        src = {"AA": "after AA", "DA": "after DA", "list": "per server lists"}.get(why, why)
+        if why == "AA" and new == "admin":
+            text = f"{c.callsign} ({c.name}) is admin now in {room}"
+        elif why == "DA" and old == "admin":
+            text = f"{c.callsign} ({c.name}) is no longer admin in {room}"
+        else:
+            text = f"{c.callsign} ({c.name}) in {room}: {names.get(old, old)} → {names.get(new, new)} ({src})"
+        self._event("config", text, room)
+        self._touch(room)
 
     def talk_start(self, room: str, c, ts: float) -> int:
         cur = self.db.x("INSERT INTO talks (ts, net, cid, callsign, name, band, country, city) VALUES (?,?,?,?,?,?,?,?)",

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from .. import clientsw
+from .roles import RoleBook
 
 log = logging.getLogger("frnadn.frn")
 
@@ -55,6 +56,7 @@ STATUS = {"qrv": 0, "qrl": 1, "qrt": 2}
 MOD_TRACE_S = 6.0
 MOD_TRACE_LINES = 60
 MOD_TRACE_KEEP = 30
+ROLE_HOLD_S = 20.0          # 2.77: an AA/DA shows at once, but only stays if the FRN server writes it into its admin list
 TRACE_BAD_RE = re.compile(r"Exception|ERROR|WARN|not FRN protocol compliant|CLIENT DISCONNECT|terminated", re.I)
 CL_CROSSLINK, CL_GATEWAY, CL_PCONLY = 0, 1, 2
 
@@ -182,13 +184,22 @@ class LClient:
     joined: float = field(default_factory=time.time)
     is_parrot: bool = False
     app: Dict[str, Any] = field(default_factory=dict)    # 2.46: N8-Client registered itself (POST /api/n8/hello)
+    acl_role: Optional[str] = None     # 2.77: role from server.properties/AdminList (RoleBook); None = not checked yet
+    guess: Optional[str] = None        # 2.77: role expected after an AA/DA until the admin list confirms it
+    hold_until: float = 0.0
+    hold_sig: Optional[float] = None
+
+    @property
+    def role(self) -> str:
+        """owner · netowner · admin · '' – from the server's files (2.77), before the first check from the AL of the login."""
+        return self.acl_role if self.acl_role is not None else role_of(self.access)
 
     def public(self) -> Dict[str, Any]:
         return {"callsign": self.callsign, "name": self.name, "client": self.client, "band": self.band, "descr": self.descr,
                 "country": self.country, "city": self.city, "cid": self.cid or self.on, "status": self.status, "muted": self.muted,
                 "since": self.joined, "access": self.access, "parrot": self.is_parrot,
                 "sw": clientsw.detect(self.band, self.descr, self.name, self.client, self.is_parrot),
-                "role": role_of(self.access), "app": app_public(self.app)}
+                "role": self.role, "role_pending": self.guess is not None, "app": app_public(self.app)}
 
 
 @dataclass(eq=False)
@@ -284,6 +295,7 @@ class LogWatch:
         self._tails: List[Tuple[Tail, Any]] = []
         self.modtrace: Deque[Dict[str, Any]] = collections.deque(maxlen=MOD_TRACE_KEEP)   # 2.74: moderation diagnosis
         self._trace: Optional[Dict[str, Any]] = None
+        self.roles = RoleBook(self.home)       # 2.77: roles from server.properties and AdminListNN.xml
         self.reload_rooms()
 
     # ------------------------------------------------------------ rooms
@@ -385,6 +397,8 @@ class LogWatch:
             try:
                 if n % 33 == 0:
                     await self.poll_service()
+                if n % 10 == 0:
+                    self.apply_roles()
                 for t, fn in self._tails:
                     lines = t.lines()
                     if lines:
@@ -437,6 +451,7 @@ class LogWatch:
                     continue
                 c = self._client_from_l2(g, ts)
                 room.clients.append(c)
+                self._init_role(room, c)
                 self.sink.joined(room.name, c)
 
     def _seed_rotated(self, logs: Path, max_files: int = 48) -> None:
@@ -512,6 +527,7 @@ class LogWatch:
                 if c is None:
                     c = self._client_from_l2(g, ts)
                     room.clients.append(c)
+                    self._init_role(room, c)
                     self.sink.joined(room.name, c)
                     changed = True
                     continue
@@ -636,8 +652,10 @@ class LogWatch:
             if c.is_parrot:
                 c.callsign, c.name = "Parrot", on
             if new:
+                self._init_role(room, c)
                 self.sink.joined(room.name, c)
             else:
+                self._init_role(room, c)
                 self.sink.enrich(room.name, c)
             self.sink.updated(room.name)
             if c.email:
@@ -737,30 +755,97 @@ class LogWatch:
 
     def _acl_request(self, room_name: str, on: str, cmd: str, target: str) -> None:
         """2.47: show granted/removed admin rights and mutes at once – the FRN server tells the station its new AL only
-        at the next login. 2.75: AA/DA from owners, room owners and admins (the published protocol says "owner only", but the
-        Java server takes them from NETOWNER/ADMIN too); admins may mute."""
+        at the next login. 2.75: AA/DA from owners, room owners and admins. 2.77: an AA/DA is only a guess until the FRN
+        server writes it into its admin list (AdminListNN.xml); if the list does not change within ROLE_HOLD_S seconds
+        the badge goes back to what the list says and the event log tells why."""
         room = self.rooms.get(room_name)
         if room is None or not target:
             return
         sender = room.find(on)
-        c = next((x for x in room.clients if x.cid == target), None)
+        want_id = target.strip().strip("~").lower()
+        c = next((x for x in room.clients if x.cid and x.cid.strip().strip("~").lower() == want_id), None)
         if sender is None or c is None or c is sender:
             return
         changed = False
-        if cmd in ("AA", "DA") and str(sender.access).upper() in ("OWNER", "NETOWNER", "ADMIN"):   # 2.75: not only the owner
-            if cmd == "AA" and str(c.access).upper() in ("OK", ""):
-                c.access, changed = "ADMIN", True
-            elif cmd == "DA" and str(c.access).upper() == "ADMIN":
-                c.access, changed = "OK", True
-        elif cmd in ("MC", "UM") and str(sender.access).upper() in ("OWNER", "NETOWNER", "ADMIN"):
+        if cmd in ("AA", "DA") and sender.role in ("owner", "netowner", "admin"):
+            self.roles.refresh()
+            c.guess = "admin" if cmd == "AA" else ""
+            c.hold_until = time.time() + ROLE_HOLD_S
+            c.hold_sig = self.roles.admin_sig.get(room.name)
+            changed = self._set_role(room, c, self._role_for(room, c), "AA" if cmd == "AA" else "DA")
+        elif cmd in ("MC", "UM") and sender.role in ("owner", "netowner", "admin"):
             want = cmd == "MC"
             if c.muted != want:
                 c.muted, changed = want, True
+                hook = getattr(self.sink, "acl_changed", None)
+                if hook:
+                    hook(room.name, c, cmd)
         if changed:
-            hook = getattr(self.sink, "acl_changed", None)
-            if hook:
-                hook(room.name, c, cmd)
             self.sink.updated(room.name)
+
+    # ------------------------------------------------------------ 2.77: roles from the server's own files
+    def _role_for(self, room: RoomState, c: LClient) -> str:
+        truth = self.roles.role(room.name, c.access, c.cid, c.email, c.callsign)
+        if c.guess is None:
+            return truth
+        if self.roles.admin_sig.get(room.name) != c.hold_sig:          # the server wrote its admin list: that is the answer
+            c.guess = None
+            return truth
+        if time.time() < c.hold_until:
+            return truth if truth in ("owner", "netowner") else c.guess
+        guess, c.guess = c.guess, None                                  # nothing written: the server did not take it
+        if truth != guess and truth not in ("owner", "netowner"):
+            what = "Admin-Rechte für" if guess == "admin" else "Entzug der Admin-Rechte von"
+            self.sink.config_changed(f"⚠ {what} {c.on} in {room.name} nicht bestätigt: die Admin-Liste des FRN-Servers "
+                                     f"hat sich in {int(ROLE_HOLD_S)} s nicht geändert – Abzeichen zeigt wieder den Stand der Liste")
+        return truth
+
+    def _set_role(self, room: RoomState, c: LClient, new: str, why: str) -> bool:
+        old = c.role
+        first = c.acl_role is None
+        c.acl_role = new
+        if new == old:
+            return False
+        hook = getattr(self.sink, "role_changed", None)
+        if hook:
+            hook(room.name, c, old, new, why if not first else "list")
+        return True
+
+    def _init_role(self, room: RoomState, c: LClient) -> None:
+        """Role of a station that just logged in (or whose login details just arrived) – no event, it is not a change."""
+        if c.is_parrot:
+            return
+        try:
+            self.roles.refresh()
+            c.acl_role = self._role_for(room, c)
+        except Exception:                      # noqa: BLE001
+            log.exception("roles")
+
+    def apply_roles(self) -> None:
+        """Check the role of every station against server.properties and the admin lists (only re-read when changed)."""
+        try:
+            self.roles.refresh()
+        except Exception:                      # noqa: BLE001 – a broken file must not stop the live view
+            log.exception("roles")
+            return
+        for room in self.rooms.values():
+            changed = False
+            for c in room.clients:
+                if c.is_parrot:
+                    continue
+                if self._set_role(room, c, self._role_for(room, c), "list"):
+                    changed = True
+            if changed:
+                self.sink.updated(room.name)
+
+    def roles_info(self) -> Dict[str, Any]:
+        """For the admins: what the role check is based on (GET /api/admin/moderation)."""
+        return {"server_owners": len(self.roles.server_owners),
+                "room_owners": {k: len(v) for k, v in self.roles.room_owners.items()},
+                "admin_lists": {k: [e.callsign or e.id or "?" for e in v] for k, v in self.roles.admins.items()},
+                "errors": self.roles.errors,
+                "stations": [{"room": r.name, "callsign": c.callsign, "id": c.cid, "access": c.access, "role": c.role,
+                              "pending": c.guess} for r in self.rooms.values() for c in r.clients if not c.is_parrot]}
 
     def _leave(self, room: RoomState, c: LClient, reason: str) -> None:
         if room.talker is c:
