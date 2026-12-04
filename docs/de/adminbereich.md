@@ -109,7 +109,7 @@ Rechts alle Parameter des Raums mit ihrem Namen aus `server.properties` – Bede
 
 <p align="center"><img src="../images/admin-acl.png" alt="Server lists: Admins, Muted, Blocked, Access list" width="95%"></p>
 
-Das Dashboard importiert vorhandene `AdminList`, `MuteList`, `BlockList` und `AccessList` XML-Dateien beim Start und vor jeder Anzeige oder Änderung nach SQLite. Auch Änderungen, die Owner oder Admins weiterhin im **FRN-Client** vornehmen, werden beim nächsten Öffnen der ACL-Seite übernommen.
+Einen Admin für einen Raum setzt du auch ohne Owner direkt in 🎙️ Live im Stationsfenster (**Zum Admin machen**, seit 2.78 – siehe [Dashboard](dashboard.md#️-raum-admins-setzen-ohne-owner-seit-278)). Das Dashboard importiert vorhandene `AdminList`, `MuteList`, `BlockList` und `AccessList` XML-Dateien beim Start und vor jeder Anzeige oder Änderung nach SQLite. Auch Änderungen, die Owner oder Admins weiterhin im **FRN-Client** vornehmen, werden beim nächsten Öffnen der ACL-Seite übernommen.
 
 Im Admin-Portal lassen sich Einträge je Raum hinzufügen, bearbeiten und entfernen. Für neue Einträge kann eine aktuell verbundene Station übernommen werden; alternativ werden FRN-ID und E-Mail von Hand eingetragen. Die Access-Liste steuert zusätzlich, wer dem Raum beitreten und wer sprechen darf.
 

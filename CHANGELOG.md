@@ -2,6 +2,32 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.78.0 – 2026-12-04
+
+### 🛡️ Raum-Admins setzen ohne Owner
+
+**Das Problem (Daniel, 04.12.2026):** In einem FRN-Raum ließ sich kein Admin ernennen, ohne dass der Server-Owner es tut. Der
+Java-FRN-Server nimmt `AA`/`DA` nur vom Server-Owner an – schickt ein Raum-Owner oder Admin den Befehl (FRN-Client, N8-Client),
+schreibt der Server nichts in seine Admin-Liste und das Portal meldet seit 2.77 *„nicht bestätigt“*.
+
+**Jetzt:**
+- Im **Stationsfenster** (🎙️ Live → Klick auf die Station) gibt es für Admins des Portals je Raum, in dem die Station verbunden ist,
+  **🛡️ Admin in &lt;Raum&gt;** mit **Zum Admin machen** bzw. **Admin-Rechte entziehen**. Kein FRN-Owner nötig.
+- Das Portal schreibt die Station selbst in die Admin-Liste des Raums (`acl/AdminListNN.xml`) – mit Client-ID, E-Mail, Rufzeichen,
+  Name, Typ, Band, Land und Ort aus der Live-Liste, dieselben Felder wie *Add to list* unter 🛡️ Lists; die alte Datei wird vorher
+  unter `acl/backups/` gesichert. Beim Entziehen fallen alle Einträge weg, die über ID, E-Mail oder Rufzeichen passen.
+- Der FRN-Server übernimmt die Liste beim **Neustart** (Hinweis oben wie bei jeder Konfigurationsänderung). Bis dahin zeigt das
+  Portal die neue Rolle **blass** mit *⏳ nach Neustart des FRN-Servers*, `role_pending`/`restart_wait` in `/api/live` und `pending`
+  in `POST /api/n8/hello`. Nach dem Neustart melden sich die Stationen neu an, die Markierung ist weg.
+- Server-Owner und Raum-Owner bekommen keinen Knopf (sie haben ohnehin alle Rechte; die API lehnt mit 400 ab).
+- Ereignisprotokoll *„… is admin now in … (set in the portal – the FRN server uses it after its restart)“*, Änderungsprotokoll mit
+  dem Portal-Admin; `GET /api/admin/moderation` → `roles.stations[].portal`.
+- Neue API `POST /api/admin/room-admin` `{"room", "id", "admin": true|false}` (Admin-Login, Header `X-N8: 1`).
+- Hilfetext bei *Room owners (_owner)* weist darauf hin, dass Raum-Admins keinen Owner brauchen.
+- Master & Backup: die Admin-Listen gehören schon zum Abgleich (`AdminListNN.xml` in der Cluster-Registry) – nichts Neues einzutragen.
+
+Test: `test_portal_sets_room_admin_without_owner`. Doku: [Dashboard → Raum-Admins setzen ohne Owner](docs/de/dashboard.md#️-raum-admins-setzen-ohne-owner-seit-278) mit drei neuen Bildern.
+
 ## 2.77.0 – 2026-12-04
 
 ### 👑 Rollen der Stationen aus den Listen des FRN-Servers

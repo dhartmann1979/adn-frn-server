@@ -178,5 +178,5 @@ class Hello:
 
     @staticmethod
     def stations(room) -> List[Dict[str, Any]]:
-        return [{"id": x.cid, "callsign": x.callsign, "role": x.role, "pending": x.guess is not None, "app": app_public(x.app)}
+        return [{"id": x.cid, "callsign": x.callsign, "role": x.role, "pending": x.pending, "app": app_public(x.app)}
                 for x in room.clients if not x.is_parrot]

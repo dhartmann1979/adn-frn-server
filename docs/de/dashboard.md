@@ -108,6 +108,33 @@ Die Abschnitte lassen sich wie beim DMR-Dashboard mit **▾** zuklappen; der Bro
 
 Ein Klick auf eine Station öffnet ihre Detailansicht. Moderiert wird – wie bei FRN üblich – im FRN-Client als Owner oder Admin (Rechtsklick auf die Station); das Dashboard zeigt das Ergebnis sofort an.
 
+### 🛡️ Raum-Admins setzen ohne Owner (seit 2.78)
+
+Der Java-FRN-Server nimmt *Admin vergeben* (`AA`) und *Admin entziehen* (`DA`) nur vom **Server-Owner** an. Wer als Raum-Owner
+oder Admin im FRN-Client (oder im N8-Client) einen Admin ernennen will, bekommt deshalb oft *„nicht bestätigt“*. Im Portal geht
+es ohne den Owner:
+
+<p align="center"><img src="../images/raum-admin-setzen.png" alt="Stationsfenster mit „Zum Admin machen“" width="60%"></p>
+
+1. Als **Admin des Portals** anmelden und in **🎙️ Live** auf die Station klicken.
+2. Im Stationsfenster steht für jeden Raum, in dem die Station gerade ist, **🛡️ Admin in &lt;Raum&gt;** mit dem Knopf
+   **Zum Admin machen** bzw. **Admin-Rechte entziehen**. Server-Owner und Raum-Owner haben keinen Knopf – sie haben im Raum
+   ohnehin alle Rechte.
+3. Das Portal schreibt die Station mit Client-ID, E-Mail, Rufzeichen, Name, Typ, Band, Land und Ort in die Admin-Liste des
+   Raums (`acl/AdminListNN.xml`, vorher wird die alte Datei unter `acl/backups/` gesichert) – genau wie *Add to list* unter
+   **⚙️ Admin → 🛡️ Lists**. Beim Entziehen fallen alle Einträge weg, die über ID, E-Mail oder Rufzeichen zur Station passen.
+4. Der FRN-Server liest die Liste beim **Neustart**: oben erscheint der Hinweis zum Neustart, die verbundenen Stationen verbinden
+   sich danach von selbst wieder.
+
+<p align="center"><img src="../images/raum-admin-wartet.png" alt="Admin gesetzt, wartet auf Neustart" width="60%"> <img src="../images/raum-admin-liste.png" alt="Stationsliste mit blassem Admin-Abzeichen" width="34%"></p>
+
+Bis zum Neustart zeigt das Portal die neue Rolle schon an, aber **blass mit gestricheltem Rand** und mit dem Hinweis
+**⏳ nach Neustart des FRN-Servers**; der N8-Client bekommt sie als `pending`. Nach dem Neustart meldet sich die Station neu an
+und das Abzeichen ist normal. Ändert jemand die Admin-Liste in der Zwischenzeit anders (FRN-Client des Owners, *Lists*), gilt
+wieder die Liste. Jede Vergabe steht im Ereignisprotokoll (*„… is admin now in … (set in the portal …)“*) und im Änderungsprotokoll
+mit dem Namen des Portal-Admins. API: `POST /api/admin/room-admin` mit `{"room", "id", "admin": true|false}` (Admin-Login,
+Header `X-N8: 1`).
+
 ### 👑 Rollen und 🌙 N8-Client (seit 2.46)
 
 <p align="center"><img src="../images/station-n8.png" alt="Detailansicht mit Rolle Admin und N8-Client 1.22.0 · Windows" width="60%"></p>

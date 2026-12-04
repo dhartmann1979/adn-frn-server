@@ -633,6 +633,32 @@ async function openStation(call) {
             ${d.recent.map(r => `<tr><td>${fmtDate(r.ts)}</td><td>${esc(r.net)}</td><td class="num">${fmtDur(r.duration)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No talks recorded yet.</div>'}
         <div class="dim" style="font-size:12px;margin-top:8px">First seen ${fmtDate(s.first_ts)} · ${num(d.talks_total)} talks, ${fmtDur(d.duration_total, true)} in total</div>`;
     stationServers(s.callsign, d.online.length > 0);
+    stationAdmin(s.callsign, d.online);
+}
+// 🛡️ 2.78: admins of the portal make a station admin of its room – without the FRN server owner (the Java server takes
+// AA/DA only from him). The portal writes AdminListNN.xml; the FRN server uses it after its restart.
+function stationAdmin(call, online) {
+    const m = $('ov') && $('ov').querySelector('.modal');
+    if (!isAdmin() || !m || !online.length) return;
+    const bar = document.createElement('div'); bar.className = 'st-adm';
+    bar.innerHTML = online.map(o => {
+        const r = roleOf(o), own = r === 'owner' || r === 'netowner';
+        return `<div class="st-adm-row"><span class="dim st-adm-l"><span aria-hidden="true">🛡️</span> <span>Admin in</span> <b>${esc(o.room)}</b></span>
+            ${own ? `${rolePill(o)}<span class="dim">has every right in the room</span>`
+                : `<button type="button" class="btn small ${r === 'admin' ? 'danger' : 'primary'}" data-room="${esc(o.room)}" data-id="${esc(o.cid)}" data-on="${r === 'admin' ? '' : '1'}">${r === 'admin' ? 'Take admin rights away' : 'Make admin'}</button>`}
+            ${o.restart_wait ? '<span class="pill warn st-adm-w"><span aria-hidden="true">⏳</span> <span>after restart of the FRN server</span></span>' : ''}</div>`;
+    }).join('') + '<div class="dim st-adm-h">Works without the FRN owner: the portal writes the admin list of the room. The FRN server uses it after its restart.</div>';
+    bar.addEventListener('click', async e => {
+        const b = e.target.closest('button[data-room]'); if (!b) return;
+        b.disabled = true;
+        try {
+            const r = await api('POST', '/api/admin/room-admin', { room: b.dataset.room, id: b.dataset.id, admin: !!b.dataset.on });
+            setRestart(r.restart_needed);
+            toast(r.changed ? (b.dataset.on ? 'Admin set – restart the FRN server to apply it' : 'Admin rights taken away – restart the FRN server to apply it') : 'No changes');
+            openStation(call);
+        } catch (err) { toast(err.message, true); b.disabled = false; }
+    });
+    const after = m.querySelector('.st-srv') || m.querySelector('.st-head'); after ? after.after(bar) : m.appendChild(bar);
 }
 // 🔁 Master & Backup in the station window: MAIN and BACKUP as push buttons (dashboard of each), admins can force to MAIN
 async function stationServers(call, onHere) {
@@ -1306,7 +1332,7 @@ async function showProps() {
 const ROOM_FIELDS = [
     ['enabled', 'Room is open (_enable)', 'bool', 'Off: the server does not offer this room'],
     ['hidden', 'Hidden on the dashboard', 'bool', 'Only after login on the dashboard (the FRN clients still see it)'],
-    ['owners', 'Room owners (_owner)', 'text', 'E-mails, comma separated; NETOWNER rights in this room. Empty = server owner'],
+    ['owners', 'Room owners (_owner)', 'text', 'E-mails, comma separated; NETOWNER rights in this room. Empty = server owner. Admins of the room need no owner: 🛡️ Make admin in the station window or the admin list under Lists'],
     ['show_info', 'Info message (_show_infomessage)', 'choice', 'Who sees the info message of the access list', [['acl', 'only clients affected by the access list'], ['always', 'always']]],
     ['tot', 'Max. transmission (_tot, s)', 'int', 'Default 180'],
     ['speechpause', 'Speech pause (_speechpause, ms)', 'int', '0 = none'],

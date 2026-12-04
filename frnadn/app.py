@@ -6138,6 +6138,33 @@ async def acl_save(request: Request):
     return {**result, "restart_needed": ctx.restart_needed}
 
 
+@app.post("/api/admin/room-admin")
+async def room_admin_set(request: Request):
+    """2.78: 🛡️ make a connected station admin of its room, or take the right away – right in the portal, without the FRN
+    server owner. The Java server takes AA/DA only from the server owner; the portal writes AdminListNN.xml instead and
+    the FRN server uses it after its restart (``restart_needed``). Owner and room owner keep their rights anyway."""
+    u = need_admin(request)
+    b = await body(request)
+    room, cid, on = str(b.get("room") or ""), str(b.get("id") or ""), bool(b.get("admin"))
+    c = ctx.server.find_client(room, cid)
+    if c is None:
+        raise HTTPError(404, "The station is not connected to this room (any more).")
+    if c.role in ("owner", "netowner"):
+        raise HTTPError(400, "Server owner and room owner have every right in the room anyway.")
+    try:
+        r = ctx.acls.set_admin(u["username"], room, {"id": c.cid, "email": c.email, "callsign": c.callsign, "name": c.name,
+                                                     "client_type": str(c.client), "band_channel": c.band,
+                                                     "country": c.country, "city": c.city}, on)
+    except ValueError as e:
+        raise HTTPError(400, str(e))
+    if r["changed"]:
+        ctx.restart_needed = True
+        ctx.auth.audit("acl", u["username"], f"{'admin' if on else 'no admin'} {c.callsign} in {room} (portal)", ip_of(request))
+        ctx.server.portal_admin(room, c.cid, on)
+        await push({"type": "rooms"})
+    return {"ok": True, **r, "role": c.role, "pending": c.pending, "restart_needed": ctx.restart_needed}
+
+
 @app.get("/api/admin/accounts")
 async def accounts_get(request: Request):
     need_admin(request)

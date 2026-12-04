@@ -245,3 +245,45 @@ def test_admin_list_is_the_truth(client, tmp_path, monkeypatch):
     assert st["DL3CCC"]["role"] == "admin" and st["DL3CCC"]["pending"] is False
     info = client.A.ctx.server.roles_info()
     assert info["admin_lists"]["Test"] == ["DL3CCC"]
+
+
+def test_portal_sets_room_admin_without_owner(client):
+    """2.78: portal admins make a station admin of its room (and take it back) – no FRN owner needed, AdminListNN.xml
+    is written by the portal, the badge shows at once and waits for the restart of the FRN server."""
+    import xml.etree.ElementTree as ET
+    A = client.A
+    srv = A.ctx.server
+    srv.feed_main(ACL.splitlines()[:4])                    # DL3CCC (AL=OK, ~c002~) joins room Test
+    room = next(r for r in A.ctx.store.rooms() if r["name"] == "Test")
+    path = srv.roles.home / "acl" / ("AdminList%02d.xml" % int(room["idx"]))
+    # not logged in → no
+    assert client.post("/api/admin/room-admin", json={"room": "Test", "id": "~c002~", "admin": True}, headers=H).status_code in (401, 403)
+    A.ctx.auth.set_superadmin("chef", "chef-passwort-1")
+    assert client.post("/api/auth/login", json={"username": "chef", "password": "chef-passwort-1"}, headers=H).status_code == 200
+    r = client.post("/api/admin/room-admin", json={"room": "Test", "id": "~c002~", "admin": True}, headers=H)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["changed"] and d["role"] == "admin" and d["pending"] and d["restart_needed"]
+    xml = ET.fromstring(path.read_bytes())
+    entry = next(n for n in xml.iter("Client"))
+    assert entry.findtext("ID") == "~c002~" and entry.findtext("Admin") == "true"
+    assert entry.findtext("EMailAddressEncrypted") == "c@example.org" and entry.findtext("OperatorName") == "DL3CCC, Carla"
+    st = {s["callsign"]: s for s in client.post("/api/n8/hello", json=hello(), headers=H).json()["stations"]}
+    assert st["DL3CCC"]["role"] == "admin" and st["DL3CCC"]["pending"] is True
+    srv.apply_roles()                                      # the 3-s check keeps it (the list says admin now)
+    assert srv.find_client("Test", "~c002~").role == "admin"
+    assert any("set in the portal" in e["text"] for e in A.ctx.live.events)
+    # twice is fine, nothing changes
+    assert client.post("/api/admin/room-admin", json={"room": "Test", "id": "~c002~", "admin": True}, headers=H).json()["changed"] is False
+    # owner of the server: refused
+    assert client.post("/api/admin/room-admin", json={"room": "Test", "id": "~bf8d~", "admin": True}, headers=H).status_code == 400
+    # unknown station
+    assert client.post("/api/admin/room-admin", json={"room": "Test", "id": "~ffff~", "admin": True}, headers=H).status_code == 404
+    # take it away again
+    d = client.post("/api/admin/room-admin", json={"room": "Test", "id": "~c002~", "admin": False}, headers=H).json()
+    assert d["changed"] and d["role"] == "" and d["entries"] == []
+    assert not list(ET.fromstring(path.read_bytes()).iter("Client"))
+    # after the restart the station logs in again: a new entry without the waiting mark
+    srv.feed_main(["2026-11-29 16:03:00,000 INFO  - {Test [DL3CCC, Carla]}: >>> CLIENT DISCONNECT <<<"])
+    srv.feed_main(ACL.splitlines()[:4])
+    assert srv.find_client("Test", "~c002~").pending is False

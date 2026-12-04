@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from .. import clientsw
-from .roles import RoleBook
+from .roles import RoleBook, norm_id
 
 log = logging.getLogger("frnadn.frn")
 
@@ -188,18 +188,24 @@ class LClient:
     guess: Optional[str] = None        # 2.77: role expected after an AA/DA until the admin list confirms it
     hold_until: float = 0.0
     hold_sig: Optional[float] = None
+    portal_set: Optional[str] = None   # 2.78: admin set/removed in the portal ("admin"/"") – FRN server uses it after a restart
 
     @property
     def role(self) -> str:
         """owner · netowner · admin · '' – from the server's files (2.77), before the first check from the AL of the login."""
         return self.acl_role if self.acl_role is not None else role_of(self.access)
 
+    @property
+    def pending(self) -> bool:
+        """Role shown but not yet in effect: AA/DA waiting for the admin list, or set in the portal until the FRN restart."""
+        return self.guess is not None or self.portal_set is not None
+
     def public(self) -> Dict[str, Any]:
         return {"callsign": self.callsign, "name": self.name, "client": self.client, "band": self.band, "descr": self.descr,
                 "country": self.country, "city": self.city, "cid": self.cid or self.on, "status": self.status, "muted": self.muted,
                 "since": self.joined, "access": self.access, "parrot": self.is_parrot,
                 "sw": clientsw.detect(self.band, self.descr, self.name, self.client, self.is_parrot),
-                "role": self.role, "role_pending": self.guess is not None, "app": app_public(self.app)}
+                "role": self.role, "role_pending": self.pending, "restart_wait": self.portal_set is not None, "app": app_public(self.app)}
 
 
 @dataclass(eq=False)
@@ -786,6 +792,8 @@ class LogWatch:
     # ------------------------------------------------------------ 2.77: roles from the server's own files
     def _role_for(self, room: RoomState, c: LClient) -> str:
         truth = self.roles.role(room.name, c.access, c.cid, c.email, c.callsign)
+        if c.portal_set is not None and truth != c.portal_set:        # the list changed again (FRN client, Lists): no longer ours
+            c.portal_set = None
         if c.guess is None:
             return truth
         if self.roles.admin_sig.get(room.name) != c.hold_sig:          # the server wrote its admin list: that is the answer
@@ -821,6 +829,26 @@ class LogWatch:
         except Exception:                      # noqa: BLE001
             log.exception("roles")
 
+    def portal_admin(self, room_name: str, cid: str, on: bool) -> Optional[LClient]:
+        """2.78: the portal wrote the admin list of the room (ACLStore.set_admin) – show the new role at once, marked as
+        waiting for the restart of the FRN server (stations get a new LClient after it, the mark goes away by itself)."""
+        room = self.rooms.get(room_name)
+        want = norm_id(cid)
+        c = next((x for x in room.clients if x.cid and norm_id(x.cid) == want), None) if room else None
+        if c is None:
+            return None
+        self.roles.refresh()
+        c.guess = None
+        c.portal_set = "admin" if on else ""
+        if self._set_role(room, c, self._role_for(room, c), "PA" if on else "PD"):
+            self.sink.updated(room.name)
+        return c
+
+    def find_client(self, room_name: str, cid: str) -> Optional[LClient]:
+        room = self.rooms.get(room_name)
+        want = norm_id(cid)
+        return next((x for x in room.clients if x.cid and norm_id(x.cid) == want and not x.is_parrot), None) if room else None
+
     def apply_roles(self) -> None:
         """Check the role of every station against server.properties and the admin lists (only re-read when changed)."""
         try:
@@ -845,7 +873,7 @@ class LogWatch:
                 "admin_lists": {k: [e.callsign or e.id or "?" for e in v] for k, v in self.roles.admins.items()},
                 "errors": self.roles.errors,
                 "stations": [{"room": r.name, "callsign": c.callsign, "id": c.cid, "access": c.access, "role": c.role,
-                              "pending": c.guess} for r in self.rooms.values() for c in r.clients if not c.is_parrot]}
+                              "pending": c.guess, "portal": c.portal_set} for r in self.rooms.values() for c in r.clients if not c.is_parrot]}
 
     def _leave(self, room: RoomState, c: LClient, reason: str) -> None:
         if room.talker is c:
