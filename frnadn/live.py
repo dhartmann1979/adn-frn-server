@@ -157,6 +157,9 @@ class Live:
             text = f"{c.callsign} ({c.name}) is admin now in {room}"
         elif why == "DA" and old == "admin":
             text = f"{c.callsign} ({c.name}) is no longer admin in {room}"
+        elif why in ("PA", "PD"):          # 2.78: set in the portal, written into AdminListNN.xml
+            what = "is admin now" if why == "PA" else "is no longer admin"
+            text = f"{c.callsign} ({c.name}) {what} in {room} (set in the portal – the FRN server uses it after its restart)"
         else:
             text = f"{c.callsign} ({c.name}) in {room}: {names.get(old, old)} → {names.get(new, new)} ({src})"
         self._event("config", text, room)

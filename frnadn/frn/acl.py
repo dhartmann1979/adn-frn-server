@@ -253,6 +253,54 @@ class ACLStore:
         self._write_file(kind, room)
         return {"ok": True, "restart_needed": True}
 
+    def set_admin(self, user: str, room_name: str, station: Dict[str, Any], on: bool) -> Dict[str, Any]:
+        """2.78: make a station admin of a room (or take the right away) straight from the portal – no FRN owner needed.
+
+        The Java FRN server takes ``AA``/``DA`` only from the server owner. Here the dashboard writes the room's
+        ``AdminListNN.xml`` itself (with ID, e-mail, callsign, name, type, band, country, city of the connected station), the
+        FRN server uses it after its next restart. Removing drops every entry that fits the ID, e-mail or callsign.
+        Returns ``changed`` (False: nothing to do) and ``entries`` (callsigns on the list afterwards)."""
+        self.sync_from_files()
+        room = next((r for r in self.store.rooms() if r["name"] == room_name and r.get("idx") is not None), None)
+        if room is None:
+            raise ValueError("The room no longer exists.")
+        rid = int(room["id"])
+        cid = str(station.get("id") or "").strip()[:120]
+        email = str(station.get("email") or "").strip()[:250]
+        call = str(station.get("callsign") or "").strip().upper()[:30]
+        if not cid or not call:
+            raise ValueError("The station has no FRN client ID – it is not connected.")
+
+        def fits(row: Dict[str, Any]) -> bool:
+            f = row["fields"]
+            rid_ = str(f.get("ID") or "").strip().strip("~").lower()
+            mail = str(row["email"] or "").strip().lower()
+            return bool((rid_ and rid_ == cid.strip("~").lower()) or (email and mail == email.lower())
+                        or (row["callsign"] and row["callsign"].upper() == call))
+
+        hits = [r for r in self._entries("admin", rid) if fits(r)]
+        changed = False
+        if on and not hits:
+            key = email or f"id:{cid}"
+            fields = {"ID": cid, "EMailAddressEncrypted": key,
+                      "OperatorName": call + (", " + str(station.get("name")).strip()[:80] if station.get("name") else ""),
+                      "ClientType": str(station.get("client_type", "2")) if str(station.get("client_type", "2")) in ("0", "1", "2") else "2",
+                      "BandChannel": str(station.get("band_channel") or "")[:100], "Country": str(station.get("country") or "")[:80],
+                      "CityCityPart": str(station.get("city") or "")[:100], "Admin": "true"}
+            # same fields as „Add to list“ in 🛡️ Lists – no ModificationDate/Comment, the server fills them itself
+            self.db.x("DELETE FROM frn_lists WHERE kind='admin' AND room_id=? AND email=?", (rid, key))
+            self.db.x("INSERT INTO frn_lists(kind,room_id,email,callsign,info,added_by,ts) VALUES('admin',?,?,?,?,?,?)",
+                      (rid, key, call, json.dumps(fields, ensure_ascii=False), user, time.time()))
+            changed = True
+        elif not on and hits:
+            for r in hits:
+                self.db.x("DELETE FROM frn_lists WHERE id=? AND kind='admin' AND room_id=?", (r["row_id"], rid))
+            changed = True
+        if changed:
+            self.store.invalidate()
+            self._write_file("admin", next(r for r in self.store.rooms() if int(r["id"]) == rid))
+        return {"changed": changed, "entries": [r["callsign"] or r["id"] for r in self._entries("admin", rid)]}
+
     def _write_file(self, kind: str, room: Dict[str, Any]) -> None:
         idx, rid = int(room["idx"]), int(room["id"])
         file_name = f"{KIND_FILE[kind]}{idx:02d}.xml"

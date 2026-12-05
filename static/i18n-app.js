@@ -16,6 +16,15 @@ N8Kit.i18n.add({
         'On: mail programs and apps can log in with OAuth 2.0 instead of the password – IMAP and SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV and the webmail API. Issuer https://<domain>/oauth/mail, built-in client id n8mail. Users with two-factor login can lock their password for mail programs – then only OAuth and app passwords work': 'An: Mailprogramme und Apps melden sich mit OAuth 2.0 statt mit dem Passwort an – IMAP und SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV und die Webmail-API. Aussteller https://<domain>/oauth/mail, eingebaute Client-ID n8mail. Wer die Zwei-Faktor-Anmeldung nutzt, kann sein Passwort für Mailprogramme sperren – dann gehen nur noch OAuth und App-Passwörter',
         // 2.46: roles and N8-Client in the station list, station window and directory
         'Room owner': 'Raum-Owner', 'Owner': 'Owner', 'Server owner': 'Server-Owner', 'waiting for the server': 'wartet auf den Server',
+        // 2.78: 🛡️ room admin from the portal, without the FRN owner
+        'Admin in': 'Admin in', 'Make admin': 'Zum Admin machen', 'Take admin rights away': 'Admin-Rechte entziehen',
+        'has every right in the room': 'hat im Raum ohnehin alle Rechte', 'after restart of the FRN server': 'nach Neustart des FRN-Servers',
+        'Works without the FRN owner: the portal writes the admin list of the room. The FRN server uses it after its restart.': 'Geht ohne FRN-Owner: Das Portal schreibt die Admin-Liste des Raums. Der FRN-Server übernimmt sie nach seinem Neustart.',
+        'Admin set – restart the FRN server to apply it': 'Admin gesetzt – FRN-Server neu starten, damit es gilt',
+        'Admin rights taken away – restart the FRN server to apply it': 'Admin-Rechte entzogen – FRN-Server neu starten, damit es gilt',
+        'The station is not connected to this room (any more)': 'Die Station ist nicht (mehr) in diesem Raum verbunden',
+        'Server owner and room owner have every right in the room anyway': 'Server-Owner und Raum-Owner haben im Raum ohnehin alle Rechte',
+        'The station has no FRN client ID – it is not connected': 'Die Station hat keine FRN-Client-ID – sie ist nicht verbunden',
         // 2.14.0: admin menu tree
         'Server & data': 'Server & Daten', 'Upgrade Java now': 'Java jetzt aktualisieren', 'Java FRN server': 'Java-FRN-Server',
         // 2.14.0: Keep-Alive (N8 Admin-Kit)
@@ -213,7 +222,7 @@ N8Kit.i18n.add({
         // admin: rooms
         'New room': 'Neuer Raum', 'Name (net00)': 'Name (net00)', 'Emoji in front of the name': 'Emoji vor dem Namen', 'Room is open (_enable)': 'Raum ist offen (_enable)', 'Off: the server does not offer this room': 'Aus: Der Server bietet diesen Raum nicht an',
         'Hidden on the dashboard': 'Im Dashboard versteckt', 'Only after login on the dashboard (the FRN clients still see it)': 'Erst nach Anmeldung im Dashboard (die FRN-Clients sehen ihn trotzdem)',
-        'Room owners (_owner)': 'Raumbesitzer (_owner)', 'E-mails, comma separated; NETOWNER rights in this room. Empty = server owner': 'E-Mails, kommagetrennt; NETOWNER-Rechte in diesem Raum. Leer = Serverbesitzer',
+        'Room owners (_owner)': 'Raumbesitzer (_owner)', 'E-mails, comma separated; NETOWNER rights in this room. Empty = server owner. Admins of the room need no owner: 🛡️ Make admin in the station window or the admin list under Lists': 'E-Mails, kommagetrennt; NETOWNER-Rechte in diesem Raum. Leer = Serverbesitzer. Admins des Raums brauchen keinen Owner: 🛡️ Zum Admin machen im Stationsfenster oder die Admin-Liste unter Listen', 'E-mails, comma separated; NETOWNER rights in this room. Empty = server owner': 'E-Mails, kommagetrennt; NETOWNER-Rechte in diesem Raum. Leer = Serverbesitzer',
         'Crosslinks allowed (_acl_cl)': 'Crosslinks erlaubt (_acl_cl)', 'Gateways allowed (_acl_gw)': 'Gateways erlaubt (_acl_gw)', 'Empty = all, none = no crosslinks, or e-mails': 'Leer = alle, none = keine Crosslinks, oder E-Mails',
         'Empty = all, none = no gateways, or e-mails': 'Leer = alle, none = keine Gateways, oder E-Mails', 'Message for refused crosslinks/gateways (_acl_info)': 'Meldung für abgewiesene Crosslinks/Gateways (_acl_info)',
         'Max. transmission (_tot, s)': 'Max. Durchgang (_tot, s)', 'Unmute after (_unmute, min)': 'Stumm aufheben nach (_unmute, min)', '0 = muted until unmuted': '0 = stumm bis zum Aufheben',
