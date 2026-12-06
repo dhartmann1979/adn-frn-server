@@ -648,7 +648,7 @@ async function loadLinks() {
         $('linksMenu').classList.toggle('hidden', !d.enabled);
         $('linksMenu').querySelector('.links-label').textContent = d.label || '🔗 Links';
         $('linksPop').innerHTML = (d.links || []).map(x => `<a role="menuitem" ${x.new_tab ? 'target="_blank" rel="noopener noreferrer"' : ''} href="${esc(x.url)}">
-            <span class="site-icon-wrap"><span class="site-icon-fallback">${esc(x.icon || '🔗')}</span>${x.logo ? `<img src="${esc(x.logo)}" alt="" onerror="this.remove()">` : x.site_icon && x.site_icon_url ? `<img src="${esc(x.site_icon_url)}" alt="" onerror="this.remove()">` : ''}</span><span>${esc(x.label)}</span></a>`).join('')
+            <span class="site-icon-wrap"><span class="site-icon-fallback">${esc(x.icon || '🔗')}</span>${x.logo ? `<img src="${esc(x.logo)}" alt="" data-err="remove">` : x.site_icon && x.site_icon_url ? `<img src="${esc(x.site_icon_url)}" alt="" data-err="remove">` : ''}</span><span>${esc(x.label)}</span></a>`).join('')
             || `<div class="links-loading">${esc(t('No links configured.'))}</div>`;
     } catch (e) { $('linksMenu').classList.add('hidden'); }
 }

@@ -37,7 +37,7 @@ function renderEmergencyAdmin() {
             <div class="dim" style="font-size:12px">${d.by ? 'von ' + esc(d.by) : ''}</div></div>
         </div>
       </div>
-      <form class="tile" onsubmit="event.preventDefault(); aemSave(this)" autocomplete="off"><h3>${d.active ? '✏️ Notzugang ändern' : '➕ Notzugang festlegen'}</h3>
+      <form class="tile" data-submit="aemSave" data-args="[&quot;@this&quot;]" autocomplete="off"><h3>${d.active ? '✏️ Notzugang ändern' : '➕ Notzugang festlegen'}</h3>
         <div class="row"><label>Name</label><input name="username" value="${esc(d.user || 'n8-notzugang')}" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="off"></div>
         <div class="row"><label>Passwort</label><input name="password" type="password" minlength="${d.min_password}" required autocomplete="new-password"></div>
         <div class="row"><label>Wiederholen</label><input name="password2" type="password" minlength="${d.min_password}" required autocomplete="new-password"></div>
@@ -46,7 +46,7 @@ function renderEmergencyAdmin() {
           Nimm einen eigenen Namen, den es auf keinem System als normales Konto gibt. Der Notzugang hat <b>keinen zweiten Faktor</b>
           (2FA bleibt freiwillig) und gilt auch dann, wenn 2FA für Admins Pflicht ist. 5 falsche Passwörter sperren ihn 15 Minuten.</div>
         <div class="actions"><button class="btn primary" ${AEM.busy ? 'disabled' : ''}>${d.active ? 'Ändern und verteilen' : 'Festlegen und verteilen'}</button>
-          ${d.active ? `<button type="button" class="btn danger" onclick="aemRevoke()" ${AEM.busy ? 'disabled' : ''}>🗑️ Widerrufen</button>` : ''}</div>
+          ${d.active ? `<button type="button" class="btn danger" data-click="aemRevoke" ${AEM.busy ? 'disabled' : ''}>🗑️ Widerrufen</button>` : ''}</div>
       </form>
       <div class="tile"><h3>🛰️ Systeme</h3>
         ${sys.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>System</th><th>Stand</th><th class="hide-sm">Rückmeldung</th></tr></thead><tbody>
@@ -55,7 +55,7 @@ function renderEmergencyAdmin() {
             <td><span class="pill ${c}">${t}</span></td>
             <td class="hide-sm dim">${s.at ? fmtDate(s.at) : '–'}</td></tr>`; }).join('')}
           </tbody></table></div>
-          <div class="actions"><button type="button" class="btn" onclick="aemDeliver()" ${AEM.busy ? 'disabled' : ''}>🔄 Jetzt verteilen</button></div>`
+          <div class="actions"><button type="button" class="btn" data-click="aemDeliver" ${AEM.busy ? 'disabled' : ''}>🔄 Jetzt verteilen</button></div>`
         : '<div class="empty">Noch kein N8-System als Widget eingetragen (📰 Portal → 🧩 Widgets). Ohne Widget kein Sync-Schlüssel – und ohne Schlüssel bekommt ein System den Notzugang nicht.</div>'}
         <div class="subt">Ein System übernimmt nur einen neueren Stand – ein alter kann einen Widerruf nicht rückgängig machen. Ältere
           Versionen der Systeme kennen den Notzugang noch nicht und melden nichts zurück.</div>

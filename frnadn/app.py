@@ -20,6 +20,7 @@ import contextlib
 import hashlib
 import ipaddress
 import json
+from urllib.parse import urlsplit
 import logging
 import os
 import re
@@ -148,13 +149,23 @@ class Ctx:
         return set() if self.see_hidden(user) else self.live.hidden_rooms()
 
 
+# 🛡️ 2.79: scripts only from our own files – no inline <script>, no onclick= (static/act.js hands clicks out instead);
+# n8_security.py stays the same in every N8 system, the stricter rule is passed with csp=
+CSP = _sec.CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self'")
+
 ctx: Optional[Ctx] = None
 _RESTORED: Dict[str, Any] = {}
 app = FastAPI(title="frn_adn", **{"docs_url": None, "redoc_url": None, "openapi_url": None, **_sec.FASTAPI_KWARGS})
 app.add_middleware(GZipMiddleware, minimum_size=800)
 # N8 Guard: request budget per IP (flooding), websocket limit, body size – the same in every N8 system
 from .n8_guard import Guard, LoginGuard  # noqa: E402
-app.add_middleware(Guard, api_per_min=1200, page_per_min=600, auth_per_min=30, max_body=64 * 1024 * 1024)
+# 🛡️ 2.79: max_body 8 MB für alles – größer nur, wo es nötig ist (Mail mit Anhängen, DAV, ActiveSync/EWS, MCP, Downloads,
+# Wiederherstellen; die Präfixe gelten ohne Rücksicht auf Groß-/Kleinschreibung, N8 Guard 1.2.1)
+MAX_BODY = 8 * 1024 * 1024
+BIG_BODIES = (("/api/mail/", 64 * 1024 * 1024), ("/dav", 64 * 1024 * 1024), ("/microsoft-server-activesync", 64 * 1024 * 1024),
+              ("/ews/", 64 * 1024 * 1024), ("/mcp", 16 * 1024 * 1024), ("/api/admin/downloads/", 64 * 1024 * 1024),
+              ("/api/admin/restore/upload", 4 * 1024 ** 3))
+app.add_middleware(Guard, api_per_min=1200, page_per_min=600, auth_per_min=30, max_body=MAX_BODY, big=BIG_BODIES)
 LOGIN_GUARD = LoginGuard()
 
 
@@ -215,7 +226,7 @@ async def _mw(request: Request, call_next):
     if request.method == "GET" and resp.status_code == 200 and str(resp.headers.get("content-type", "")).startswith("text/html") \
             and not request.url.path.startswith(("/api/", "/static/", "/oauth/")):
         _count_page(request)                 # 🌐 2.45: the server counts every page of every domain itself (pstats.py)
-    _sec.headers(resp, https=_sec.is_https(request))
+    _sec.headers(resp, https=_sec.is_https(request), csp=CSP)
     if request.url.path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
     elif request.url.path.startswith("/static/"):
@@ -276,9 +287,35 @@ def _mfa_missing(u) -> bool:
     return not ctx.auth.mfa.active(u["id"])
 
 
+JSON_MAX = 4 * 1024 * 1024                            # 🛡️ 2.79: JSON wird beim Lesen begrenzt …
+JSON_BIG = (("/api/mail/", 64 * 1024 * 1024),)       # … größer nur für Mail (Anhänge als base64)
+
+
+def json_limit(path: str) -> int:
+    for prefix, n in JSON_BIG:
+        if path.startswith(prefix):
+            return n
+    return JSON_MAX
+
+
 async def body(request: Request) -> Dict[str, Any]:
+    """The JSON object of a request – read piece by piece and cut off at ``json_limit`` (413), so a huge body is never
+    held in memory as a whole (2.79)."""
+    limit, parts, size = json_limit(request.url.path), [], 0
     try:
-        b = await request.json()
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise HTTPError(413, "Request too large.")
+            parts.append(chunk)
+    except HTTPError:
+        raise
+    except Exception:
+        raise HTTPError(400, "Invalid request.")
+    data = b"".join(parts)
+    request._body = data                               # a second read (request.body()) gets the same bytes
+    try:
+        b = json.loads(data or b"null")
     except Exception:
         raise HTTPError(400, "Invalid request.")
     if not isinstance(b, dict):
@@ -293,9 +330,16 @@ async def push(ev: Dict[str, Any]) -> None:
         portal_poke()                                  # ⚡ 2.59: the widgets of the portal page follow at once
     room = ev.get("room") if isinstance(ev.get("room"), str) else (ev.get("entry") or {}).get("room") or (ev.get("entry") or {}).get("net")
     hidden = room in ctx.live.hidden_rooms() if room else False
+    public = bool(ctx.settings.get("dashboard.public"))
     cache: Dict[Any, Any] = {}
-    dead = []
+    texts: Dict[int, str] = {}                         # 🛡️ 2.79: each different message is turned into JSON only once
+    keep: List[Any] = []                               # holds the dicts, so their id() stays unique
+    dead: List[Any] = []
+    sends: List[Any] = []
     for ws, meta in list(ctx.sockets.items()):
+        if meta.get("anon") and not public:            # 🛡️ 2.79: public view switched off – anonymous viewers go
+            dead.append(ws)
+            continue
         if t == "log" and not meta.get("admin"):
             continue
         if hidden and not meta.get("see_hidden"):
@@ -315,12 +359,59 @@ async def push(ev: Dict[str, Any]) -> None:
             if k not in cache:
                 cache[k] = ctx.live.rooms(bool(meta.get("see_hidden")), bool(meta.get("admin")))
             out = {"type": "rooms", "rooms": cache[k]}
-        try:
-            await ws.send_json(out)
-        except Exception:
-            dead.append(ws)
+        if id(out) not in texts:
+            keep.append(out)
+            texts[id(out)] = json.dumps(out, separators=(",", ":"))
+        sends.append((ws, texts[id(out)]))
+    # 🛡️ 2.79: to all browsers at the same time – one slow socket (bad Wi-Fi, sleeping phone) no longer holds up the others;
+    # whoever does not take the message within WS_SEND_TIMEOUT is dropped
+    res = await asyncio.gather(*(_ws_send(ws, txt) for ws, txt in sends)) if sends else []
+    dead += [ws for (ws, _), ok in zip(sends, res) if not ok]
     for ws in dead:
         ctx.sockets.pop(ws, None)
+        if not any(ws is w for w, _ in sends):
+            await _ws_close(ws, 4401)
+
+
+WS_SEND_TIMEOUT = 5.0
+
+
+async def _ws_send(ws: WebSocket, text: str) -> bool:
+    try:
+        await asyncio.wait_for(ws.send_text(text), WS_SEND_TIMEOUT)
+        return True
+    except Exception:                                  # noqa: BLE001 – gone, broken or too slow
+        await _ws_close(ws, 1011)
+        return False
+
+
+async def _ws_close(ws: WebSocket, code: int) -> None:
+    try:
+        await asyncio.wait_for(ws.close(code=code), 2)
+    except Exception:                                  # noqa: BLE001
+        pass
+
+
+async def close_anonymous_sockets() -> int:
+    """🛡️ 2.79: the public view was switched off – live connections without login are closed at once (4401)."""
+    gone = [ws for ws, meta in list(ctx.sockets.items()) if meta.get("anon")]
+    for ws in gone:
+        ctx.sockets.pop(ws, None)
+        await _ws_close(ws, 4401)
+    return len(gone)
+
+
+def ws_origin(ws: WebSocket) -> str:
+    """🛡️ 2.79: against cross-site WebSocket hijacking – a browser always sends Origin, it must name this host.
+    ``"ok"`` = our own page, ``"none"`` = no Origin (no browser; counts as not logged in), ``"foreign"`` = another site (4403)."""
+    o = ws.headers.get("origin")
+    if o is None:
+        return "none"
+    try:                                               # only the host name counts: behind nginx the Host header has no port
+        a, b = urlsplit(o).hostname, urlsplit("//" + (ws.headers.get("host") or "")).hostname
+    except ValueError:
+        return "foreign"
+    return "ok" if a and a == b else "foreign"
 
 
 def _cluster_public(s: Dict[str, Any]) -> Dict[str, Any]:
@@ -2470,6 +2561,10 @@ async def api_portal_live(request: Request, once: int = 0):
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
+FEED_MAX = 256 * 1024
+_FEED_LOCK = asyncio.Lock()
+
+
 @app.post("/api/n8/feed/push")
 async def api_n8_feed_push(request: Request):
     """⚡ 2.66: an N8 system (HBlink4, Crosslink, Hotspot, Gateway) sends its summary by itself when something changed –
@@ -2482,8 +2577,11 @@ async def api_n8_feed_push(request: Request):
     except ValueError:
         wid = 0
     blob = await request.body()
+    if len(blob) > FEED_MAX:                           # 🛡️ 2.79: a summary is a few KB
+        raise HTTPError(413, "Request too large.")
     try:
-        await asyncio.to_thread(fwidgets.store_push, ctx.db, wid, blob, ip_of(request))
+        async with _FEED_LOCK:                         # 🛡️ 2.79: scrypt (64 MB, ~0.1 s) only one at a time – no CPU flood
+            await asyncio.to_thread(fwidgets.store_push, ctx.db, wid, blob, ip_of(request))
     except fwidgets.PushError as e:
         raise HTTPError(e.status, str(e)) from None
     portal_poke()
@@ -3714,14 +3812,19 @@ async def admin_chat_clear(request: Request):
 
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
-    u = user_of(ws)
+    origin = ws_origin(ws)
+    if origin == "foreign":                            # 🛡️ 2.79: another web site may not use the visitor's login
+        await ws.close(code=4403)
+        return
+    u = user_of(ws) if origin == "ok" else None
     if not u and not ctx.settings.get("dashboard.public"):
         await ws.close(code=4401)
         return
     await ws.accept()
-    ctx.sockets[ws] = {"admin": is_admin(u), "see_hidden": ctx.see_hidden(u), "chat": ctx.chat_allowed(u)}
+    ctx.sockets[ws] = {"admin": is_admin(u), "see_hidden": ctx.see_hidden(u), "chat": ctx.chat_allowed(u), "anon": not u}
     try:
-        await ws.send_json({"type": "hello", "live": ctx.live.snapshot(ctx.see_hidden(u), is_admin(u))})
+        await asyncio.wait_for(ws.send_json({"type": "hello", "live": ctx.live.snapshot(ctx.see_hidden(u), is_admin(u))}),
+                               WS_SEND_TIMEOUT)
         while True:
             await ws.receive_text()
     except (WebSocketDisconnect, Exception):
@@ -4532,6 +4635,8 @@ async def save_settings(request: Request):
     changed = ctx.settings.update(changes, u["username"])
     portal_poke()                                  # ⚡ 2.59: e.g. widgets left/right, live box on/off
     keys = [f.key for f in changed]
+    if "dashboard.public" in keys and not ctx.settings.get("dashboard.public"):
+        await close_anonymous_sockets()            # 🛡️ 2.79: public view off – anonymous viewers are cut off at once
     if any(k.startswith("https.") for k in keys):
         ctx.dashboard_restart_needed = True
     if keys:

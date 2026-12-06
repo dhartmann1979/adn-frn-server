@@ -67,15 +67,15 @@ function renderMfaAdmin() {
         ${st.locked ? `<div class="notice-box">⛔ Bei ${st.locked} Konto/Konten sind die Codes gerade gesperrt (10 falsche Codes in 15 Minuten). Wenn es der Benutzer selbst war, hebe die Sperre in den Details auf.</div>` : ''}
         ${st.low_recovery ? `<div class="notice-box">🧾 ${st.low_recovery} Benutzer mit 2FA haben weniger als 3 Wiederherstellungscodes übrig.</div>` : ''}
       </div>
-      <form class="tile" onsubmit="event.preventDefault(); amfaSave(this)"><h3>⚙️ Regeln</h3>
+      <form class="tile" data-submit="amfaSave" data-args="[&quot;@this&quot;]"><h3>⚙️ Regeln</h3>
         <div class="row"><label>Zwei-Faktor-Anmeldung Pflicht</label><select name="policy">${AMFA_POLICY.map(([v, l]) => `<option value="${v}" ${v === pol ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="subt">Standard ist <b>Niemand</b>: alle dürfen, niemand muss. Bei einer Pflicht bleibt ohne zweiten Faktor der Adminbereich (bzw. auch der Webmailer) zu, die Einrichtung öffnet sich nach der Anmeldung von selbst.</div>
         <label class="row"><span><input type="checkbox" name="notify" ${d.notify ? 'checked' : ''}> 🔔 Sicherheits-Mails an die Benutzer</span></label>
         <div class="subt">Mail ins eigene Postfach bei jeder Änderung an 2FA, Passkeys, App-Passwörtern und OAuth – auch wenn ein Admin etwas ändert.</div>
         <div class="actions"><button class="btn primary">Speichern</button></div></form>
       <div class="tile amfa-users"><h3>👥 Benutzer</h3>
-        <div class="chips" style="margin-bottom:10px">${chips.map(([id, l, n]) => `<button type="button" class="chip ${AMFA.filter === id ? 'info' : ''}" onclick="AMFA.filter='${id}'; renderMfaAdmin()">${l} <b>${n}</b></button>`).join('')}
-          <input type="search" id="amfaQ" placeholder="🔎 Suchen …" value="${esc(AMFA.q)}" oninput="AMFA.q=this.value; amfaRows()" style="max-width:200px;margin-left:auto"></div>
+        <div class="chips" style="margin-bottom:10px">${chips.map(([id, l, n]) => `<button type="button" class="chip ${AMFA.filter === id ? 'info' : ''}" data-click="amfaFilter" ${ACT(id)}>${l} <b>${n}</b></button>`).join('')}
+          <input type="search" id="amfaQ" placeholder="🔎 Suchen …" value="${esc(AMFA.q)}" data-input="amfaSearch" data-args="[&quot;@value&quot;]" style="max-width:200px;margin-left:auto"></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Benutzer</th><th>Zweiter Faktor</th><th class="hide-sm">Codes</th><th class="hide-sm">Mailprogramme</th><th class="hide-sm">Angemeldet</th><th></th></tr></thead>
           <tbody id="amfaRows">${amfaRowsHtml(list)}</tbody></table></div>
       </div>
@@ -96,7 +96,7 @@ function amfaRowsHtml(list) {
         <td class="hide-sm">${u.active ? `<span class="${u.recovery_left < 3 ? 'warn' : ''}">${u.recovery_left} / 10</span>` : '<span class="dim">–</span>'}</td>
         <td class="hide-sm">${u.app_passwords.length || u.oauth.length ? `${u.app_passwords.length ? `🔐 ${u.app_passwords.length}` : ''} ${u.oauth.length ? `🔗 ${u.oauth.length}` : ''}` : '<span class="dim">–</span>'}${u.mail_pw_off ? ' <span title="Passwort für Mailprogramme gesperrt">✉️🔒</span>' : ''}</td>
         <td class="hide-sm">${u.sessions ? `💻 ${u.sessions}` : '<span class="dim">–</span>'}<br><span class="dim">${u.last_login ? fmtDate(u.last_login) : 'nie'}</span></td>
-        <td class="num"><button type="button" class="btn small" onclick="amfaUser(${u.id})">Details</button></td></tr>`).join('');
+        <td class="num"><button type="button" class="btn small" data-click="amfaUser" ${ACT(u.id)}>Details</button></td></tr>`).join('');
 }
 function amfaRows() { const t = $('amfaRows'); if (t) t.innerHTML = amfaRowsHtml(amfaFilterList()); }
 
@@ -114,30 +114,30 @@ function amfaUser(id) {
     const u = AMFA.d.users.find(x => x.id === id);
     if (!u) return;
     AMFA.open = id;
-    const m = u.manage, del = (fn, label) => m ? `<button type="button" class="btn small danger" onclick="${fn}">${label}</button>` : '';
+    const m = u.manage, del = (fn, label) => m ? `<button type="button" class="btn small danger" data-click="amfaDel" ${fn}>${label}</button>` : '';
     const ua = s => window.secUA ? secUA(s) : s;
     modal(`<div id="amfaUser" class="amfa-user"><h2>🛡️ ${esc(u.username)} ${u.display_name ? `<span class="dim">· ${esc(u.display_name)}</span>` : ''}</h2>
       ${!m ? '<div class="notice-box">Admins verwaltet nur der Superadmin – hier nur ansehen.</div>' : ''}
-      ${u.code_locked ? `<div class="notice-box">⛔ Codes gesperrt: 10 falsche Codes in 15 Minuten. Passkeys gehen weiter. ${m ? `<button type="button" class="btn small" onclick="amfaAct('mfa-unlock', ${id}, 'POST')">Sperre aufheben</button>` : ''}</div>` : ''}
+      ${u.code_locked ? `<div class="notice-box">⛔ Codes gesperrt: 10 falsche Codes in 15 Minuten. Passkeys gehen weiter. ${m ? `<button type="button" class="btn small" data-click="amfaAct" ${ACT('mfa-unlock', id, 'POST')}>Sperre aufheben</button>` : ''}</div>` : ''}
       <h3>Zweiter Faktor</h3>
       <p>${u.active ? `📱 Authenticator-App: <b>${u.totp ? 'an' : 'aus'}</b> · 🧾 Wiederherstellungscodes: <b>${u.recovery_left}</b> übrig` : '<span class="dim">Keine 2FA – die Anmeldung braucht nur das Passwort. Das ist erlaubt (freiwillig).</span>'}</p>
       ${u.passkeys.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>🔑 Passkey / Schlüssel</th><th>Angelegt</th><th>Zuletzt</th><th></th></tr></thead><tbody>
         ${u.passkeys.map(k => `<tr><td>${esc(k.name)} <span class="dim">${k.passkey ? 'Passkey' : 'Sicherheitsschlüssel'}${k.synced ? ' · synchronisiert' : ''}</span></td><td>${fmtDate(k.created_at)}</td><td>${k.last_used ? fmtDate(k.last_used) : 'nie'}</td>
-          <td class="num">${del(`amfaDel('passkeys', ${id}, '${esc(k.id)}')`, 'Entfernen')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          <td class="num">${del(ACT('passkeys', id, k.id), 'Entfernen')}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <h3>Mailprogramme</h3>
       ${u.app_passwords.length || u.oauth.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zugang</th><th>Angelegt</th><th>Zuletzt</th><th></th></tr></thead><tbody>
         ${u.app_passwords.map(p => `<tr><td>🔐 ${esc(p.name)} <span class="dim">…${esc(p.hint)}</span></td><td>${fmtDate(p.created_at)}</td><td>${p.last_used ? fmtDate(p.last_used) + ' · ' + esc(p.last_proto || '') : 'nie'}</td>
-          <td class="num">${del(`amfaDel('app-passwords', ${id}, ${p.id})`, 'Löschen')}</td></tr>`).join('')}
+          <td class="num">${del(ACT('app-passwords', id, p.id), 'Löschen')}</td></tr>`).join('')}
         ${u.oauth.map(g => `<tr><td>🔗 ${esc(g.client)} <span class="dim">OAuth</span></td><td>${fmtDate(g.created_at)}</td><td>${g.last_used ? fmtDate(g.last_used) + ' · ' + esc(g.last_proto || '') : 'nie'}</td>
-          <td class="num">${del(`amfaDel('oauth', ${id}, ${g.id})`, 'Beenden')}</td></tr>`).join('')}</tbody></table></div>`
+          <td class="num">${del(ACT('oauth', id, g.id), 'Beenden')}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="dim">Keine App-Passwörter und keine OAuth-Verbindungen.</p>'}
-      ${u.mail_pw_off ? `<p>✉️🔒 Das Passwort gilt nicht für Mailprogramme. ${m ? `<button type="button" class="btn small" onclick="amfaAct('mail-pw-unlock', ${id}, 'POST', 'Passwort wieder für Mailprogramme erlauben?')">Wieder erlauben</button>` : ''}</p>` : ''}
+      ${u.mail_pw_off ? `<p>✉️🔒 Das Passwort gilt nicht für Mailprogramme. ${m ? `<button type="button" class="btn small" data-click="amfaAct" ${ACT('mail-pw-unlock', id, 'POST', 'Passwort wieder für Mailprogramme erlauben?')}>Wieder erlauben</button>` : ''}</p>` : ''}
       <h3>Anmeldungen</h3>
       <p>💻 ${u.sessions} aktive Anmeldung(en) · zuletzt angemeldet ${u.last_login ? fmtDate(u.last_login) : 'nie'}</p>
       <div class="actions">
-        ${m && u.sessions ? `<button type="button" class="btn" onclick="amfaAct('sessions', ${id}, 'DELETE', 'Alle Anmeldungen dieses Benutzers beenden?')">💻 Überall abmelden</button>` : ''}
-        ${m && (u.active || u.app_passwords.length || u.oauth.length) ? `<button type="button" class="btn danger" onclick="amfaReset(${id})">♻️ 2FA zurücksetzen</button>` : ''}
-        <button type="button" class="btn primary" onclick="AMFA.open=null; closeModal()">Fertig</button></div></div>`, false, true);
+        ${m && u.sessions ? `<button type="button" class="btn" data-click="amfaAct" ${ACT('sessions', id, 'DELETE', 'Alle Anmeldungen dieses Benutzers beenden?')}>💻 Überall abmelden</button>` : ''}
+        ${m && (u.active || u.app_passwords.length || u.oauth.length) ? `<button type="button" class="btn danger" data-click="amfaReset" ${ACT(id)}>♻️ 2FA zurücksetzen</button>` : ''}
+        <button type="button" class="btn primary" data-click="amfaDone">Fertig</button></div></div>`, false, true);
 }
 
 async function amfaDel(kind, uid, item) {
@@ -163,3 +163,8 @@ async function amfaReset(uid) {
     catch (e) { toast(e.message, true); }
     await loadMfaAdmin(); amfaUser(uid);
 }
+
+// 🛡️ 2.79: früher Inline-Ausdrücke in onclick=/oninput= (Content-Security-Policy ohne 'unsafe-inline')
+function amfaFilter(id) { AMFA.filter = id; renderMfaAdmin(); }
+function amfaSearch(v) { AMFA.q = v; amfaRows(); }
+function amfaDone() { AMFA.open = null; closeModal(); }

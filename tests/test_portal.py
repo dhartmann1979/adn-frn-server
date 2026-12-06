@@ -269,7 +269,8 @@ def test_ticker_headlines_public_and_switchable(client):
 
 def test_dashboard_page_loads_the_ticker(client):
     html = client.get("/dashboard").text
-    assert "N8Kit.ticker(" in html
+    assert "/static/index-boot.js" in html               # 2.79: the start code moved out of the page (CSP)
+    assert "N8Kit.ticker(" in client.get("/static/index-boot.js").text
     kit = client.get("/static/n8-kit.js").text
     assert "function ticker(" in kit and "version: '1.7.0'" in kit
 

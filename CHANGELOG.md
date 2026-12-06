@@ -2,6 +2,52 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.79.0 – 2026-12-06
+
+### 🛡️ Härtung wie im N8-HotSpot 3.0–3.5: strenge CSP, WebSocket-Schutz, kleinere Anfragen
+
+Die Sicherheits-Fixes aus dem N8-HotSpot (3.0.0 bis 3.5.0) gibt es jetzt auch im Portal – genauso wie in n8-gateway 1.11.0,
+N8 Crosslink 1.39.0 und HBlink4-FreeRadioID 1.29.0.
+
+#### 🔒 Content-Security-Policy ohne `'unsafe-inline'` für Skripte
+- Die Seiten senden jetzt `script-src 'self'`. Der Browser führt nur noch Skripte aus Dateien des eigenen Servers aus – ein
+  eingeschleustes `<script>` oder `onclick=` in einem Rufzeichen, Chat, einer Mail oder News läuft nicht mehr.
+- Rund **200 Inline-Handler** in 14 Dateien umgebaut: statt `onclick="fn(…)"` steht `data-click="fn"` mit den Argumenten als JSON
+  in `data-args` (maskiert über `ACT(…)`); ebenso `data-change`, `data-input`, `data-submit`. Der neue Verteiler
+  **`static/act.js`** reicht die Ereignisse an die Funktionen weiter (Platzhalter `@this`, `@event`, `@value`, `@checked`, `@form`).
+- `event.stopPropagation()` → `data-stop` (Pfeile ▲▼ in der Raumliste), `onerror` an Bildern → `data-err="remove"` bzw.
+  `data-err="src"` (Ersatzbild der Client-Software), die Raumfilter bei *Last heard* stoppen den Klick jetzt im Skript.
+- Kleine Inline-Ausdrücke (z. B. `SEC.codes=null; secLoad()`) sind jetzt benannte Funktionen (`secCodesDone`, `amfaFilter`,
+  `themeReset`, `roomSelect`, `copyToast`, `mailFormSubmit` …).
+- Die `<script>`-Blöcke aus `index.html`, `portal.html` und `n8m.html` stehen jetzt in `index-boot.js`, `portal-boot.js`, `n8m-boot.js`.
+- `n8_security.py` bleibt in allen N8-Systemen gleich – die strengere Regel gibt `app.py` mit `csp=` weiter.
+- Geprüft im Browser: Portal, Impressum, Datenschutz, alle 7 Reiter, alle **38 Admin-Seiten** und N8-Mail – **0 CSP-Fehler**,
+  kein Handler ohne Funktion, keine Inline-Attribute mehr im DOM.
+
+#### 🔌 Live-Verbindung (WebSocket)
+- `/ws` prüft `Origin` gegen `Host`: eine fremde Webseite wird mit **Code 4403** abgewiesen (Schutz vor *Cross-Site WebSocket
+  Hijacking*). Ohne `Origin` (kein Browser) gilt die Verbindung als nicht angemeldet.
+- Schaltet ein Admin die **öffentliche Ansicht** aus, werden anonyme Live-Verbindungen **sofort** getrennt (4401).
+- Live-Meldungen werden nur **einmal** in JSON verwandelt und an alle Browser **parallel** geschickt; wer 5 s nicht abnimmt, wird
+  getrennt und hält die anderen nicht mehr auf.
+
+#### 📦 Größe von Anfragen
+- **N8 Guard 1.2.1:** Grenze im Normalfall **8 MB** statt 64 MB. Größer nur für Mail (`/api/mail/`, `/dav`, ActiveSync, EWS) 64 MB,
+  MCP 16 MB, Download-Center 64 MB und das Hochladen einer Sicherung (bis 4 GB, wie `backup.MAX_BYTES` – vorher schnitt der
+  Guard schon bei 64 MB ab). Die Pfade gelten ohne Rücksicht auf Groß-/Kleinschreibung (Handys schreiben
+  `/Microsoft-Server-ActiveSync`, Outlook `/EWS/Exchange.asmx`).
+- JSON wird beim Lesen gezählt und bei **4 MB** abgeschnitten (`413`), für Mail bei 64 MB.
+- **Portal-Feed** (`POST /api/n8/feed/push`): höchstens 256 KB, die teure Entschlüsselung (scrypt) läuft nur eine gleichzeitig.
+
+#### 🎨 Fuß der Seite
+- *Impressum* und *Datenschutz* klebten als „ImpressumDatenschutz“ zusammen – jetzt mit Abstand (`.site-footer .n8legal-links`).
+
+#### 🧰 N8 Kit
+- `n8_guard.py` 1.2.1 und `scripts/n8-admin.sh` (pipefail-Fix aus dem Hotspot) sind wieder in allen N8-Systemen gleich.
+
+Tests: `tests/test_hardening_279.py` (13 Tests), `test_big_body_only_for_named_paths`, `test_big_body_prefix_ignores_case`.
+Doku: [Sicherheit → Sicherheits-Header, Live-Verbindung, Größe von Anfragen](docs/de/sicherheit.md#sicherheits-header-bei-jeder-antwort).
+
 ## 2.78.0 – 2026-12-04
 
 ### 🛡️ Raum-Admins setzen ohne Owner

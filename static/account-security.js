@@ -59,7 +59,7 @@ function secMainView(d) {
     <section class="sec-card"><div class="sec-head"><span class="sec-ic">📱</span><div><h3>Authenticator-App</h3>
         <div class="dim">6-stellige Codes aus Aegis, Google/Microsoft Authenticator, 1Password, Bitwarden …</div></div>
         ${d.totp ? '<span class="pill ok">an</span>' : '<span class="pill">aus</span>'}</div>
-        <div class="actions">${d.totp ? `<button class="btn small" onclick="secAsk('totp-off')">Ausschalten</button>` : `<button class="btn primary small" onclick="secTotpBegin()">Einrichten</button>`}</div></section>
+        <div class="actions">${d.totp ? `<button class="btn small" data-click="secAsk" data-args="[&quot;totp-off&quot;]">Ausschalten</button>` : `<button class="btn primary small" data-click="secTotpBegin">Einrichten</button>`}</div></section>
 
     <section class="sec-card"><div class="sec-head"><span class="sec-ic">🔑</span><div><h3>Passkeys & Sicherheitsschlüssel</h3>
         <div class="dim">FIDO2 / WebAuthn: YubiKey, Face ID, Touch ID, Windows Hello, Android. Ein Passkey ersetzt Benutzername und Passwort.</div></div>
@@ -67,15 +67,15 @@ function secMainView(d) {
         ${pk.length ? `<div class="sec-list">${pk.map(k => `<div class="sec-row"><span class="sec-kic">${k.passkey ? '🔐' : '🗝️'}</span><div class="sec-grow">
             <b>${esc(k.name)}</b> <span class="dim">${k.passkey ? 'Passkey' : 'Sicherheitsschlüssel'}${k.synced ? ' · synchronisiert' : ''}</span>
             <div class="dim small">Angelegt ${fmtDate(k.created_at)} · zuletzt ${secAgo(k.last_used)}</div></div>
-            <button class="btn small" title="Umbenennen" onclick="secRename('${esc(k.id)}')">✏️</button>
-            <button class="btn small" title="Entfernen" onclick="secAsk('pk-del', '${esc(k.id)}')">🗑️</button></div>`).join('')}</div>` : ''}
+            <button class="btn small" title="Umbenennen" data-click="secRename" ${ACT(k.id)}>✏️</button>
+            <button class="btn small" title="Entfernen" data-click="secAsk" ${ACT('pk-del', k.id)}>🗑️</button></div>`).join('')}</div>` : ''}
         <div class="actions"><input type="text" id="secPkName" placeholder="Name, z. B. YubiKey oder iPhone" maxlength="60">
-        <button class="btn primary small" onclick="secAddPasskey()" ${N8Auth.supported() ? '' : 'disabled title="Nur über HTTPS mit der eigenen Domain"'}>➕ Hinzufügen</button></div></section>
+        <button class="btn primary small" data-click="secAddPasskey" ${N8Auth.supported() ? '' : 'disabled title="Nur über HTTPS mit der eigenen Domain"'}>➕ Hinzufügen</button></div></section>
 
     ${on ? `<section class="sec-card"><div class="sec-head"><span class="sec-ic">🧾</span><div><h3>Wiederherstellungscodes</h3>
         <div class="dim">Für den Notfall, wenn Handy und Schlüssel weg sind – jeder Code geht genau einmal.</div></div>
         <span class="pill ${d.recovery_left > 2 ? 'ok' : 'warn'}">${d.recovery_left} übrig</span></div>
-        <div class="actions"><button class="btn small" onclick="secAsk('recovery')">Neue Codes erzeugen</button></div></section>` : ''}
+        <div class="actions"><button class="btn small" data-click="secAsk" data-args="[&quot;recovery&quot;]">Neue Codes erzeugen</button></div></section>` : ''}
 
     ${d.mail ? `<h3 class="sec-sub">✉️ Mailprogramme (N8 Mail)</h3>
     <section class="sec-card"><div class="sec-head"><span class="sec-ic">🔐</span><div><h3>OAuth-Verbindungen</h3>
@@ -83,7 +83,7 @@ function secMainView(d) {
         <span class="pill ${d.grants.length ? 'ok' : ''}">${d.grants.length}</span></div>
         ${d.grants.length ? `<div class="sec-list">${d.grants.map(g => `<div class="sec-row"><span class="sec-kic">🔗</span><div class="sec-grow"><b>${esc(g.client)}</b>
             <div class="dim small">Seit ${fmtDate(g.created_at)} · zuletzt ${secAgo(g.last_used)}${g.last_proto ? ' (' + esc(g.last_proto) + ')' : ''} · gültig bis ${new Date(g.expires_at * 1000).toLocaleDateString(N8Kit.locale())}</div></div>
-            <button class="btn small" onclick="secRevoke(${g.id})">Beenden</button></div>`).join('')}</div>` : ''}
+            <button class="btn small" data-click="secRevoke" ${ACT(g.id)}>Beenden</button></div>`).join('')}</div>` : ''}
         ${d.oauth.on ? `<details class="sec-det"><summary>Daten für das Mailprogramm</summary><div class="sec-kv">
             <span>Aussteller (Issuer)</span><code>${esc(d.oauth.issuer)}</code><span>Client-ID</span><code>${esc(d.oauth.client_id)}</code>
             <span>Autorisierung</span><code>${esc(d.oauth.authorize)}</code><span>Token</span><code>${esc(d.oauth.token)}</code>
@@ -95,13 +95,13 @@ function secMainView(d) {
         <span class="pill ${d.app_passwords.length ? 'ok' : ''}">${d.app_passwords.length}/10</span></div>
         ${d.app_passwords.length ? `<div class="sec-list">${d.app_passwords.map(a => `<div class="sec-row"><span class="sec-kic">📨</span><div class="sec-grow"><b>${esc(a.name)}</b>
             <span class="dim mono">…${esc(a.hint)}</span><div class="dim small">Angelegt ${fmtDate(a.created_at)} · zuletzt ${secAgo(a.last_used)}${a.last_proto ? ' (' + esc(a.last_proto) + ')' : ''}</div></div>
-            <button class="btn small" title="Löschen" onclick="secAppDel(${a.id})">🗑️</button></div>`).join('')}</div>` : ''}
+            <button class="btn small" title="Löschen" data-click="secAppDel" ${ACT(a.id)}>🗑️</button></div>`).join('')}</div>` : ''}
         <div class="actions"><input type="text" id="secAppName" placeholder="Name, z. B. Thunderbird Laptop" maxlength="60">
-        <button class="btn primary small" onclick="secAppNew()">➕ Erzeugen</button></div></section>
+        <button class="btn primary small" data-click="secAppNew">➕ Erzeugen</button></div></section>
 
     <section class="sec-card ${on ? '' : 'off'}"><div class="sec-head"><span class="sec-ic">🚫</span><div><h3>Passwort für Mailprogramme sperren</h3>
         <div class="dim">${on ? 'An: IMAP, SMTP, ActiveSync, EWS und CalDAV/CardDAV nehmen nur noch App-Passwörter und OAuth – wer dein Passwort kennt, kommt nicht ans Postfach.' : 'Geht, sobald die Zwei-Faktor-Anmeldung an ist.'}</div></div>
-        <label class="switch"><input type="checkbox" ${d.mail_pw_off ? 'checked' : ''} ${on ? '' : 'disabled'} onchange="secMailPw(this)"><span></span></label></div></section>` : ''}
+        <label class="switch"><input type="checkbox" ${d.mail_pw_off ? 'checked' : ''} ${on ? '' : 'disabled'} data-change="secMailPw" data-args="[&quot;@this&quot;]"><span></span></label></div></section>` : ''}
     <h3 class="sec-sub">💻 Angemeldete Geräte</h3>
     <section class="sec-card"><div class="sec-head"><span class="sec-ic">💻</span><div><h3>Anmeldungen im Browser</h3>
         <div class="dim">Wo du gerade angemeldet bist. Unbekanntes Gerät? Abmelden und das Passwort ändern.</div></div>
@@ -109,9 +109,9 @@ function secMainView(d) {
         ${ss.length ? `<div class="sec-list">${ss.map(x => `<div class="sec-row"><span class="sec-kic">${x.current ? '🟢' : '💻'}</span><div class="sec-grow">
             <b>${esc(secUA(x.user_agent))}</b> ${x.current ? `<span class="pill ok">${esc(secT('dieses Gerät'))}</span>` : ''}
             <div class="dim small">${esc(x.ip || '')} · seit ${fmtDate(x.created_at)}</div></div>
-            ${x.current ? '' : `<button class="btn small" onclick="secEndSession('${esc(x.id)}')">Abmelden</button>`}</div>`).join('')}</div>` : ''}
-        ${ss.length > 1 ? `<div class="actions"><button class="btn small" onclick="secEndSession('others')">Alle anderen abmelden</button></div>` : ''}</section>
-    <div class="actions"><button class="btn" onclick="closeModal()">Schließen</button></div>`;
+            ${x.current ? '' : `<button class="btn small" data-click="secEndSession" ${ACT(x.id)}>Abmelden</button>`}</div>`).join('')}</div>` : ''}
+        ${ss.length > 1 ? `<div class="actions"><button class="btn small" data-click="secEndSession" data-args="[&quot;others&quot;]">Alle anderen abmelden</button></div>` : ''}</section>
+    <div class="actions"><button class="btn" data-click="closeModal">Schließen</button></div>`;
 }
 async function secEndSession(id) {
     try { const r = await api('DELETE', `/api/account/sessions/${id}`); toast(`${r.ended} ${secT('abgemeldet')}`); secLoad(); } catch (e) { toast(e.message, true); }
@@ -123,24 +123,24 @@ function secSetupView() {
     <div class="sec-qr">${s.qr}</div>
     <div class="dim small" style="text-align:center">Scannen geht nicht? Schlüssel von Hand eingeben:</div>
     <div class="sec-secret mono">${esc(s.secret)}</div>
-    <form onsubmit="event.preventDefault(); secTotpEnable(this)"><div class="row"><label>Code aus der App</label>
+    <form data-submit="secTotpEnable" data-args="[&quot;@this&quot;]"><div class="row"><label>Code aus der App</label>
         <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" autofocus required></div>
         <div class="err" id="secErr"></div>
-        <div class="actions"><button type="button" class="btn" onclick="SEC.setup=null; secRender()">Abbrechen</button><button class="btn primary">Einschalten</button></div></form>`;
+        <div class="actions"><button type="button" class="btn" data-click="secSetupCancel">Abbrechen</button><button class="btn primary">Einschalten</button></div></form>`;
 }
 function secCodesView() {
     return `<h2>🧾 Deine Wiederherstellungscodes</h2>
     <div class="notice-box">⚠️ Jetzt sichern – sie werden nur dieses eine Mal gezeigt. Jeder Code ersetzt einmal den Code der App, wenn Handy oder Schlüssel weg sind.</div>
     <div class="sec-codes mono">${SEC.codes.map(c => `<span>${esc(c)}</span>`).join('')}</div>
-    <div class="actions"><button class="btn" onclick="secCopy(SEC.codes.join('\\n'))">📋 Kopieren</button>
-        <button class="btn" onclick="secDownload()">⬇️ Als Datei</button><button class="btn primary" onclick="SEC.codes=null; secLoad()">Gesichert</button></div>`;
+    <div class="actions"><button class="btn" data-click="secCopyCodes">📋 Kopieren</button>
+        <button class="btn" data-click="secDownload">⬇️ Als Datei</button><button class="btn primary" data-click="secCodesDone">Gesichert</button></div>`;
 }
 function secAppView() {
     const a = SEC.newApp;
     return `<h2>🗝️ App-Passwort für „${esc(a.name)}“</h2>
     <div class="dim">Im Mailprogramm als Passwort eintragen – Benutzername <b>${esc(SEC.d.address)}</b>. Es wird nur jetzt gezeigt.</div>
     <div class="sec-apppw mono">${esc(a.password)}</div>
-    <div class="actions"><button class="btn" onclick="secCopy('${esc(a.password)}')">📋 Kopieren</button><button class="btn primary" onclick="SEC.newApp=null; secLoad()">Fertig</button></div>`;
+    <div class="actions"><button class="btn" data-click="secCopy" ${ACT(a.password)}>📋 Kopieren</button><button class="btn primary" data-click="secAppDone">Fertig</button></div>`;
 }
 const SEC_ASK = {
     'totp-off': ['Authenticator-App ausschalten', 'Ausschalten'], 'pk-del': ['Schlüssel entfernen', 'Entfernen'],
@@ -150,9 +150,9 @@ const SEC_ASK = {
 function secAskView() {
     const [title, btn] = SEC_ASK[SEC.ask.what];
     return `<h2>${esc(title)}</h2><div class="dim">Zur Sicherheit bitte dein Passwort eingeben.</div>
-    <form onsubmit="event.preventDefault(); secAskGo(this)"><div class="row"><label>Passwort</label>
+    <form data-submit="secAskGo" data-args="[&quot;@this&quot;]"><div class="row"><label>Passwort</label>
         <input type="password" name="password" autocomplete="current-password" autofocus required></div><div class="err" id="secErr"></div>
-        <div class="actions"><button type="button" class="btn" onclick="SEC.ask=null; secRender()">Abbrechen</button><button class="btn primary">${esc(btn)}</button></div></form>`;
+        <div class="actions"><button type="button" class="btn" data-click="secAskCancel">Abbrechen</button><button class="btn primary">${esc(btn)}</button></div></form>`;
 }
 function secAsk(what, arg) { SEC.ask = { what, arg }; secRender(); }
 async function secAskGo(f) {
@@ -281,3 +281,10 @@ if (window.N8Kit && N8Kit.i18n) N8Kit.i18n.add({ base: 'en', de: {
     'Unknown key.': 'Unbekannter Schlüssel.', 'Unknown app password.': 'Unbekanntes App-Passwort.', 'Unknown connection.': 'Unbekannte Verbindung.',
     'At most 10 app passwords – delete old ones first.': 'Höchstens 10 App-Passwörter – zuerst alte löschen.',
 } });
+
+// 🛡️ 2.79: früher Inline-Ausdrücke in onclick= (Content-Security-Policy ohne 'unsafe-inline')
+function secSetupCancel() { SEC.setup = null; secRender(); }
+function secCopyCodes() { secCopy((SEC.codes || []).join('\n')); }
+function secCodesDone() { SEC.codes = null; secLoad(); }
+function secAppDone() { SEC.newApp = null; secLoad(); }
+function secAskCancel() { SEC.ask = null; secRender(); }

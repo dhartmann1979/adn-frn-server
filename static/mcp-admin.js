@@ -11,6 +11,7 @@
     const wireFull = () => document.querySelectorAll('[data-full]').forEach(b => b.onclick = () => document.querySelectorAll('.mcp-scopes input').forEach(x => { x.checked = true; }));
     const copy = (text, what) => { navigator.clipboard && navigator.clipboard.writeText(text); toast('📋 ' + T(what || 'Copied')); };
 
+    window.mcpDone = () => { closeModal(); window.loadMcpAdmin(); };      // 🛡️ 2.79: statt onclick=
     window.loadMcpAdmin = async function () {
         const el = $('admin-mcp');
         let d; try { d = await api('GET', '/api/admin/mcp'); } catch (e) { el.innerHTML = `<div class="tile notice-box">⚠️ ${h(e.message)}</div>`; return; }
@@ -69,10 +70,10 @@
     // 2.49: change the rights of a token or a Claude connection – works at once, Claude does not need to connect again
     function editScopes(d, t) {
         if (!t) return;
-        modal(`<h3>✏️ ${h(T('Rights'))} – <span translate="no">${h(t.name)}</span></h3><form class="news-form" onsubmit="event.preventDefault()">
+        modal(`<h3>✏️ ${h(T('Rights'))} – <span translate="no">${h(t.name)}</span></h3><form class="news-form" data-submit="">
             <div class="row">${scopeBoxes(d, t.scopes)}</div>
             <div class="help">${h(T('Applies at once – Claude does not have to connect again.'))}</div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button class="btn primary" id="msS">💾 ${h(T('Save'))}</button></div></form>`);
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">${h(T('Cancel'))}</button><button class="btn primary" id="msS">💾 ${h(T('Save'))}</button></div></form>`);
         wireFull();
         $('msS').onclick = async () => {
             try {
@@ -83,13 +84,13 @@
     }
 
     function newToken(d) {
-        modal(`<h3>🔑 ${h(T('New token'))}</h3><form class="news-form" onsubmit="event.preventDefault()">
+        modal(`<h3>🔑 ${h(T('New token'))}</h3><form class="news-form" data-submit="">
             <div class="row"><label for="mtN">${h(T('Name'))}</label><input type="text" id="mtN" maxlength="60" placeholder="Claude Code – Releases"></div>
             <div class="row"><label>${h(T('Rights'))}</label>${scopeBoxes(d, d.default_scopes)}</div>
             <div class="row"><label for="mtD">${h(T('Valid'))}</label><select id="mtD"><option value="30">30 ${h(T('days'))}</option><option value="90" selected>90 ${h(T('days'))}</option><option value="365">1 ${h(T('year'))}</option><option value="0">${h(T('no end'))}</option></select></div>
             <div class="row"><label for="mtI">${h(T('Only from (optional)'))}</label><input type="text" id="mtI" placeholder="203.0.113.7, 192.168.0.0/16" translate="no">
                 <div class="help">${h(T('IP addresses or networks. claude.ai and Claude Desktop connectors come from the Anthropic cloud – leave it empty for them.'))}</div></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button class="btn primary" id="mtS">🔑 ${h(T('Create'))}</button></div></form>`);
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">${h(T('Cancel'))}</button><button class="btn primary" id="mtS">🔑 ${h(T('Create'))}</button></div></form>`);
         $('mtN').focus(); wireFull();
         $('mtS').onclick = async () => {
             try {
@@ -98,7 +99,7 @@
                 modal(`<h3>✅ ${h(T('Token created'))}</h3><div class="notice-box warn">⚠️ ${h(T('Copy it now – it is shown only this once. Keep it like a password.'))}</div>
                     <pre class="mcp-code mcp-token" translate="no">${h(r.token)}</pre>
                     <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="mtC">📋 ${h(T('Copy token'))}</button><button class="btn" id="mtCC">📋 Claude Code</button><button class="btn" id="mtCH">📋 ${h(T('Header'))}</button></div>
-                    <div class="actions"><span class="grow"></span><button class="btn" onclick="closeModal(); loadMcpAdmin()">${h(T('Close'))}</button></div>`, true);
+                    <div class="actions"><span class="grow"></span><button class="btn" data-click="mcpDone">${h(T('Close'))}</button></div>`, true);
                 $('mtC').onclick = () => copy(r.token, 'Token copied');
                 $('mtCC').onclick = () => copy(`claude mcp add --transport http n8-portal ${d.url} --header "Authorization: Bearer ${r.token}"`, 'Command copied');
                 $('mtCH').onclick = () => copy(`Bearer ${r.token}`, 'Copied');

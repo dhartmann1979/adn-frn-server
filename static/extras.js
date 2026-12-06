@@ -79,15 +79,15 @@
         const el = byId('lnList'); if (!el) return;
         el.innerHTML = lnItems.length ? lnItems.map((it, i) => `
             <div class="ln-row" data-i="${i}">
-                <input class="ln-icon" value="${html(it.icon)}" placeholder="🔗" maxlength="8" aria-label="Icon" title="Emoji in front of the name" oninput="lnSet(${i}, 'icon', this.value)">
-                <input class="ln-label" value="${html(it.label)}" placeholder="Name, e.g. Website" maxlength="50" aria-label="Name" oninput="lnSet(${i}, 'label', this.value)">
-                <input class="ln-url" value="${html(it.url)}" placeholder="https://…" maxlength="500" aria-label="Address" oninput="lnSet(${i}, 'url', this.value)">
-                <label class="ln-site-icon" title="Show this website's cached favicon"><input type="checkbox" ${it.site_icon !== false ? 'checked' : ''} onchange="lnSet(${i}, 'site_icon', this.checked)"> site icon <span class="ln-site-preview"><span class="site-icon-fallback">${html(it.icon || '🔗')}</span>${it.site_icon && it.site_icon_url ? `<img class="site-icon-img" src="${html(it.site_icon_url)}" alt="">` : ''}</span></label>
-                <label class="ln-newtab" title="Open in a new browser tab"><span class="switch"><input type="checkbox" ${it.new_tab ? 'checked' : ''} onchange="lnSet(${i}, 'new_tab', this.checked)"><span></span></span> new tab</label>
+                <input class="ln-icon" value="${html(it.icon)}" placeholder="🔗" maxlength="8" aria-label="Icon" title="Emoji in front of the name" data-input="lnSet" ${ACT(i, 'icon', '@value')}>
+                <input class="ln-label" value="${html(it.label)}" placeholder="Name, e.g. Website" maxlength="50" aria-label="Name" data-input="lnSet" ${ACT(i, 'label', '@value')}>
+                <input class="ln-url" value="${html(it.url)}" placeholder="https://…" maxlength="500" aria-label="Address" data-input="lnSet" ${ACT(i, 'url', '@value')}>
+                <label class="ln-site-icon" title="Show this website's cached favicon"><input type="checkbox" ${it.site_icon !== false ? 'checked' : ''} data-change="lnSet" ${ACT(i, 'site_icon', '@checked')}> site icon <span class="ln-site-preview"><span class="site-icon-fallback">${html(it.icon || '🔗')}</span>${it.site_icon && it.site_icon_url ? `<img class="site-icon-img" src="${html(it.site_icon_url)}" alt="">` : ''}</span></label>
+                <label class="ln-newtab" title="Open in a new browser tab"><span class="switch"><input type="checkbox" ${it.new_tab ? 'checked' : ''} data-change="lnSet" ${ACT(i, 'new_tab', '@checked')}><span></span></span> new tab</label>
                 <span class="ln-move">
-                    <button type="button" class="btn small" title="Up" aria-label="Move up" onclick="lnMove(${i}, -1)" ${i ? '' : 'disabled'}>↑</button>
-                    <button type="button" class="btn small" title="Down" aria-label="Move down" onclick="lnMove(${i}, 1)" ${i < lnItems.length - 1 ? '' : 'disabled'}>↓</button>
-                    <button type="button" class="btn small danger" title="Remove" aria-label="Remove" onclick="lnDel(${i})">🗑</button>
+                    <button type="button" class="btn small" title="Up" aria-label="Move up" data-click="lnMove" ${ACT(i, -1)} ${i ? '' : 'disabled'}>↑</button>
+                    <button type="button" class="btn small" title="Down" aria-label="Move down" data-click="lnMove" ${ACT(i, 1)} ${i < lnItems.length - 1 ? '' : 'disabled'}>↓</button>
+                    <button type="button" class="btn small danger" title="Remove" aria-label="Remove" data-click="lnDel" ${ACT(i)}>🗑</button>
                 </span>
             </div>`).join('') : '<div class="ln-empty">No links yet. Add the first one below.</div>';
         bindSiteIcons(el);
@@ -108,35 +108,36 @@
         lnCfg = { enabled: d.enabled !== false, label: d.label || '🔗 Links', style: d.style === 'bar' ? 'bar' : 'menu' };
         lnItems = (d.links || d.items || []).map(i => ({ ...i, icon: i.icon || '', label: i.label, url: i.url,
             site_icon: i.site_icon !== false, new_tab: i.new_tab !== false }));
-        byId('admin-links').innerHTML = `<form class="tile links-editor" id="lnForm" onsubmit="event.preventDefault(); saveLinksAdmin(this.querySelector('button.primary'))">
+        byId('admin-links').innerHTML = `<form class="tile links-editor" id="lnForm" data-submit="lnSubmit" data-args="[&quot;@this&quot;]">
             <div class="ed-head"><div><h3>🔗 Link menu</h3>
                 <p class="subt">Your own links in the header: website, chat group, wiki, donation page … Everyone sees them, also without login.</p></div>
                 <span class="dirty-tag">unsaved</span></div>
             <div class="ed-row"><label for="lnEnabled">Show the link menu</label>
-                <label class="switch"><input type="checkbox" id="lnEnabled" ${lnCfg.enabled ? 'checked' : ''} onchange="lnCfg('enabled', this.checked)"><span></span></label></div>
+                <label class="switch"><input type="checkbox" id="lnEnabled" ${lnCfg.enabled ? 'checked' : ''} data-change="lnCfg" data-args="[&quot;enabled&quot;, &quot;@checked&quot;]"><span></span></label></div>
             <div class="ed-row"><label for="lnLabel">Menu button text</label>
-                <input type="text" id="lnLabel" value="${html(lnCfg.label)}" maxlength="30" oninput="lnCfg('label', this.value)"></div>
+                <input type="text" id="lnLabel" value="${html(lnCfg.label)}" maxlength="30" data-input="lnCfg" data-args="[&quot;label&quot;, &quot;@value&quot;]"></div>
             <div class="ed-row"><label for="lnStyle">Display</label>
-                <select id="lnStyle" onchange="lnCfg('style', this.value)">
+                <select id="lnStyle" data-change="lnCfg" data-args="[&quot;style&quot;, &quot;@value&quot;]">
                     <option value="menu" ${lnCfg.style === 'menu' ? 'selected' : ''}>Button with drop-down menu</option>
                     <option value="bar" ${lnCfg.style === 'bar' ? 'selected' : ''}>Row of buttons below the header</option></select></div>
             <div class="ed-row wide"><label>Links <small class="dim">(order = order in the menu)</small></label>
                 <div id="lnList" class="ln-list"></div>
                 <div class="ln-add">
-                    <button type="button" class="btn small primary" onclick="lnAdd()">➕ Add link</button>
+                    <button type="button" class="btn small primary" data-click="lnAdd">➕ Add link</button>
                     <span class="dim">Quick start:</span>
-                    <button type="button" class="btn small" onclick="lnAdd({icon:'🌐', label:'Website', url:'https://', new_tab:true})">🌐 Website</button>
-                    <button type="button" class="btn small" onclick="lnAdd({icon:'💬', label:'Chat group', url:'https://', new_tab:true})">💬 Chat</button>
-                    <button type="button" class="btn small" onclick="lnAdd({icon:'✉️', label:'Contact', url:'mailto:', new_tab:false})">✉️ E-mail</button>
-                    <button type="button" class="btn small" onclick="lnAdd({icon:'📇', label:'Stations', url:'#stations', new_tab:false})">📇 Stations tab</button>
+                    <button type="button" class="btn small" data-click="lnAdd" data-args="[{&quot;icon&quot;: &quot;🌐&quot;, &quot;label&quot;: &quot;Website&quot;, &quot;url&quot;: &quot;https://&quot;, &quot;new_tab&quot;: true}]">🌐 Website</button>
+                    <button type="button" class="btn small" data-click="lnAdd" data-args="[{&quot;icon&quot;: &quot;💬&quot;, &quot;label&quot;: &quot;Chat group&quot;, &quot;url&quot;: &quot;https://&quot;, &quot;new_tab&quot;: true}]">💬 Chat</button>
+                    <button type="button" class="btn small" data-click="lnAdd" data-args="[{&quot;icon&quot;: &quot;✉️&quot;, &quot;label&quot;: &quot;Contact&quot;, &quot;url&quot;: &quot;mailto:&quot;, &quot;new_tab&quot;: false}]">✉️ E-mail</button>
+                    <button type="button" class="btn small" data-click="lnAdd" data-args="[{&quot;icon&quot;: &quot;📇&quot;, &quot;label&quot;: &quot;Stations&quot;, &quot;url&quot;: &quot;#stations&quot;, &quot;new_tab&quot;: false}]">📇 Stations tab</button>
                 </div>
                 <p class="dim ed-note">Allowed: <code>https://…</code>, <code>http://…</code>, <code>mailto:…</code>, <code>#stats</code> (switches to that tab) and <code>/path</code> on this server.</p>
             </div>
-            <div class="actions"><span class="dim" id="linksInfo" role="status"></span><button type="button" class="btn" onclick="saveLinksAdmin(this, true)">↻ Save &amp; refresh site icons</button><button type="submit" class="btn primary">💾 Save links</button></div>
+            <div class="actions"><span class="dim" id="linksInfo" role="status"></span><button type="button" class="btn" data-click="saveLinksAdmin" data-args="[&quot;@this&quot;, true]">↻ Save &amp; refresh site icons</button><button type="submit" class="btn primary">💾 Save links</button></div>
         </form>`;
         lnRows();
     };
 
+    window.lnSubmit = form => window.saveLinksAdmin(form.querySelector('button.primary'));
     window.saveLinksAdmin = async function (btn, refreshIcons) {
         const info = byId('linksInfo');
         for (const it of lnItems) {

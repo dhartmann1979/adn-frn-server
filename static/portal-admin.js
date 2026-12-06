@@ -44,7 +44,7 @@ function renderNewsAdmin() {
 function newsEditor(x) {
     x = x || { title: '', teaser: '', body: '', category: 'info', icon: '', pinned: false, published: false };
     modal(`<h3>${x.id ? '✏️ Edit news' : '＋ New news'}</h3>
-        <form id="newsForm" class="news-form" onsubmit="event.preventDefault()">
+        <form id="newsForm" class="news-form" data-submit="">
             <div class="news-row3">
                 <div class="row"><label for="nf_icon">Icon</label><input type="text" id="nf_icon" maxlength="8" value="${esc(x.icon)}" placeholder="📢"></div>
                 <div class="row grow"><label for="nf_title">Title</label><input type="text" id="nf_title" maxlength="140" required value="${esc(x.title)}" translate="no"></div>
@@ -71,7 +71,7 @@ function newsEditor(x) {
                 <div class="help"><span>Pictures: 🖼️ button, drag them into the text or paste them (Ctrl+V) – a click on a picture sets size and position. Right click: more formats.</span></div></div>
             <div class="news-flags"><label class="switch-row"><label class="switch"><input type="checkbox" id="nf_pin" ${x.pinned ? 'checked' : ''}><span></span></label> 📌 Pin to the top</label>
                 <label class="switch-row"><label class="switch"><input type="checkbox" id="nf_pub" ${x.published ? 'checked' : ''}><span></span></label> 🚀 Published</label></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button>
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">Cancel</button>
                 <button type="button" class="btn" id="nf_draft">💾 Save as draft</button>
                 <button type="button" class="btn primary" id="nf_save">🚀 Save &amp; publish</button></div>
         </form>`, false, true);
@@ -135,7 +135,7 @@ async function loadPortalAdmin() {
     const d = await loadPortalData();
     const fields = (d.settings.fields || []).filter(f => f.key !== 'portal.domain');
     $('admin-portalcfg').innerHTML = `<div class="tiles tiles-even">
-        <form class="tile" id="portalForm" onsubmit="event.preventDefault(); savePortalSettings(this)">
+        <form class="tile" id="portalForm" data-submit="savePortalSettings" data-args="[&quot;@this&quot;]">
             <h3>⚙️ Portal page</h3><div class="subt">Public page with the news of the operators – at /portal and on its own domain.</div>
             ${fields.map(fieldHtml).join('')}
             <div class="actions"><a class="btn" href="${esc(PORTAL.url)}" target="_blank" rel="noopener">📰 Open portal page ↗</a><button class="btn primary">Save</button></div>
@@ -145,10 +145,10 @@ async function loadPortalAdmin() {
             <div class="subt">Every domain or subdomain shows what you choose under 🔒 Domains & HTTPS → “Shows”: the Live dashboard or the portal page – any number of domains, all with Let's Encrypt.</div>
             ${PORTAL.domain ? `<div class="notice-box">✅ <b>${esc(PORTAL.domain)}</b> – <a href="${esc(PORTAL.url)}" target="_blank" rel="noopener">${esc(PORTAL.url)}</a></div>`
                 : '<div class="notice-box">No own domain yet – the portal is at /portal of the dashboard.</div>'}
-            <div class="actions" style="justify-content:flex-start"><button type="button" class="btn" onclick="showAdmin('domains')">🔒 Domains &amp; HTTPS</button></div>
+            <div class="actions" style="justify-content:flex-start"><button type="button" class="btn" data-click="showAdmin" data-args="[&quot;domains&quot;]">🔒 Domains &amp; HTTPS</button></div>
             <h3 style="margin-top:18px">👥 Authors</h3>
             <div class="subt">Only admins (role Admin or Superadmin) write, edit, publish and delete news. Users and visitors only read. Every change is in the 📜 log.</div>
-            <div class="actions" style="justify-content:flex-start"><button type="button" class="btn" onclick="showAdmin('users')">👥 Users</button><button type="button" class="btn" onclick="showAdmin('news')">📝 News</button></div>
+            <div class="actions" style="justify-content:flex-start"><button type="button" class="btn" data-click="showAdmin" data-args="[&quot;users&quot;]">👥 Users</button><button type="button" class="btn" data-click="showAdmin" data-args="[&quot;news&quot;]">📝 News</button></div>
             <h3 style="margin-top:18px">📡 RSS</h3>
             <div class="subt">Published news as a feed: <a href="/portal/rss.xml" target="_blank" rel="noopener"><code>/portal/rss.xml</code></a></div>
             <h3 style="margin-top:18px">📰 News ticker</h3>
@@ -230,7 +230,7 @@ function renderWidgetsAdmin() {
 function widgetEditor(w) {
     const nw = !w.id, kind = w.kind, local = WADM.local.includes(kind);
     modal(`<h3>${nw ? '＋' : '✏️'} <span>${esc(WADM.kinds[kind] || kind)}</span></h3>
-        <form id="wForm" onsubmit="event.preventDefault()">
+        <form id="wForm" data-submit="">
             <div class="row"><label for="wf_title">Title on the portal page</label><input type="text" id="wf_title" maxlength="80" value="${esc(w.title || '')}" placeholder="${w.builtin ? '' : 'Empty = the title of the system'}" translate="no"></div>
             ${w.builtin ? '' : `
             <div class="row"><label for="wf_url">Dashboard address of the system</label><input type="text" id="wf_url" value="${esc(w.url || '')}" placeholder="${local ? 'http://192.168.1.20' : 'https://dmr.example.org'}" spellcheck="false">
@@ -244,7 +244,7 @@ function widgetEditor(w) {
                 <label class="switch-row"><span>Entries</span> <select id="wf_lhn">${[3, 4, 5, 6, 8].map(n => `<option ${n === (w.lh_count || 5) ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`}
             <div class="news-flags"><label class="switch-row"><label class="switch"><input type="checkbox" id="wf_on" ${w.enabled !== 0 ? 'checked' : ''}><span></span></label> <span>Show on the portal page</span></label></div>
             <div id="wf_res"></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button type="button" class="btn primary" id="wf_save">💾 Save</button></div>
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">Cancel</button><button type="button" class="btn primary" id="wf_save">💾 Save</button></div>
         </form>`, false, true);
     if (!w.builtin) {
         $('wf_gen').onclick = async () => { try { $('wf_key').value = (await api('POST', '/api/admin/portal/widgets/key', {})).key; $('wf_key').select(); } catch (e) { toast(e.message, true); } };

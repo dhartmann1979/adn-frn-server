@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/static/n8-header.css?v={{V}}">
     <link rel="stylesheet" href="/static/n8-kit.css?v={{V}}">
     <script src="/static/n8-kit.js?v={{V}}"></script>
+    <script src="/static/act.js?v={{V}}"></script>
     <script src="/static/n8-auth.js?v={{V}}"></script>
     <script src="/static/n8-legal.js?v={{V}}"></script>
     <script src="/static/i18n-app.js?v={{V}}"></script>
@@ -46,7 +47,7 @@
             <button data-tab="admin" id="tabAdminBtn" class="hidden n8-menu-admin">⚙️ Admin</button>
         </nav>
         <div class="chips">
-            <div class="links-menu" id="linksMenu"><button class="btn links-trigger" type="button" aria-expanded="false" aria-controls="linksPop" onclick="toggleLinks(event)"><span class="links-label">🔗 Links</span> <span aria-hidden="true">▾</span></button><div class="links-pop" id="linksPop" role="menu"><div class="links-loading">Loading links …</div></div></div><span id="userArea"></span>
+            <div class="links-menu" id="linksMenu"><button class="btn links-trigger" type="button" aria-expanded="false" aria-controls="linksPop" data-click="toggleLinks" data-args="[&quot;@event&quot;]"><span class="links-label">🔗 Links</span> <span aria-hidden="true">▾</span></button><div class="links-pop" id="linksPop" role="menu"><div class="links-loading">Loading links …</div></div></div><span id="userArea"></span>
         </div>
     </header>
     <!-- status of the services: one slim line under the menu -->
@@ -71,7 +72,7 @@
     <div id="legalBanner" hidden></div>
     <div class="banner info hidden" id="restartBanner">
         <span>⚙️ <b>Server settings or ACLs saved.</b> Restart the FRN server to apply the changes (connected stations reconnect by themselves).</span>
-        <button class="btn primary" onclick="restartServer(this)">Restart now</button>
+        <button class="btn primary" data-click="restartServer" data-args="[&quot;@this&quot;]">Restart now</button>
     </div>
 
     <!-- ================= LIVE ================= -->
@@ -91,11 +92,11 @@
         </div>
         <!-- last heard and rooms side by side with the same height; each scrolls inside -->
         <div class="lv-lh">
-            <h2 class="section-header collapsible" data-section="lh"><span class="collapse-caret">▾</span>Last heard <span class="seg" id="lhFilter" style="margin-left:auto" onclick="event.stopPropagation()"></span></h2>
+            <h2 class="section-header collapsible" data-section="lh"><span class="collapse-caret">▾</span>Last heard <span class="seg" id="lhFilter" style="margin-left:auto"></span></h2>
             <div class="card lh-card" data-body="lh">
                 <div class="lh-head" aria-hidden="true"><span>Time</span><span>Station</span><span>Room</span><span class="r">Duration</span><span>Band</span></div>
                 <div class="lh-list" id="lhBody" role="list"><div class="lh-empty">Nothing heard yet.</div></div>
-                <button type="button" class="lh-more" id="lhMore" hidden onclick="S.lhAll = !S.lhAll; renderLH()"></button>
+                <button type="button" class="lh-more" id="lhMore" hidden data-click="lhMoreToggle"></button>
             </div>
         </div>
         <div class="live-rooms">
@@ -227,10 +228,6 @@
 <script src="/static/webmail.js?v={{V}}"></script>
 <script src="/static/webmail-pim.js?v={{V}}"></script>
 <link rel="stylesheet" href="/static/mail.css?v={{V}}">
-<script>
-    // N8 Kit: DE | EN next to Links and the login (the same switch in all N8schicht pages)
-    N8Kit.langSwitch(document.querySelector('header .chips'), { before: document.getElementById('userArea') });
-</script>
-<script>N8Kit.ticker();   /* 📰 2.63: the newest headlines of the portal under the header */</script>
+<script src="/static/index-boot.js?v={{V}}"></script>
 </body>
 </html>

@@ -65,7 +65,7 @@ function dbcStatusTile(d) {
             <div class="k">Database</div><div class="v">${fmtBytes(d.db_size)}</div></div>
         ${r && r.ok === false ? `<div class="notice-box cl-alarm" style="margin-top:12px">⚠️ <span>Last attempt failed</span> (${esc(fmtDate(r.time))}): <b>${esc(r.error)}</b> – <span>the database stayed as it was.</span></div>` : ''}
         ${!d.available ? `<div class="notice-box" style="margin-top:12px">🧩 <span>SQLCipher is not installed on this server yet. „Install now“ runs „Fix“ (Permissions &amp; sudo) – it installs SQLCipher; on a Raspberry Pi it is built and takes a few minutes. No restart needed.</span></div>
-            <div class="actions" style="justify-content:flex-start"><button class="btn primary" data-dbc-install>🔧 Install SQLCipher now</button><button class="btn" onclick="showAdmin('sys-perms')">🔐 Permissions &amp; sudo</button></div>
+            <div class="actions" style="justify-content:flex-start"><button class="btn primary" data-dbc-install>🔧 Install SQLCipher now</button><button class="btn" data-click="showAdmin" data-args="[&quot;sys-perms&quot;]">🔐 Permissions &amp; sudo</button></div>
             <div id="dbcInst"></div>` : ''}
         ${S.me.role !== 'superadmin' ? '<div class="notice-box">👑 Only the superadmin can switch encryption on or change the salt.</div>'
             : d.available ? `<div class="actions" style="justify-content:flex-start"><button class="btn primary" data-dbc-start>${d.encrypted ? '🔁 Change the salt (new key)' : '🧭 Start the assistant'}</button></div>` : ''}
@@ -98,7 +98,7 @@ function dbcStep() {
     if (DBC.step === 1) return `<p>${d.encrypted ? 'The database gets a new key from a new salt (SQLCipher rekey). The old salt is no longer valid afterwards.' : 'The assistant encrypts the SQLite database of this server with SQLCipher (AES-256).'}</p>
         <ol class="dbc-list"><li>You choose a <b>salt</b> – generated or your own phrase.</li><li>You <b>write it down</b> (password safe, paper in a safe place).</li>
             <li>You <b>type it again</b> – so a typing error cannot lock you out.</li><li>The dashboard <b>restarts</b>, encrypts the database before it opens it, checks every table and removes the unencrypted file. This takes a few seconds; FRN stations stay connected (the Java FRN server keeps running).</li></ol>
-        <div class="notice-box">💾 <span>Recommended first: a backup.</span> <button class="btn small" onclick="showAdmin('backup')">💾 Backup</button></div>`;
+        <div class="notice-box">💾 <span>Recommended first: a backup.</span> <button class="btn small" data-click="showAdmin" data-args="[&quot;backup&quot;]">💾 Backup</button></div>`;
     if (DBC.step === 2) return `<div class="dbc-choice">
             <label class="dbc-opt ${DBC.mode === 'gen' ? 'on' : ''}"><input type="radio" name="dbcmode" value="gen" ${DBC.mode === 'gen' ? 'checked' : ''}><b>🎲 Generate a salt</b> <span class="badge ok">recommended</span><div class="dim">40 characters in 8 groups, about 200 bit – no 0/O and 1/I, easy to write down.</div></label>
             <label class="dbc-opt ${DBC.mode === 'own' ? 'on' : ''}"><input type="radio" name="dbcmode" value="own" ${DBC.mode === 'own' ? 'checked' : ''}><b>✍️ Own phrase</b><div class="dim">At least 20 characters – a sentence only you know. Counts exactly as typed (upper/lower case).</div></label></div>
@@ -205,8 +205,8 @@ async function dbcProgress() {
             DBC.st = d; draw(3, !d.result.ok);
             $('dbcRes').innerHTML = d.result.ok
                 ? `<div class="notice-box">✅ <b>${esc(dbcT(d.result.mode === 'rekey' ? 'New key active' : 'Database encrypted'))}</b> – <span>fingerprint</span> <code>${esc(d.result.fingerprint)}</code>. <span>Keep the salt safe – it is stored nowhere.</span></div>
-                   <div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="showAdmin('dbcrypt')">OK</button></div>`
-                : `<div class="notice-box cl-alarm">⚠️ <b>${esc(d.result.error)}</b> – <span>the database stayed as it was.</span></div><div class="actions" style="justify-content:flex-start"><button class="btn" onclick="showAdmin('dbcrypt')">◀ Back</button></div>`;
+                   <div class="actions" style="justify-content:flex-start"><button class="btn primary" data-click="showAdmin" data-args="[&quot;dbcrypt&quot;]">OK</button></div>`
+                : `<div class="notice-box cl-alarm">⚠️ <b>${esc(d.result.error)}</b> – <span>the database stayed as it was.</span></div><div class="actions" style="justify-content:flex-start"><button class="btn" data-click="showAdmin" data-args="[&quot;dbcrypt&quot;]">◀ Back</button></div>`;
             try { localStorage.setItem('frnadn-dbc-seen', String(d.result.time)); } catch (e) { }
             $('dbcryptBanner') && $('dbcryptBanner').classList.add('hidden');
             return;

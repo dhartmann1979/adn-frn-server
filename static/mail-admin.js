@@ -55,7 +55,7 @@ function renderMailSrv() {
         <div class="mail-svcs">${['postfix', 'dovecot', 'rspamd'].map(u => svcBadge(u, sv[u] || (inst ? 'unknown' : 'not installed'))).join(' ')}</div>
         ${kv('Installed', inst ? `✅ ${esc(Object.entries(st.versions || {}).map(([k, x]) => k + ' ' + x).join(' · '))}` : '<span class="dim">no</span>')}
         ${kv('Configured', conf ? '✅ yes' : '<span class="dim">not yet</span>')}
-        ${kv('Mail domains', (v.domains || []).length ? v.domains.map(d => `<code>${esc(d)}</code>`).join(' ') : '<span class="dim">none</span> <button class="btn small" onclick="showAdmin(\'maildomains\')">✉️ Mail domains</button>')}
+        ${kv('Mail domains', (v.domains || []).length ? v.domains.map(d => `<code>${esc(d)}</code>`).join(' ') : '<span class="dim">none</span> <button class="btn small" data-click="showAdmin" data-args="[&quot;maildomains&quot;]">✉️ Mail domains</button>')}
         ${kv('Certificate', c.names ? `${c.days != null ? `<span class="badge ${c.days < 14 ? 'err' : 'ok'}">${c.days} days</span> ` : ''}<span class="dim">${esc((c.names || []).filter(n => n.startsWith('mail.') || n.startsWith('mta-sts.')).join(', ') || '–')}</span>` : '<span class="dim">–</span>')}
         ${kv('Queue', st.queue != null ? `${st.queue} waiting` : '–')}
         ${kv('Mailboxes', `${(v.boxes || []).filter(b => b.ready && !b.disabled).length} active${st.storage_kb != null ? ` · ${(st.storage_kb / 1024).toFixed(1)} MB` : ''}`)}
@@ -70,7 +70,7 @@ function renderMailSrv() {
         </div>
         <pre class="log mail-out" id="mailOut" ${MAIL.out ? '' : 'hidden'}>${esc(MAIL.out)}</pre>
       </div>
-      <form class="tile" id="mailSrvForm" onsubmit="event.preventDefault(); saveMailForm(this, renderMailSrv)">
+      <form class="tile" id="mailSrvForm" data-submit="mailFormSubmit" data-args="[&quot;@this&quot;, &quot;renderMailSrv&quot;]">
         <h3>📤 Sending, TLS & limits</h3>
         <div class="subt">Outgoing mail goes either directly to the mail server of the receiver (Gmail, Outlook, GMX …) or through the server of your provider (upstream/smarthost) – always encrypted when the other side can. Mail programs only connect with TLS.</div>
         ${mailFields(MAIL_SRV_KEYS).map(fieldHtml).join('')}
@@ -130,8 +130,8 @@ function mailDirectTile() {
                 <div class="tbl-wrap"><table class="tbl md-mx">${mxRows}</table></div>` : ''}` : '<div class="dim" style="margin:10px 0">Not checked yet.</div>'}
         <div class="row" style="margin-top:8px"><label for="mxExtra">MX test: more domains</label><input type="text" id="mxExtra" value="${esc(MAIL.mxExtra || '')}" placeholder="z. B. arcor.de, mailbox.org, example.com" spellcheck="false">
             <div class="help"><span>Always tested:</span> <span translate="no">${esc((MAIL.mxDefault || []).join(', '))}</span></div></div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="mailDirectBtn" onclick="mailDirectCheck(this)">🩺 Check direct sending</button>
-            <button class="btn" onclick="showAdmin('maildns')">🧾 DNS templates</button></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="mailDirectBtn" data-click="mailDirectCheck" data-args="[&quot;@this&quot;]">🩺 Check direct sending</button>
+            <button class="btn" data-click="showAdmin" data-args="[&quot;maildns&quot;]">🧾 DNS templates</button></div>
         <div class="help">MX test: connects to the mail server of every domain on port 25 like a real delivery (greeting, EHLO with your HELO name, is STARTTLS offered?) and says goodbye – no mail is sent. A refusal (e.g. „554 …“) shows what the provider does not like. Checks: port 25 outgoing (connects to the MX of gmail.com, sends nothing), reverse DNS (PTR) of the sending address forward-confirmed, HELO name, SPF, DKIM and DMARC of every mail domain, Spamhaus blocklist. Test mail: write from the webmail to your Gmail address and look at „Show original“ – SPF, DKIM and DMARC must say PASS.</div>`;
 }
 async function mailDirectCheck(btn) {
@@ -160,7 +160,7 @@ async function loadMailboxes() {
         <tbody>${(v.boxes || []).map(row).join('') || '<tr><td colspan="4" class="dim">No mail domain yet.</td></tr>'}</tbody></table></div>
         ${(v.skipped || []).length ? `<h3 style="margin-top:14px">Without a mailbox</h3><div class="tbl-wrap"><table class="tbl"><tbody>${v.skipped.map(x => `<tr><td>${esc(x.username)}</td><td class="dim">${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <div class="dim" style="margin-top:10px">Role addresses postmaster@, abuse@, hostmaster@, dmarc@ and tls-reports@ of every domain go to ${v.postmaster ? `<b>${esc(v.postmaster)}</b>` : 'the superadmin'}.</div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn" onclick="showAdmin('users')">👥 Users</button><button class="btn" onclick="showAdmin('mailsrv')">📮 Mail server</button></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn" data-click="showAdmin" data-args="[&quot;users&quot;]">👥 Users</button><button class="btn" data-click="showAdmin" data-args="[&quot;mailsrv&quot;]">📮 Mail server</button></div>
     </div>`;
     $('admin-mailboxes').querySelectorAll('[data-alias]').forEach(x => x.onclick = () => mailAliasEditor(+x.dataset.alias));
 }
@@ -176,11 +176,11 @@ function mailAliasEditor(uid) {
             <div class="mb-alias-list">${(b.custom_aliases || []).map(a => `<div class="mb-alias-row"><code translate="no">${esc(a)}</code><button class="btn small danger" data-del="${esc(a)}">🗑</button></div>`).join('')
                 || '<div class="dim">No own aliases yet.</div>'}</div>
             ${auto.length ? `<div class="dim" style="margin:6px 0"><span>Automatic (every mail domain):</span> <span translate="no">${auto.map(esc).join(', ')}</span></div>` : ''}
-            <form id="aliasForm" class="mb-alias-add" onsubmit="event.preventDefault()">
+            <form id="aliasForm" class="mb-alias-add" data-submit="">
                 <input type="text" id="alLocal" placeholder="info" maxlength="64" spellcheck="false" translate="no"><span>@</span>
                 <select id="alDom">${doms.map(d => `<option>${esc(d)}</option>`).join('')}</select>
                 <button class="btn primary" id="alAdd">＋ <span>Add</span></button></form>
-            <div class="actions"><button class="btn" onclick="closeModal()">Close</button></div>`, false, true);
+            <div class="actions"><button class="btn" data-click="closeModal">Close</button></div>`, false, true);
         $('alAdd').onclick = async () => {
             try { const r = await api('POST', '/api/admin/mail/aliases', { user_id: uid, address: `${$('alLocal').value.trim()}@${$('alDom').value}` }); MAIL.view = r.view; toast(`✅ ${r.address}`); draw(); loadMailboxes(); }
             catch (e) { toast(e.message, true); }
@@ -200,11 +200,11 @@ async function loadMailDmarc() {
     let b = {}; try { b = await api('GET', '/api/admin/mail/bimi'); } catch (e) { b = { svg: '', problems: [e.message], urls: {} }; }
     const dk = (v.state || {}).dkim || {};
     $('admin-maildmarc').innerHTML = `<div class="tiles tiles-even">
-      <form class="tile" id="mailDmarcForm" onsubmit="event.preventDefault(); saveMailForm(this, loadMailDmarc)">
+      <form class="tile" id="mailDmarcForm" data-submit="mailFormSubmit" data-args="[&quot;@this&quot;, &quot;loadMailDmarc&quot;]">
         <h3>🛡️ DKIM, DMARC & MTA-STS</h3>
         <div class="subt">The server signs every outgoing mail (DKIM), checks SPF, DKIM and DMARC of incoming mail and tells others how to treat forged mail. The DNS records are made for you under 🧾 DNS templates.</div>
         ${mailFields(MAIL_DMARC_KEYS).map(fieldHtml).join('')}
-        <div class="actions"><button type="button" class="btn" onclick="showAdmin('maildns')">🧾 DNS templates</button><button class="btn primary">Save</button></div>
+        <div class="actions"><button type="button" class="btn" data-click="showAdmin" data-args="[&quot;maildns&quot;]">🧾 DNS templates</button><button class="btn primary">Save</button></div>
         <h3 style="margin-top:14px">🔑 DKIM keys</h3>
         ${(v.domains || []).map(d => `<div class="row"><label><code>${esc(d)}</code></label><div>${dk[d] ? '<span class="badge ok">key ready (RSA 2048)</span>' : '<span class="badge warn">made at the next „Apply“</span>'}</div></div>`).join('') || '<div class="dim">No mail domain yet.</div>'}
       </form>
@@ -253,7 +253,7 @@ async function loadMailDns(check) {
         </tbody></table></div></div>`;
     el.innerHTML = `<div class="tile"><h3>🧾 DNS templates</h3>
         <div class="subt">Made from your settings: MX, A/AAAA, SPF${'' /* */}, DKIM (the public key appears after „Apply“), DMARC, BIMI, MTA-STS, TLS-RPT and SRV records for mail programs. „Check DNS“ asks the DNS what is set right now.</div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="dnsCheck">🔎 Check DNS now</button><button class="btn" onclick="showAdmin('maildomains')">✉️ Mail domains</button></div></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="dnsCheck">🔎 Check DNS now</button><button class="btn" data-click="showAdmin" data-args="[&quot;maildomains&quot;]">✉️ Mail domains</button></div></div>
         ${d.templates.length ? d.templates.map(card).join('') : '<div class="tile dim">No mail domain yet.</div>'}`;
     $('dnsCheck').onclick = e => { e.target.disabled = true; e.target.textContent = '🔎 …'; loadMailDns(true); };
     el.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
@@ -286,7 +286,7 @@ async function loadMailDomains() {
             <td class="news-act">${i > 0 ? `<button class="btn small" data-up="${i}" title="Make main domain">⬆</button>` : ''}<button class="btn small danger" data-rm="${i}">Remove</button></td></tr>`).join('')
             || '<tr><td colspan="4" class="dim">No mail domain yet.</td></tr>'}</tbody></table></div>
         <div class="mail-add"><input type="text" id="mailDomNew" placeholder="example.org" autocomplete="off"><button class="btn primary" id="mailDomAdd">➕ Add mail domain</button></div>
-        <form id="mailAutoForm" class="mail-auto" onsubmit="event.preventDefault(); saveMailForm(this, loadMailDomains)">${autoF ? fieldHtml(autoF) : ''}
+        <form id="mailAutoForm" class="mail-auto" data-submit="mailFormSubmit" data-args="[&quot;@this&quot;, &quot;loadMailDomains&quot;]">${autoF ? fieldHtml(autoF) : ''}
           <div class="actions" style="justify-content:flex-start"><button class="btn small">Save</button><button type="button" class="btn small primary" id="mailAutoNow">🔄 Check now</button></div></form>
         <div class="dim" style="margin-top:8px">Fully automatic: new domains under 🔒 Domains &amp; HTTPS become mail domains, mail.&lt;domain&gt; gets on the Let's Encrypt certificate as soon as its DNS points to this server (checked every 30 minutes, without a restart), and the mail server takes it over by itself.</div>
         ${(v.auto_skip || []).length ? `<div class="dim" style="margin-top:6px">Removed by hand, not added again: ${v.auto_skip.map(esc).join(', ')}</div>` : ''}
@@ -301,7 +301,7 @@ async function loadMailDomains() {
           <li>🧾 DNS templates: SPF, DKIM, DMARC, BIMI … at the DNS provider, PTR at the hosting provider.</li>
           <li>🔌 Ports: 25, 465, 587, 993 open in firewall and router.</li>
         </ol>
-        <div class="actions" style="justify-content:flex-start"><button class="btn" onclick="showAdmin('domains')">🔒 Domains & HTTPS</button><button class="btn" onclick="showAdmin('maildns')">🧾 DNS templates</button><button class="btn" onclick="showAdmin('mailsrv')">📮 Mail server</button></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn" data-click="showAdmin" data-args="[&quot;domains&quot;]">🔒 Domains & HTTPS</button><button class="btn" data-click="showAdmin" data-args="[&quot;maildns&quot;]">🧾 DNS templates</button><button class="btn" data-click="showAdmin" data-args="[&quot;mailsrv&quot;]">📮 Mail server</button></div>
       </div></div>`;
     const save = async list => {
         try { const r = await api('POST', '/api/admin/mail/settings', { changes: { 'mail.domains': list.join(', ') } }); toast(r.message || 'Saved'); loadMailDomains(); }
@@ -345,7 +345,7 @@ async function loadMailShared() {
         <div class="subt">Mailboxes without a login of their own (team@, info@, qsl@ …) – like Exchange. Who may read, change, delete or send from them is set with 🔑 Permissions. They appear in the webmail of everyone with access; with „Send as“ also in mail programs (SMTP).</div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Address</th><th>Name</th><th>Permissions</th><th>Status</th><th></th></tr></thead>
         <tbody>${v.items.map(row).join('') || '<tr><td colspan="5" class="dim">No shared mailbox yet.</td></tr>'}</tbody></table></div>
-        <form class="mb-alias-add" id="shForm" onsubmit="event.preventDefault()" style="margin-top:12px">
+        <form class="mb-alias-add" id="shForm" data-submit="" style="margin-top:12px">
             <input type="text" id="shLocal" placeholder="team" maxlength="64" spellcheck="false" translate="no"><span translate="no">@${esc(v.domain || '…')}</span>
             <input type="text" id="shName" placeholder="Team N8schicht" maxlength="80"><button class="btn primary" id="shAdd">＋ <span>Create</span></button></form>
         <div class="dim" style="margin-top:8px">👁 read · ✏️ change · 🗑 delete · 📤 send as · ✉️ send on behalf · 🔑 manage permissions</div>
@@ -358,7 +358,7 @@ async function loadMailShared() {
             <td translate="no">${g.members.map(m => esc(m.display_name || m.username)).join(', ') || '<span class="dim">–</span>'}</td>
             <td class="news-act"><button class="btn small" data-gedit="${g.id}">✏️</button><button class="btn small danger" data-gdel="${g.id}">🗑</button></td></tr>`).join('')
             || '<tr><td colspan="3" class="dim">No group yet.</td></tr>'}</tbody></table></div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn" id="grNew">＋ <span>New group</span></button><button class="btn" onclick="showAdmin('mailboxes')">📬 Mailboxes</button></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn" id="grNew">＋ <span>New group</span></button><button class="btn" data-click="showAdmin" data-args="[&quot;mailboxes&quot;]">📬 Mailboxes</button></div>
     </div>`;
     const P = $('admin-mailshared');
     const go = async (fn, ok) => { try { const r = await fn(); if (ok || (r && r.message)) toast(ok || r.message); loadMailShared(); } catch (e) { toast(e.message, true); } };
@@ -375,7 +375,7 @@ async function loadMailShared() {
             <div class="row"><label for="grName">Name</label><input type="text" id="grName" maxlength="60" value="${esc(g.name)}"></div>
             <div class="row"><label for="grDesc">Description</label><input type="text" id="grDesc" maxlength="200" value="${esc(g.description || '')}"></div>
             <div class="wm-perm"><div class="mb-alias-list">${v.users.map(u => `<label class="chk"><input type="checkbox" value="${u.id}" ${ids.has(u.id) ? 'checked' : ''}> <span translate="no">${esc(u.display_name || u.username)} · ${esc(u.address)}</span></label>`).join('')}</div></div>
-            <div class="actions"><span class="grow"></span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="grSave">💾 Save</button></div>`, false, true);
+            <div class="actions"><span class="grow"></span><button class="btn" data-click="closeModal">Cancel</button><button class="btn primary" id="grSave">💾 Save</button></div>`, false, true);
         $('grSave').onclick = async () => {
             try { await api('POST', '/api/admin/mail/groups', { id: g.id, name: $('grName').value, description: $('grDesc').value,
                 members: [...document.querySelectorAll('.wm-perm input:checked')].map(x => +x.value) }); closeModal(); toast('💾'); loadMailShared(); }
@@ -395,7 +395,7 @@ async function loadMailEas() {
     const dev = d => esc(d.friendly || d.model || d.device_type || d.device_id);
     const status = d => d.blocked ? '<span class="badge err">⛔ blocked</span>' : d.provisioned ? '<span class="badge ok">● active</span>' : '<span class="badge warn">○ waiting for policy</span>';
     P.innerHTML = `<div class="tiles tiles-even">
-      <form class="tile" id="easForm" onsubmit="event.preventDefault(); saveMailForm(this, loadMailEas)">
+      <form class="tile" id="easForm" data-submit="mailFormSubmit" data-args="[&quot;@this&quot;, &quot;loadMailEas&quot;]">
         <h3>📱 Exchange ActiveSync</h3>
         <div class="subt">Phones and Outlook sync mail, calendar and contacts like with an Exchange server – choose “Exchange” when adding the account, enter the address and the dashboard password. Everything else comes by itself (Autodiscover).</div>
         <div class="mail-svcs"><span class="badge ${v.activesync ? 'ok' : 'warn'}">${v.activesync ? '●' : '○'} ActiveSync</span> <span class="badge ${v.autodiscover ? 'ok' : 'warn'}">${v.autodiscover ? '●' : '○'} Autodiscover</span></div>
@@ -435,3 +435,6 @@ async function loadMailEas() {
         try { await api('POST', `/api/admin/mail/devices/${b.dataset.id}`, { action: b.dataset.eas }); toast('✓'); loadMailEas(); } catch (e) { toast(e.message, true); }
     });
 }
+
+// 🛡️ 2.79: Formulare ohne onsubmit= – data-submit="mailFormSubmit" mit dem Namen der Funktion, die danach neu zeichnet
+function mailFormSubmit(form, after) { return saveMailForm(form, typeof window[after] === 'function' ? window[after] : null); }

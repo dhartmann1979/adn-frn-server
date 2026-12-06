@@ -34,7 +34,43 @@ N8_API_DOCS=1 ./venv/bin/python -m frnadn
 
 Der Header `server: uvicorn` wird **nicht** mehr gesendet.
 
-`'unsafe-inline'` ist für Skripte noch erlaubt, weil die Seiten Klick-Handler direkt im HTML haben. Deshalb ist das Escapen (nächster Abschnitt) die eigentliche Schutzschicht gegen XSS; die CSP sorgt dafür, dass ein Angreifer keine **fremden** Skripte nachladen und keine Daten an fremde Server schicken kann.
+**Seit 2.79 gilt für Skripte `script-src 'self'` – ohne `'unsafe-inline'`.** Der Browser führt nur noch Skripte aus, die als
+Datei vom eigenen Server kommen. Ein eingeschleuster `<script>`-Block oder ein `onclick="…"` in einem Text (Rufzeichen, Chat,
+Mail, News) läuft nicht, selbst wenn das Escapen irgendwo eine Lücke hätte.
+
+So funktioniert es ohne Inline-Code:
+
+- Die Seiten (`index.html`, `portal.html`, `n8m.html`) haben keine `<script>`-Blöcke mehr; der Start steht in `index-boot.js`,
+  `portal-boot.js` und `n8m-boot.js`.
+- Statt `onclick="fn(1,'x')"` steht im Markup `data-click="fn"` und die Argumente als JSON in `data-args` (geschrieben mit
+  `ACT(…)`, das alle Sonderzeichen maskiert). Ebenso `data-change`, `data-input`, `data-submit`, `data-enter`, `data-toggle`.
+  `static/act.js` verteilt die Ereignisse an die globalen Funktionen. Platzhalter: `"@this"` (das Element), `"@event"`,
+  `"@value"`, `"@checked"`, `"@form"` (sein Formular).
+- `data-stop` ersetzt `event.stopPropagation()`; `data-err="remove"` / `data-err="src"` (+ `data-src`) ersetzen `onerror=` an Bildern.
+- `n8_security.py` bleibt in allen N8-Systemen gleich; die strengere Regel gibt `app.py` mit `csp=` weiter.
+- Styles dürfen weiter inline sein (`style-src 'unsafe-inline'`) – darüber lässt sich kein Code ausführen.
+
+Der Test `tests/test_hardening_279.py` prüft, dass keine Seite und kein Skript wieder Inline-Handler bekommt und dass jeder Name in
+`data-click` & Co. eine globale Funktion ist.
+
+### 🔌 Live-Verbindung (WebSocket) nur von der eigenen Seite (seit 2.79)
+
+- Der Browser schickt beim Aufbau von `/ws` immer den Header `Origin`. Passt er nicht zum `Host` der Anfrage, schließt der Server
+  sofort mit **Code 4403** – eine fremde Webseite kann die Anmeldung eines Besuchers nicht für die Live-Daten benutzen
+  (*Cross-Site WebSocket Hijacking*). Verbindungen ganz ohne `Origin` (kein Browser) gelten als nicht angemeldet.
+- Schaltet ein Admin die **öffentliche Ansicht** (`dashboard.public`) aus, werden alle Live-Verbindungen ohne Anmeldung sofort
+  getrennt (Code 4401) – nicht erst beim nächsten Neuladen.
+- Jede Live-Meldung wird nur **einmal** in JSON verwandelt und an alle Browser **gleichzeitig** geschickt. Wer sie nicht innerhalb
+  von **5 Sekunden** abnimmt (hängendes Handy, schlechtes WLAN), wird getrennt und bremst die anderen nicht mehr.
+
+### 📦 Größe von Anfragen (seit 2.79)
+
+- N8 Guard lässt im Normalfall nur noch **8 MB** je Anfrage durch (bisher 64 MB). Größer dürfen nur: Mail (`/api/mail/…`, `/dav`,
+  ActiveSync, EWS) 64 MB, MCP 16 MB, Dateien im Download-Center 64 MB und das Hochladen einer Sicherung (bis 4 GB, wird direkt
+  auf die Platte geschrieben). Die Pfade gelten ohne Rücksicht auf Groß-/Kleinschreibung (N8 Guard 1.2.1).
+- JSON wird beim Lesen gezählt und bei **4 MB** abgeschnitten (`413`), für Mail bei 64 MB – ein riesiger Text liegt nie ganz im Speicher.
+- Der Portal-Feed (`POST /api/n8/feed/push`) nimmt höchstens **256 KB** an und entschlüsselt (scrypt, 64 MB Speicher) immer nur
+  **eine** Meldung gleichzeitig – viele gefälschte Meldungen können den Server nicht mehr auslasten.
 
 ### Daten aus dem FRN-Netz
 
@@ -262,7 +298,7 @@ Seit dem Sicherheits-Update im November 2026 läuft in allen N8-Systemen derselb
 | Seitenaufrufe | 600 pro Minute | `429` |
 | Anmelde-Versuche (POST an Login/Setup) | 30 pro Minute | `429` |
 | WebSocket-Verbindungen | 60 neue pro Minute, höchstens 24 gleichzeitig | Verbindung wird abgelehnt |
-| Größe einer Anfrage | 64 MB – auch ohne `Content-Length` (`Transfer-Encoding: chunked`): die Daten werden beim Empfang gezählt und bei 64 MB abgeschnitten (seit 2.44, N8 Guard 1.1) | `413 Payload Too Large` |
+| Größe einer Anfrage | 8 MB (seit 2.79; vorher 64 MB), größer nur für die oben genannten Pfade – auch ohne `Content-Length` (`Transfer-Encoding: chunked`): die Daten werden beim Empfang gezählt und an der Grenze abgeschnitten (seit 2.44, N8 Guard 1.1) | `413 Payload Too Large` |
 
 Dazu kommt die **Login-Sperre**: 5 Fehlversuche für denselben Benutzernamen oder 10 Fehlversuche von derselben IP innerhalb von
 15 Minuten sperren für 15 Minuten (`429`, mit Hinweis in der Anmeldemaske). Eine erfolgreiche Anmeldung setzt den Zähler zurück.

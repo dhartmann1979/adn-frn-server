@@ -471,11 +471,11 @@ async function wmShareDialog(kind, ref, title) {
                     ${d.rights.map(r => `<td class="c"><input type="checkbox" data-r="${r}" ${g.rights.includes(r) ? 'checked' : ''} aria-label="${esc(wmT(WM_RIGHT[r]))}"></td>`).join('')}
                     <td><button class="btn small danger" data-del title="${esc(wmT('Remove'))}">🗑</button></td></tr>`).join('')}</tbody></table>`
                 : `<div class="dim">${esc(wmT(kind === 'cal' ? 'Nobody else sees this calendar yet.' : 'Nobody else has access to this mailbox yet.'))}</div>`}</div>
-            <form class="wm-padd" onsubmit="event.preventDefault()"><select id="wpWho">${cands.map(c => `<option value="${esc(c.grantee)}">${esc(c.label)}${c.address ? ' · ' + esc(c.address) : ''}</option>`).join('')}</select>
+            <form class="wm-padd" data-submit=""><select id="wpWho">${cands.map(c => `<option value="${esc(c.grantee)}">${esc(c.label)}${c.address ? ' · ' + esc(c.address) : ''}</option>`).join('')}</select>
                 <select id="wpLvl">${d.presets.map(p => `<option value="${p.id}">${esc(wmT(p.label))}</option>`).join('')}</select><button class="btn primary" id="wpAdd" ${cands.length ? '' : 'disabled'}>＋ ${esc(wmT('Add'))}</button></form>
             <div class="dim wm-phelp">${esc(wmT(kind === 'cal' ? 'Reviewer: sees the appointments · Editor: also creates, changes and deletes · Owner: also gives permissions. CalDAV programs show shared calendars under their own address.'
                 : 'Reviewer: reads · Author: also marks and files · Editor: also deletes · Full access: also gives permissions. „Send as“ and „Send on behalf“ let someone write from this address.'))}</div>
-            <div class="actions"><span class="grow"></span><button class="btn primary" onclick="closeModal()">${esc(wmT('Done'))}</button></div>`, false, true);
+            <div class="actions"><span class="grow"></span><button class="btn primary" data-click="closeModal">${esc(wmT('Done'))}</button></div>`, false, true);
         const save = async (grantee, rights) => {
             try { const r = await api('POST', '/api/mail/shares', { kind, ref, grantee, rights }); d.grants = r.grants; toast('🔑 ' + wmT(r.message)); draw(); }
             catch (e) { toast(e.message, true); draw(); }
@@ -530,7 +530,7 @@ async function wmCompose(kind, preset) {
     const want = preset.from || (WM.box && sendOpts.some(o => o.address === WM.box) ? WM.box : WM.me.address);
     const MODE = { as: 'Send as', behalf: 'on behalf of' };
     modal(`<h3>✏️ ${esc(wmT(kind === 'fwd' ? 'Forward' : kind ? 'Reply' : 'New message'))}</h3>
-        <form id="wmForm" class="wm-compose" onsubmit="event.preventDefault()">
+        <form id="wmForm" class="wm-compose" data-submit="">
             <div class="row"><label for="wcFrom">${esc(wmT('From'))}</label><select id="wcFrom" translate="no">${sendOpts.map(o => `<option value="${esc(o.address)}" ${o.address === want ? 'selected' : ''}>${esc(o.mode === 'behalf' ? WM.me.name + ' – ' + wmT('on behalf of') + ' ' + o.name : o.name)} &lt;${esc(o.address)}&gt;${o.mode === 'as' ? ' · ' + esc(wmT(MODE.as)) : ''}</option>`).join('')}</select></div>
             <div class="row"><label for="wcTo">${esc(wmT('To'))}</label><input type="text" id="wcTo" value="${esc(to)}" placeholder="name@example.org, …" translate="no" autocomplete="off"></div>
             <div class="row"><label for="wcCc">Cc</label><input type="text" id="wcCc" value="${esc(cc)}" translate="no" autocomplete="off"></div>
@@ -540,7 +540,7 @@ async function wmCompose(kind, preset) {
             <div class="wm-catts" id="wcAtts"></div>
             <div class="actions"><label class="btn">📎 ${esc(wmT('Attach'))}<input type="file" id="wcFile" multiple hidden></label>
                 <label class="wm-sigsel">✍️ <select id="wcSig">${wmSigOptions(defSig)}</select></label>${WM.sigs.force ? `<span class="dim" title="${esc(wmT('Added by the server'))}">🏢 ${esc(wmT('+ server signature'))}</span>` : ''}<span class="grow"></span>
-                <button type="button" class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button type="button" class="btn primary" id="wcSend">📤 ${esc(wmT('Send'))}</button></div>
+                <button type="button" class="btn" data-click="closeModal">${esc(wmT('Cancel'))}</button><button type="button" class="btn primary" id="wcSend">📤 ${esc(wmT('Send'))}</button></div>
         </form>`, false, true);
     const ed = N8Editor.create($('wcEd'), {
         html: body, minHeight: 280, placeholder: wmT('Your message …'),
@@ -605,7 +605,7 @@ async function wmSigManager() {
                     <label class="switch-row"><label class="switch"><input type="checkbox" id="sgRepDef" ${cur.def_reply ? 'checked' : ''}><span></span></label> ${esc(wmT('Default for replies and forwards'))}</label></div>
                 <div class="actions">${cur.id ? `<button class="btn danger" id="sgDel">🗑</button>` : ''}<span class="grow"></span>${WM.sigs.server ? `<button class="btn" id="sgFromSrv">🏢 ${esc(wmT('Start from the server signature'))}</button>` : ''}<button class="btn primary" id="sgSave">💾 ${esc(wmT('Save'))}</button></div>`
                 : `<div class="dim" style="padding:20px">${esc(wmT('Choose a signature or create a new one. Signatures are kept on the server – they are the same on every device.'))}</div>`}</div></div>
-            <div class="actions"><button class="btn" onclick="closeModal()">${esc(wmT('Close'))}</button></div>`, false, true);
+            <div class="actions"><button class="btn" data-click="closeModal">${esc(wmT('Close'))}</button></div>`, false, true);
         document.querySelectorAll('.wm-sigi').forEach(b => b.onclick = () => { cur = L.find(x => x.id === +b.dataset.id); draw(); });
         $('sgNew').onclick = () => { cur = { name: '', html: '', def_new: !L.length, def_reply: !L.length }; draw(); };
         if (!cur) return;
@@ -649,7 +649,7 @@ async function wmOof() {
             <select id="oofMode"><option value="0">${esc(wmT('No automatic replies outside'))}</option><option value="1">${esc(wmT('Only to my contacts'))}</option><option value="2">${esc(wmT('To everybody outside'))}</option></select>
             <textarea id="oofExt" rows="5" maxlength="4000" placeholder="${esc(wmT('Reply to everybody else'))}">${esc(o.external || '')}</textarea>
         </div>
-        <div class="actions"><button class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button class="btn primary" id="oofSave">💾 ${esc(wmT('Save'))}</button></div>`, false, true);
+        <div class="actions"><button class="btn" data-click="closeModal">${esc(wmT('Cancel'))}</button><button class="btn primary" id="oofSave">💾 ${esc(wmT('Save'))}</button></div>`, false, true);
     $('oofMode').value = String(o.external_mode);
     const sync = () => { const st = document.querySelector('input[name=oofSt]:checked').value;
         document.querySelector('.wm-oof-span').classList.toggle('off', st !== '2'); $('oofExt').disabled = $('oofMode').value === '0'; };
@@ -705,7 +705,7 @@ async function wmRules() {
                     <label class="switch-row"><label class="switch"><input type="checkbox" id="rlStop" ${r.stop ? 'checked' : ''}><span></span></label> ${esc(wmT('Stop processing more rules'))}</label></div>
                 <div class="actions"><button class="btn danger" id="rlDel">🗑</button><button class="btn" id="rlUp" ${cur ? '' : 'disabled'}>⬆️</button><button class="btn" id="rlDown" ${cur < L.length - 1 ? '' : 'disabled'}>⬇️</button></div>`
                 : `<div class="dim" style="padding:20px">${esc(wmT('No rules yet – „New rule“ creates one.'))}</div>`}</div></div>
-            <div class="actions"><button class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button class="btn primary" id="rlSave">💾 ${esc(wmT('Save'))}</button></div>`, false, true);
+            <div class="actions"><button class="btn" data-click="closeModal">${esc(wmT('Cancel'))}</button><button class="btn primary" id="rlSave">💾 ${esc(wmT('Save'))}</button></div>`, false, true);
         document.querySelectorAll('.wm-rules .wm-sigi').forEach(b => b.onclick = () => { read(); cur = +b.dataset.i; draw(); });
         $('rlNew').onclick = () => { read(); L.push({ name: wmT('New rule'), enabled: true, match: 'all', stop: false, conditions: [{ field: 'from', op: 'contains', value: '' }], actions: [{ type: 'move', arg: folders.find(n => n !== 'INBOX') || 'INBOX' }] }); cur = L.length - 1; draw(); };
         $('rlSave').onclick = async () => { read();
@@ -771,7 +771,7 @@ async function wmDevices() {
             <td class="dim">${esc(wmT('last seen'))} ${esc(new Date(x.last_seen * 1000).toLocaleString(N8Kit.locale()))}${x.blocked ? ' · ⛔ ' + esc(wmT('blocked')) : ''}</td>
             <td><button class="btn small danger" data-devrm="${x.id}" title="${esc(wmT('Remove'))}">🗑</button></td></tr>`).join('')}</tbody></table>`
         : `<div class="dim">${esc(wmT('No device yet.'))}</div>`}
-        <div class="actions"><span class="grow"></span><button class="btn primary" onclick="closeModal()">${esc(wmT('Close'))}</button></div>`, false, true);
+        <div class="actions"><span class="grow"></span><button class="btn primary" data-click="closeModal">${esc(wmT('Close'))}</button></div>`, false, true);
     document.querySelectorAll('[data-devrm]').forEach(b => b.onclick = async () => {
         if (!confirm(wmT('Remove this device? It sets itself up again at its next sync – change your password if it was lost.'))) return;
         try { await api('DELETE', `/api/mail/devices/${b.dataset.devrm}`); closeModal(); wmDevices(); } catch (e) { toast(e.message, true); }

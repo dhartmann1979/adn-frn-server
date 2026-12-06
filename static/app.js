@@ -80,7 +80,7 @@ function avatar(call, cls, sw) {
     if (sw && SW_STYLE[sw]) {
         const own = S.clientLogos && S.clientLogos[sw];
         const src = own ? `/client-logos/${sw}?v=${own}` : swSvg(sw);
-        return `<span class="avatar sw ${cls || ''}" title="${esc(SW_LABEL[sw] || sw)}"><img src="${src}" alt="${esc(SW_LABEL[sw] || sw)}" onerror="this.src='${swSvg(sw)}'"></span>`;
+        return `<span class="avatar sw ${cls || ''}" title="${esc(SW_LABEL[sw] || sw)}"><img src="${src}" alt="${esc(SW_LABEL[sw] || sw)}" data-err="src" data-src="${swSvg(sw)}"></span>`;
     }
     return `<span class="avatar ${cls || ''}" style="background:${avatarColor(call)}">${initials(call)}</span>`;
 }
@@ -126,8 +126,8 @@ async function renderClientLogoAdmin() {
         <div class="cl-grid">${d.kinds.map(k => `<div class="cl-item">
             <span class="avatar sw"><img src="${k.own ? `/client-logos/${k.key}?v=${k.own}` : swSvg(k.key)}" alt=""></span>
             <div class="cl-txt"><b>${esc(k.label)}</b><small>${k.own ? 'own image' : 'built-in'}</small></div>
-            <label class="btn small">⬆️<input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.ico" onchange="uploadClientLogo('${k.key}', this)"></label>
-            ${k.own ? `<button class="btn small" title="Back to the built-in picture" onclick="deleteClientLogo('${k.key}')">↺</button>` : ''}</div>`).join('')}</div>`;
+            <label class="btn small">⬆️<input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.ico" data-change="uploadClientLogo" ${ACT(String(k.key), '@this')}></label>
+            ${k.own ? `<button class="btn small" title="Back to the built-in picture" data-click="deleteClientLogo" ${ACT(String(k.key))}>↺</button>` : ''}</div>`).join('')}</div>`;
 }
 async function uploadClientLogo(key, input) {
     const f = input.files && input.files[0]; if (!f) return;
@@ -316,7 +316,7 @@ async function openFrnPassword(which) {
         <p class="dim" style="margin:0 0 4px">The SystemManager e-mails a password for a new FRN account.</p>
         <p class="dim" style="margin:0 0 4px">Afterwards enter e-mail and password above under SystemManager and save. For a second server use a different name (e.g. “Server Test”) – callsign and name together must be new.</p>
         <p class="dim mono" style="margin:0 0 10px;font-size:12px">${esc(d.host)}:10025</p>
-        <form onsubmit="event.preventDefault(); sendFrnPassword(this)">
+        <form data-submit="sendFrnPassword" data-args="[&quot;@this&quot;]">
             <div class="row"><label>Callsign</label><input name="callsign" value="${esc(d.callsign)}" required></div>
             <div class="row"><label>Name</label><input name="name" value="${esc(d.name)}" required></div>
             <div class="row"><label>E-mail (the password is sent there)</label><input type="email" name="email" value="${esc(d.email)}" required></div>
@@ -325,7 +325,7 @@ async function openFrnPassword(which) {
             <div class="row"><label>Country</label><input name="country" value="${esc(d.country)}" required></div>
             <div class="row"><label>City - part</label><input name="city" value="${esc(d.city)}" placeholder="Minden - JO42" required></div>
             <div class="err" id="frnPwErr"></div><div class="notice-box" id="frnPwOk" style="display:none"></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">Close</button><button class="btn primary">📧 Request password</button></div>
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">Close</button><button class="btn primary">📧 Request password</button></div>
         </form>`, false, true);
 }
 async function sendFrnPassword(f) {
@@ -362,13 +362,13 @@ function afterLogin(user) {
 async function logout() { await api('POST', '/api/auth/logout', {}); location.hash = ''; location.reload(); }
 function openAccount() {
     modal(`<h2>🔑 My account</h2>
-        <form onsubmit="event.preventDefault(); saveAccount(this)">
+        <form data-submit="saveAccount" data-args="[&quot;@this&quot;]">
             <div class="row"><label>Username</label><input type="text" name="username" value="${esc(S.me.username)}" autocomplete="username"></div>
             <div class="row"><label>Current password</label><input type="password" name="old" required autocomplete="current-password"></div>
             <div class="row"><label>New password (min. 10)</label><input type="password" name="new" required minlength="10" autocomplete="new-password"></div>
             <div class="row"><label>Repeat</label><input type="password" name="rep" required minlength="10" autocomplete="new-password"></div>
             <div class="err" id="accErr"></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">Save</button></div>
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">Cancel</button><button class="btn primary">Save</button></div>
         </form>`);
 }
 async function saveAccount(f) {
@@ -565,7 +565,7 @@ function renderLHFilter() {
     if (S.lhRoom !== 'all' && !names.includes(S.lhRoom)) S.lhRoom = 'all';
     $('lhFilter').innerHTML = [['all', 'All'], ...names.slice(0, 5).map(n => [n, n])].map(([v, l]) => `<button data-v="${esc(v)}" class="${S.lhRoom === v ? 'active' : ''}">${esc(l)}</button>`).join('');
 }
-$('lhFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.lhRoom = b.dataset.v; renderLHFilter(); renderLH(); });
+$('lhFilter').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; S.lhRoom = b.dataset.v; renderLHFilter(); renderLH(); });
 // Last heard: compact rows like the DMR dashboard – desktop one line, phone two short lines.
 // The first 8 (phone 5) entries are shown, "Show all" shows the rest.
 function renderLH(newId) {
@@ -581,7 +581,7 @@ function renderLH(newId) {
     if (!S.lhAll) rows = rows.slice(0, limit);
     $('lhBody').innerHTML = rows.map(e => `<div class="lh-row ${e.id === newId ? 'new' : ''}" role="listitem">
         <span class="lh-c lh-time">${fmtTime(e.ts)}</span>
-        <span class="lh-c lh-st">${e.callsign ? `<span class="who station-link" onclick="openStation('${esc(e.callsign)}')">${avatar(e.callsign, 'sm', e.sw)}<span class="lh-who"><span class="lh-l1"><b>${esc(e.callsign)}</b>${flag(e.country)}</span><small>${esc(e.name || place(e))}</small></span></span>` : '<span class="dim">unknown station</span>'}</span>
+        <span class="lh-c lh-st">${e.callsign ? `<span class="who station-link" data-click="openStation" ${ACT(e.callsign)}>${avatar(e.callsign, 'sm', e.sw)}<span class="lh-who"><span class="lh-l1"><b>${esc(e.callsign)}</b>${flag(e.country)}</span><small>${esc(e.name || place(e))}</small></span></span>` : '<span class="dim">unknown station</span>'}</span>
         <span class="lh-c lh-room"><span class="pill tg">${esc(e.room)}</span></span>
         <span class="lh-c lh-dur">${fmtDur(e.duration)}</span>
         <span class="lh-c lh-band">${bandHtml(e)}</span></div>`).join('');
@@ -589,7 +589,7 @@ function renderLH(newId) {
 function renderFeed(flash) {
     const v = (S.live && S.live.visits) || [];
     $('feed').innerHTML = v.length ? v.slice(0, 40).map((e, i) => `<div class="ev ${flash && i === 0 ? 'new' : ''}"><span class="t">${fmtTime(e.ts).slice(0, 5)}</span>
-        <span>${e.action === 'login' ? '🟢' : '⚪'}</span><span style="min-width:0;flex:1"><b class="station-link" onclick="openStation('${esc(e.callsign)}')">${esc(e.callsign)}</b>
+        <span>${e.action === 'login' ? '🟢' : '⚪'}</span><span style="min-width:0;flex:1"><b class="station-link" data-click="openStation" ${ACT(e.callsign)}>${esc(e.callsign)}</b>
         <span class="dim">${e.action === 'login' ? 'joined' : 'left'}</span> ${esc(e.room)}</span></div>`).join('') : '<div class="empty">No logins yet.</div>';
 }
 async function loadToday() {
@@ -619,7 +619,7 @@ async function openStation(call) {
             ${rolePill(d.online.length ? d.online[0] : s)}
             ${(() => { const live = d.online.find(o => o.app); const a = live ? live.app : s.app;
                 return a ? `<span class="pill n8-pill"><img class="n8c-badge" src="/static/n8logos/n8-client-badge.png" alt="">${esc(n8Text(a))}${!live && s.app_ts ? ` <span class="dim">· ${ago(s.app_ts)}</span>` : ''}</span>` : ''; })()}</div></div>
-            <button class="btn small" style="margin-left:auto;align-self:flex-start" onclick="closeModal()">✕</button></div>
+            <button class="btn small" style="margin-left:auto;align-self:flex-start" data-click="closeModal">✕</button></div>
         <div class="kpis" style="margin:14px 0 10px">
             <div class="kpi"><div class="k">🎙️ Talks (30 d)</div><div class="v">${d.talks_30d}</div></div>
             <div class="kpi"><div class="k">⏱️ Airtime (30 d)</div><div class="v">${fmtDur(d.duration_30d, true)}</div></div>
@@ -672,7 +672,7 @@ async function stationServers(call, onHere) {
         bar.innerHTML = `<span class="dim st-srv-l">Server</span>${b('master', '👑', 'MAIN')}${b('backup', '🛟', 'BACKUP')}
             <span class="dim st-srv-t">${on === 'master' ? '<span>connected to the MAIN</span>' : on === 'backup' ? '<span class="cl-warn">connected to the BACKUP – belongs on the MAIN</span>'
                 : w && w.error ? `<span class="cl-bad">${esc(w.error)}</span>` : onHere ? '' : '<span>not connected</span>'}</span>
-            ${isAdmin() && on === 'backup' && !(w && w.maintenance) ? '<button type="button" class="btn small danger st-srv-f" onclick="stationForceMain(this)">🧲 Force to the MAIN</button>' : ''}`;
+            ${isAdmin() && on === 'backup' && !(w && w.maintenance) ? '<button type="button" class="btn small danger st-srv-f" data-click="stationForceMain" data-args="[&quot;@this&quot;]">🧲 Force to the MAIN</button>' : ''}`;
     };
     draw(onHere ? cl.role : null, null);
     const head = m.querySelector('.st-head'); head ? head.after(bar) : m.appendChild(bar);
@@ -838,7 +838,7 @@ function renderStatTables(d) {
     $('stRoomTable').innerHTML = d.rooms.length ? d.rooms.map(r => `<tr><td><b>${esc(r.name)}</b></td><td class="num">${num(r.talks)}</td><td class="num">${fmtDur(r.duration, true)}</td>
         <td class="num hide-sm">${r.stations}</td><td class="hide-sm"><span class="share"><span class="bar"><div style="width:${r.share / maxS * 100}%;background:${roomColor(r.name)}"></div></span>${Math.round(r.share * 100)} %</span></td></tr>`).join('')
         : '<tr><td colspan="5" class="empty">–</td></tr>';
-    $('stStTable').innerHTML = d.stations.length ? d.stations.slice(0, 15).map(s => `<tr><td><span class="who station-link" onclick="openStation('${esc(s.callsign)}')">${avatar(s.callsign, 'sm')}<span><b>${esc(s.callsign)}</b> ${flag(s.country)}<small>${esc(s.name || '')}</small></span></span></td>
+    $('stStTable').innerHTML = d.stations.length ? d.stations.slice(0, 15).map(s => `<tr><td><span class="who station-link" data-click="openStation" ${ACT(s.callsign)}>${avatar(s.callsign, 'sm')}<span><b>${esc(s.callsign)}</b> ${flag(s.country)}<small>${esc(s.name || '')}</small></span></span></td>
         <td class="num">${num(s.talks)}</td><td class="num">${fmtDur(s.duration, true)}</td><td class="hide-sm">${esc(s.room)}</td></tr>`).join('')
         : '<tr><td colspan="4" class="empty">–</td></tr>';
 }
@@ -865,7 +865,7 @@ function renderDirectory() {
     if (DIR.filter === 'talked') rows = rows.filter(r => r.talks > 0).sort((a, b) => b.duration - a.duration);
     if (q) rows = rows.filter(r => [r.callsign, r.name, r.city, r.country].some(x => (x || '').toLowerCase().includes(q)));
     $('dirCount').textContent = num(rows.length);
-    $('dirBody').innerHTML = rows.slice(0, DIR.limit).map(r => `<tr><td><span class="who station-link" onclick="openStation('${esc(r.callsign)}')">${avatar(r.callsign, 'sm', r.sw)}<span><b>${roleBadge(r)}${esc(r.callsign)}${n8Badge(r)}</b><small>${esc(r.name)}</small></span></span></td>
+    $('dirBody').innerHTML = rows.slice(0, DIR.limit).map(r => `<tr><td><span class="who station-link" data-click="openStation" ${ACT(r.callsign)}>${avatar(r.callsign, 'sm', r.sw)}<span><b>${roleBadge(r)}${esc(r.callsign)}${n8Badge(r)}</b><small>${esc(r.name)}</small></span></span></td>
         <td class="hide-sm">${flag(r.country)} ${esc(place(r))}</td><td class="hide-sm">${bandHtml(r)}</td>
         <td class="num">${r.talks || '<span class="dim">–</span>'}</td><td class="num hide-sm">${r.talks ? fmtDur(r.duration, true) : ''}</td>
         <td>${online.has(r.callsign) ? `<span class="pill ok">🟢 ${esc(online.get(r.callsign))}</span>` : `${ago(r.last_ts)}${r.last_net ? ` <span class="dim">· ${esc(r.last_net)}</span>` : ''}`}</td></tr>`).join('')
@@ -890,13 +890,13 @@ async function loadChatCompose() {
     const cur = S.chat.room !== 'all' && d.rooms.includes(S.chat.room) ? S.chat.room : (S.chat.to || d.rooms.find(r => !/^test$/i.test(r)) || d.rooms[0] || '');
     const cl = d.clean || {}, plan = { daily: 'every day', weekly: 'every week', monthly: 'every month' }[cl.mode];
     const ready = d.enabled && d.configured;
-    el.innerHTML = `<form class="chat-form" id="chatForm" onsubmit="event.preventDefault(); sendChat()">
+    el.innerHTML = `<form class="chat-form" id="chatForm" data-submit="sendChat">
         <select id="chatRoom" title="Room">${d.rooms.map(r => `<option ${r === cur ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
         <input type="text" id="chatText" maxlength="400" autocomplete="off" placeholder="${esc(ready ? 'Message to everybody in the room …' : 'Set up first: Settings → 💬 Room chat')}" ${ready ? '' : 'disabled'} translate="no">
         <button class="btn primary" id="chatSendBtn" ${ready ? '' : 'disabled'}>📤 <span>Send</span></button>
-        <button type="button" class="btn" onclick="clearChat()" title="Clean up">🧹 <span>Clean up</span></button></form>
+        <button type="button" class="btn" data-click="clearChat" title="Clean up">🧹 <span>Clean up</span></button></form>
         <div class="chat-info dim">${ready ? `✍️ <span>You write as</span> <b translate="no">${esc((d.callsign || '').toUpperCase())}</b>${d.sign ? ` <span>with</span> <code translate="no">[${esc(S.me.username)}]</code>` : ''}${connInfo(d)}`
-            : `⚙️ <span>Writing needs an FRN account of its own</span> – <a href="#" onclick="showTab('admin','settings:chat');return false">Settings → 💬 Room chat</a>`}
+            : `⚙️ <span>Writing needs an FRN account of its own</span> – <a href="#" data-click="showTab" data-args="[&quot;admin&quot;, &quot;settings:chat&quot;]">Settings → 💬 Room chat</a>`}
             · 🧹 ${plan ? `<span>Clean-up</span> <span>${esc(plan)}</span> – <span>next</span> ${esc(fmtDate(cl.next))}` : `<span>Messages are kept</span> ${esc(cl.days)} <span>days</span>`}
             · ${num(d.count)} <span>messages</span></div>`;
     $('chatRoom').onchange = e => { S.chat.to = e.target.value; };
@@ -925,7 +925,7 @@ function renderChat() {
     const names = [...new Set(S.chat.entries.map(e => e.net || e.room))];
     $('chatFilter').innerHTML = [['all', 'All'], ...names.slice(0, 6).map(n => [n, n])].map(([v, l]) => `<button data-v="${esc(v)}" class="${S.chat.room === v ? 'active' : ''}">${esc(l)}</button>`).join('');
     const rows = S.chat.entries.filter(e => S.chat.room === 'all' || (e.net || e.room) === S.chat.room);
-    $('chatList').innerHTML = rows.length ? rows.map(e => `<div class="msg">${avatar(e.callsign || '?', 'sm')}<div class="bubble"><div class="h"><b>${esc(e.callsign || 'unknown')}</b> · ${esc(e.net || e.room)} · ${fmtDate(e.ts)}${e.private ? ' · 🔒 private' : ''}${isAdmin() && e.id ? ` <button class="msg-del" title="Delete" onclick="delChat(${+e.id})">✕</button>` : ''}</div>
+    $('chatList').innerHTML = rows.length ? rows.map(e => `<div class="msg">${avatar(e.callsign || '?', 'sm')}<div class="bubble"><div class="h"><b>${esc(e.callsign || 'unknown')}</b> · ${esc(e.net || e.room)} · ${fmtDate(e.ts)}${e.private ? ' · 🔒 private' : ''}${isAdmin() && e.id ? ` <button class="msg-del" title="Delete" data-click="delChat" ${ACT(+e.id)}>✕</button>` : ''}</div>
         <div class="txt">${esc(e.text)}</div></div></div>`).join('') : '<div class="empty">No messages yet.</div>';
 }
 $('chatFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.chat.room = b.dataset.v; renderChat(); });
@@ -1029,9 +1029,9 @@ function serverBox(st, jar) {
         <span class="dim">${ok ? `port ${esc(st.listen.join(', '))} · ${st.clients} stations · since ${fmtDate(st.started)}` : svc === 'active' ? 'starting …' : `service ${esc(svc)}`}
             · ${esc(st.version || (jar ? jar.version + ' (' + jar.build + ')' : 'version unknown'))}</span>
         <span style="flex:1"></span>
-        ${svc === 'active' ? `<button class="btn small" onclick="serverCtl('stop', this)">⏹ Stop</button>` : `<button class="btn small" onclick="serverCtl('start', this)">▶ Start</button>`}
-        <button class="btn small primary" onclick="serverCtl('restart', this)">🔄 Restart</button></div>
-        ${st.error ? `<div class="notice-box" style="margin-top:10px">⚠️ ${esc(st.error)}<div style="margin-top:6px">📋 <span>The reason is in the public FRN error log:</span> <a href="#" onclick="event.preventDefault(); showAdmin('logs')">Logs → FRN error log</a> · <a href="http://log.freeradionetwork.de:60080/error_log.php" target="_blank" rel="noopener">open the complete log ↗</a></div></div>` : ''}`;
+        ${svc === 'active' ? `<button class="btn small" data-click="serverCtl" data-args="[&quot;stop&quot;, &quot;@this&quot;]">⏹ Stop</button>` : `<button class="btn small" data-click="serverCtl" data-args="[&quot;start&quot;, &quot;@this&quot;]">▶ Start</button>`}
+        <button class="btn small primary" data-click="serverCtl" data-args="[&quot;restart&quot;, &quot;@this&quot;]">🔄 Restart</button></div>
+        ${st.error ? `<div class="notice-box" style="margin-top:10px">⚠️ ${esc(st.error)}<div style="margin-top:6px">📋 <span>The reason is in the public FRN error log:</span> <a href="#" data-click="showAdmin" data-args="[&quot;logs&quot;]">Logs → FRN error log</a> · <a href="http://log.freeradionetwork.de:60080/error_log.php" target="_blank" rel="noopener">open the complete log ↗</a></div></div>` : ''}`;
 }
 function fieldHtml(f) {
     const lbl = `<label for="f_${f.key}">${esc(f.label)}</label>`;
@@ -1040,7 +1040,7 @@ function fieldHtml(f) {
     if (f.kind === 'bool') input = `<label class="switch"><input type="checkbox" id="f_${f.key}" name="${f.key}" ${f.value ? 'checked' : ''}><span></span></label>`;
     else if (f.kind === 'choice') input = `<select id="f_${f.key}" name="${f.key}">${f.choices.map(c => `<option value="${esc(c[0])}" ${String(c[0]) === String(f.value ?? '') ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select>`;
     else if (f.kind === 'longtext') return `<div class="row wide">${lbl}<textarea id="f_${f.key}" name="${f.key}" spellcheck="false" style="min-height:70px">${esc(f.value)}</textarea>${help}</div>`;
-    else if (f.kind === 'password') input = `<div class="pw-wrap"><input type="password" id="f_${f.key}" name="${f.key}" value="${esc(f.value)}" autocomplete="new-password"><button type="button" class="btn small" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password';if(i.value==='••••••••')i.value=''">👁</button></div>`;
+    else if (f.kind === 'password') input = `<div class="pw-wrap"><input type="password" id="f_${f.key}" name="${f.key}" value="${esc(f.value)}" autocomplete="new-password"><button type="button" class="btn small" data-click="pwEyeClear" data-args="[&quot;@this&quot;]">👁</button></div>`;
     else if (f.kind === 'int' && f.choices && f.choices.length) {     // presets, a value set by hand stays selectable
         const opts = f.choices.some(c => String(c[0]) === String(f.value)) ? f.choices : [[f.value, `${f.value} (custom)`], ...f.choices];
         input = `<select id="f_${f.key}" name="${f.key}">${opts.map(c => `<option value="${esc(c[0])}" ${String(c[0]) === String(f.value ?? '') ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select>`;
@@ -1057,18 +1057,18 @@ async function loadSettings() {
     S.admin.sections = d.sections.filter(x => x.id !== 'https');      // HTTPS steht nur unter 🌐 Netz, Ports & Domains
     setRestart(d.restart_needed);
     $('admin-settings').innerHTML = `<div class="tile" id="setServerTile" style="margin-bottom:14px">${serverBox(d.server, d.jar)}
-        <div class="actions" style="justify-content:flex-start;margin-top:10px"><button class="btn small" onclick="checkUpdate(this)">⬆️ Check for update</button>
-            <button class="btn small" onclick="showProps()">🧾 Show server.properties</button><span class="dim" id="javaUpdInfo" style="font-size:12.5px"></span></div></div>
+        <div class="actions" style="justify-content:flex-start;margin-top:10px"><button class="btn small" data-click="checkUpdate" data-args="[&quot;@this&quot;]">⬆️ Check for update</button>
+            <button class="btn small" data-click="showProps">🧾 Show server.properties</button><span class="dim" id="javaUpdInfo" style="font-size:12.5px"></span></div></div>
         <div class="tiles">${S.admin.sections.map(sec => `
-        <form class="tile" data-sec="${sec.id}" onsubmit="event.preventDefault(); saveSettings(this)"><h3>${esc(sec.title)}</h3><div class="subt">${esc(sec.subtitle)}</div>
-            ${sec.id === 'sysman' ? '<div class="notice-box">🌐 Registered at the SystemManager the server is listed in the FRN system and checks the logins there. The SystemManager tests that address and port are reachable from the internet – set up port forwarding first.</div><div class="notice-box">🔑 Every FRN server needs its own FRN account – the same e-mail and password on two servers are refused (“the same credentials are already online on another server”). <button type="button" class="btn small" style="margin-left:6px" onclick="openFrnPassword()">📧 Request FRN password</button></div>' : ''}
+        <form class="tile" data-sec="${sec.id}" data-submit="saveSettings" data-args="[&quot;@this&quot;]"><h3>${esc(sec.title)}</h3><div class="subt">${esc(sec.subtitle)}</div>
+            ${sec.id === 'sysman' ? '<div class="notice-box">🌐 Registered at the SystemManager the server is listed in the FRN system and checks the logins there. The SystemManager tests that address and port are reachable from the internet – set up port forwarding first.</div><div class="notice-box">🔑 Every FRN server needs its own FRN account – the same e-mail and password on two servers are refused (“the same credentials are already online on another server”). <button type="button" class="btn small" style="margin-left:6px" data-click="openFrnPassword">📧 Request FRN password</button></div>' : ''}
             ${sec.id === 'cluster' ? '<div id="clusterBox" class="cl-box"><span class="dim">…</span></div>' : ''}
             ${sec.id === 'sysman' ? `<div class="el-inline"><h4>📋 Public FRN error log <span id="frnElBadge"></span></h4>
                 <div class="subt">The reason for refused logins (wrong FRN password, unknown owner, multiple connection …) – also checked in the background: right after a problem of the FRN server, then every 2 minutes, new reasons appear in the events.</div>
                 <div id="frnElList"><div class="dim">loading …</div></div>
-                <div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" onclick="loadFrnErrorlog(true)">🔄 Reload</button>
+                <div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" data-click="loadFrnErrorlog" data-args="[true]">🔄 Reload</button>
                 <a class="btn small" href="http://log.freeradionetwork.de:60080/error_log.php" target="_blank" rel="noopener">📋 Open the complete error log ↗</a></div></div>` : ''}
-            ${sec.fields.map(fieldHtml).join('')}<div class="actions">${sec.id === 'cluster' ? '<button type="button" class="btn" onclick="clusterKey(this)">🎲 New key</button>' : ''}<button class="btn primary">Save</button></div></form>`).join('')}</div>`;
+            ${sec.fields.map(fieldHtml).join('')}<div class="actions">${sec.id === 'cluster' ? '<button type="button" class="btn" data-click="clusterKey" data-args="[&quot;@this&quot;]">🎲 New key</button>' : ''}<button class="btn primary">Save</button></div></form>`).join('')}</div>`;
     if (S.admin.sections.some(x => x.id === 'cluster')) loadCluster();
     if ($('frnElList')) loadFrnErrorlog(false);
 }
@@ -1104,9 +1104,9 @@ async function loadCluster() {
             <span>Transfer</span><div>🔐 <span>encrypted with the sync key</span></div>
         </div>
         <div class="actions" style="justify-content:flex-start">
-            <button type="button" class="btn small primary" onclick="clusterSync(this)">🔄 Sync now</button>
-            ${d.role === 'master' ? (m ? '<button type="button" class="btn small" onclick="clusterMaint(false, this)">↩️ Take back from the backup</button>'
-                                       : '<button type="button" class="btn small" onclick="clusterMaint(true, this)">🛠️ Hand over to the backup</button>') : ''}
+            <button type="button" class="btn small primary" data-click="clusterSync" data-args="[&quot;@this&quot;]">🔄 Sync now</button>
+            ${d.role === 'master' ? (m ? '<button type="button" class="btn small" data-click="clusterMaint" data-args="[false, &quot;@this&quot;]">↩️ Take back from the backup</button>'
+                                       : '<button type="button" class="btn small" data-click="clusterMaint" data-args="[true, &quot;@this&quot;]">🛠️ Hand over to the backup</button>') : ''}
         </div>`;
     const acc = (a, who) => !a ? `<span class="dim">unknown – sync or open the partner once</span>`
         : a.standalone ? '<span class="dim">stand-alone (no SystemManager)</span>'
@@ -1119,7 +1119,7 @@ async function loadCluster() {
             <div class="cl-own-l">FRN account of this server (${d.role === 'master' ? 'Master' : 'Backup'})</div>
             <input type="text" inputmode="email" name="sysman.email" data-skip="1" placeholder="E-mail" value="${esc(d.accounts[d.role] ? d.accounts[d.role].email || '' : '')}" autocomplete="off" spellcheck="false">
             <input type="password" name="sysman.password" data-skip="1" placeholder="${d.accounts[d.role] && d.accounts[d.role].password_set ? '•••••••• (unchanged)' : 'FRN password'}" autocomplete="new-password">
-            <button type="button" class="btn small primary" onclick="clusterOwnAccount(this.closest('.cl-own'))">💾 Save account</button></div></div>` : '';
+            <button type="button" class="btn small primary" data-click="clusterOwnSave" data-args="[&quot;@this&quot;]">💾 Save account</button></div></div>` : '';
     // 📡 where are the stations – and send stray ones back to the master
     const mine = d.frn ? d.frn.clients : 0, theirs = p && p.ok !== false && p.frn ? (p.frn.running ? p.frn.clients : null) : undefined;
     const cnt = n => n === undefined ? '<span class="dim">unknown</span>' : n === null ? '<span class="dim">FRN stopped</span>' : `<b>${n}</b> <span>${n === 1 ? 'station' : 'stations'}</span>`;
@@ -1133,7 +1133,7 @@ async function loadCluster() {
             <span>Last sent back</span><div>${lastRet}</div>
             <span>Automatically</span><div>${d.auto_return ? '✅ <span>on – every 5 minutes</span>' : '<span class="dim">off – set below</span>'} <span class="dim">· <span>pause</span> ${esc(d.return_pause)} s</span></div></div>
         <div class="actions" style="justify-content:flex-start">${m ? '<span class="dim">Maintenance is on – “Take back from the backup” brings the stations back.</span>'
-            : `<button type="button" class="btn small primary" onclick="clusterReturn(this)">🧲 Force stations back to the master</button>
+            : `<button type="button" class="btn small primary" data-click="clusterReturn" data-args="[&quot;@this&quot;]">🧲 Force stations back to the master</button>
                <span class="dim" style="font-size:12.5px">The FRN server of the backup stops for a short time – its stations switch to the master.</span>`}</div></div>`;
     // 💤 2.55: standby of the backup – FRN and mail server off while the master runs
     const sb = d.standby || {}, sbs = sb.state || {}, pst = p && p.standby ? p.standby : {};
@@ -1161,18 +1161,18 @@ async function loadCluster() {
             ${fwRow}
             <span>Mail server here</span><div>${!sb.mail || !sb.mail.enabled ? '<span class="dim">not switched on</span>' : sb.mail.running ? '<span class="cl-ok">✓ <span>running</span></span>' : sb.mail.standby ? '💤 <span>standby</span>' : '<span class="cl-bad">✕ <span>does not answer</span></span>'}</div></div>
         <div class="dim" style="font-size:12.5px;margin-top:6px">Master away for 3 minutes or in maintenance → the backup starts its FRN and mail server. Then switch the IP / DNS of the names to the backup. Master back (FRN server up for 2 minutes) → standby again</div>
-        ${d.role === 'backup' ? '<div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" onclick="clusterStandby(this)">🔍 Check now</button></div>' : ''}</div>`;
+        ${d.role === 'backup' ? '<div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" data-click="clusterStandby" data-args="[&quot;@this&quot;]">🔍 Check now</button></div>' : ''}</div>`;
     // ⬆️ updates of both servers – each with check and update now
     const card = (w, label) => `<div class="cl-upd-card" id="clUpd-${w}"><h4>${w === 'master' ? '👑' : '🛟'} <span>${label}</span>${w === d.role ? ' <span class="dim">(<span>this server</span>)</span>' : ''}</h4>
         <div class="cl-upd-body"><span class="dim">…</span></div>
-        <div class="actions"><button type="button" class="btn small" onclick="clusterUpd('${w}', 'check', this)">🔍 Check</button>
-            <button type="button" class="btn small primary" onclick="clusterUpd('${w}', 'run', this)">⬆️ Update now</button></div></div>`;
+        <div class="actions"><button type="button" class="btn small" data-click="clusterUpd" ${ACT(String(w), 'check', '@this')}>🔍 Check</button>
+            <button type="button" class="btn small primary" data-click="clusterUpd" ${ACT(String(w), 'run', '@this')}>⬆️ Update now</button></div></div>`;
     const updates = d.role === 'off' ? '' : `<div class="cl-acc"><div class="cl-acc-h">⬆️ <b>Updates of both servers</b> <span class="dim">– dashboard from GitHub and Java FRN server, the partner over the encrypted connection</span></div>
         <div class="cl-upd">${card('master', 'Master')}${card('backup', 'Backup')}</div></div>`;
     box.innerHTML = same + rows + clusterScope(d) + standby + stations + updates + accounts + `<div class="actions" style="justify-content:flex-start">
         <span class="dim" style="font-size:12.5px">Every server needs its own FRN account:</span>
-        <button type="button" class="btn small" onclick="openFrnPassword('master')">📧 FRN password Master</button>
-        <button type="button" class="btn small" onclick="openFrnPassword('backup')">📧 FRN password Backup</button></div>`;
+        <button type="button" class="btn small" data-click="openFrnPassword" data-args="[&quot;master&quot;]">📧 FRN password Master</button>
+        <button type="button" class="btn small" data-click="openFrnPassword" data-args="[&quot;backup&quot;]">📧 FRN password Backup</button></div>`;
     if (d.role !== 'off') ['master', 'backup'].forEach(w => clusterUpd(w, 'status'));
 }
 // 📋 2.54: what goes to the backup – from the registry of cluster.py (everything new must be listed there)
@@ -1240,7 +1240,7 @@ async function clusterUpd(w, action, btn) {
     if (btn) btn.disabled = false;
     if (action === 'run' && d.steps) {
         modal(`<h2>⬆️ <span>Update</span> ${label}</h2><div class="cl-steps">${d.steps.map(x => `<div>${x.ok ? '✅' : '⚠️'} <span>${esc(x.step)}</span> <span class="dim">${esc(x.detail || '')}</span></div>`).join('')}</div>
-            <div class="actions"><button class="btn primary" onclick="closeModal()">OK</button></div>`);
+            <div class="actions"><button class="btn primary" data-click="closeModal">OK</button></div>`);
         if (d.restarting) clusterUpdFollow(w, d, !!d.self);
         else clusterUpd(w, 'status');
         return;
@@ -1285,7 +1285,7 @@ async function clusterKey(btn) {
         const r = await api('POST', '/api/admin/cluster/key', {});
         modal(`<h2>🎲 New sync key</h2><p class="dim">Copy it and enter it on the other server under Master & Backup.</p>
             <pre class="term" style="user-select:all;white-space:pre-wrap;word-break:break-all">${esc(r.key)}</pre>
-            <div class="actions"><button class="btn" onclick="navigator.clipboard && navigator.clipboard.writeText('${esc(r.key)}'); toast('Copied')">📋 Copy</button><button class="btn primary" onclick="closeModal(); showAdmin(S.admin.tab)">Done</button></div>`);
+            <div class="actions"><button class="btn" data-click="copyToast" ${ACT(r.key)}>📋 Copy</button><button class="btn primary" data-click="adminModalDone">Done</button></div>`);
     } catch (e) { toast(e.message, true); }
 }
 async function clusterMaint(on, btn) {
@@ -1296,7 +1296,7 @@ async function clusterMaint(on, btn) {
     try {
         const r = await api('POST', '/api/admin/cluster/maintenance', { on });
         modal(`<h2>${on ? '🛠️ Handed over to the backup' : '↩️ Taken back'}</h2><div class="cl-steps">${r.steps.map(x => `<div>${x.ok ? '✅' : '⚠️'} <span>${esc(x.step)}</span> <span class="dim">${esc(x.detail || '')}</span></div>`).join('')}</div>
-            <div class="actions"><button class="btn primary" onclick="closeModal()">OK</button></div>`);
+            <div class="actions"><button class="btn primary" data-click="closeModal">OK</button></div>`);
     } catch (e) { toast(e.message, true); }
     btn.disabled = false; loadCluster();
 }
@@ -1312,7 +1312,7 @@ async function checkUpdate(btn) {
     try {
         const r = await api('GET', '/api/admin/server/update');
         if (!r.ok) $('javaUpdInfo').textContent = `not reachable: ${r.error}`;
-        else if (r.update) $('javaUpdInfo').innerHTML = `Version <b>${esc(r.latest.version)}</b> (${esc(r.latest.build)}) is available – installed ${esc(r.installed ? r.installed.version : '?')}. <button class="btn small primary" onclick="installUpdate(this)">Install</button>`;
+        else if (r.update) $('javaUpdInfo').innerHTML = `Version <b>${esc(r.latest.version)}</b> (${esc(r.latest.build)}) is available – installed ${esc(r.installed ? r.installed.version : '?')}. <button class="btn small primary" data-click="installUpdate" data-args="[&quot;@this&quot;]">Install</button>`;
         else $('javaUpdInfo').textContent = `✓ up to date (${r.installed ? r.installed.version + ', ' + r.installed.build : '?'})`;
     } catch (e) { $('javaUpdInfo').textContent = e.message; }
     btn.disabled = false;
@@ -1325,7 +1325,7 @@ async function installUpdate(btn) {
 async function showProps() {
     const r = await api('GET', '/api/admin/server/properties');
     modal(`<h2>🧾 server.properties</h2><p class="dim" style="margin:4px 0 8px">${esc(r.path)} – written from the database, do not edit by hand.</p>
-        <pre class="term" style="max-height:60vh;overflow:auto">${esc(r.text)}</pre><div class="actions"><button class="btn" onclick="closeModal()">Close</button></div>`, false, true);
+        <pre class="term" style="max-height:60vh;overflow:auto">${esc(r.text)}</pre><div class="actions"><button class="btn" data-click="closeModal">Close</button></div>`, false, true);
 }
 
 // rooms (netNN of server.properties)
@@ -1357,20 +1357,20 @@ async function loadRoomsAdmin() {
     const net = x => 'net' + String(x.idx).padStart(2, '0');
     $('admin-rooms').innerHTML = `<div class="grid rooms-admin">
         <div class="tile"><h3>🏠 Rooms</h3><div class="subt">Order on the dashboard; the FRN clients see the rooms sorted by name. ⭐ = default room, 🦜 = net00, the test/parrot room.</div>
-            <div class="room-list">${d.rooms.map((x, i) => `<div class="room-item ${x.id === S.admin.room ? 'active' : ''}" onclick="S.admin.room=${x.id};loadRoomsAdmin()">
+            <div class="room-list">${d.rooms.map((x, i) => `<div class="room-item ${x.id === S.admin.room ? 'active' : ''}" data-click="roomSelect" ${ACT(x.id)}>
                 <span class="n">${x.name === d.default_room ? '⭐ ' : ''}${x.idx === 0 ? '🦜 ' : ''}${x.hidden ? '🔒 ' : ''}${x.enabled ? '' : '⛔ '}${esc(x.name)} <span class="dim mono" style="font-size:11px">${net(x)}</span></span><span class="room-count ${x.online ? '' : 'zero'}">${x.online}</span>
-                <button class="btn small" title="Up" onclick="event.stopPropagation();moveRoom(${i},-1)" ${i ? '' : 'disabled'}>▲</button>
-                <button class="btn small" title="Down" onclick="event.stopPropagation();moveRoom(${i},1)" ${i < d.rooms.length - 1 ? '' : 'disabled'}>▼</button></div>`).join('')}</div>
-            <form class="actions" style="justify-content:stretch" onsubmit="event.preventDefault();addRoom(this)">
+                <button class="btn small" title="Up" data-stop data-click="moveRoom" ${ACT(i, -1)} ${i ? '' : 'disabled'}>▲</button>
+                <button class="btn small" title="Down" data-stop data-click="moveRoom" ${ACT(i, 1)} ${i < d.rooms.length - 1 ? '' : 'disabled'}>▼</button></div>`).join('')}</div>
+            <form class="actions" style="justify-content:stretch" data-submit="addRoom" data-args="[&quot;@this&quot;]">
                 <input type="text" name="name" placeholder="New room" required style="flex:2"><select name="tpl" style="flex:1" title="Copy settings from"><option value="">empty</option>${d.rooms.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
                 <button class="btn primary">➕ Add</button></form></div>
-        ${r ? `<form class="tile" onsubmit="event.preventDefault()" id="roomForm"><h3>${esc(r.name)} <span class="dim mono" style="font-size:12px">${net(r)}</span></h3>
+        ${r ? `<form class="tile" data-submit="" id="roomForm"><h3>${esc(r.name)} <span class="dim mono" style="font-size:12px">${net(r)}</span></h3>
             <div class="subt">${r.online} stations online · the FRN server uses changes after a restart${r.idx === 0 ? ' · net00 is always the test/parrot room of the server' : ''}</div>
             ${f('name', 'Name (' + net(r) + ')', 'text', '')}
             ${ROOM_FIELDS.filter(x => !(r.idx === 0 && x[0] === 'parrot')).map(([k, l, kind, help, ch]) => f(k, l, kind, help, ch)).join('')}
-            <div class="actions">${r.name !== d.default_room && r.idx !== 0 ? `<button type="button" class="btn" onclick="makeDefault('${esc(r.name)}')">⭐ Default room</button>` : ''}
-                ${r.idx !== 0 ? `<button type="button" class="btn danger" onclick="deleteRoom(${r.id}, '${esc(r.name)}')">🗑️ Delete</button>` : ''}<span style="flex:1"></span>
-                <button type="button" class="btn primary" onclick="saveRoom()">Save</button></div></form>` : '<div class="tile empty">No room.</div>'}</div>`;
+            <div class="actions">${r.name !== d.default_room && r.idx !== 0 ? `<button type="button" class="btn" data-click="makeDefault" ${ACT(r.name)}>⭐ Default room</button>` : ''}
+                ${r.idx !== 0 ? `<button type="button" class="btn danger" data-click="deleteRoom" ${ACT(r.id, r.name)}>🗑️ Delete</button>` : ''}<span style="flex:1"></span>
+                <button type="button" class="btn primary" data-click="saveRoom">Save</button></div></form>` : '<div class="tile empty">No room.</div>'}</div>`;
 }
 async function saveRoom() {
     try { const r = await api('PATCH', `/api/admin/rooms/${S.admin.room}`, { values: formValues($('roomForm')) }); setRestart(r.restart_needed); toast('Saved – restart the FRN server to use it'); loadRoomsAdmin(); } catch (e) { toast(e.message, true); }
@@ -1496,9 +1496,9 @@ async function loadAccounts() {
             ${!d.standalone ? '<br>⚠️ The server is registered at the SystemManager: logins are checked there, this list is not used.' : d.enabled ? ' Only these accounts get in.' : '<br>⚠️ The list is switched off (Settings → SystemManager): every password is accepted.'}</div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Station</th><th>E-mail</th><th class="hide-sm">Last login</th><th></th></tr></thead><tbody>
         ${d.accounts.map(a => `<tr><td><b>${esc(a.callsign)}</b> ${a.disabled ? '<span class="pill bad">locked</span>' : ''}<br><span class="dim">${esc(a.name)}</span></td><td class="mono" style="font-size:12.5px">${esc(a.email)}</td>
-            <td class="hide-sm">${a.last_login ? fmtDate(a.last_login) : '–'}</td><td class="num"><button class="btn small" onclick='editAccount(${JSON.stringify(a).replace(/'/g, '&#39;')})'>Edit</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No accounts yet.</td></tr>'}
+            <td class="hide-sm">${a.last_login ? fmtDate(a.last_login) : '–'}</td><td class="num"><button class="btn small" data-click="editAccount" ${ACT(a)}>Edit</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No accounts yet.</td></tr>'}
         </tbody></table></div></div>
-        <form class="tile" onsubmit="event.preventDefault(); saveAccountEntry(this)"><h3>➕ New FRN account</h3>
+        <form class="tile" data-submit="saveAccountEntry" data-args="[&quot;@this&quot;]"><h3>➕ New FRN account</h3>
             <div class="row"><label>E-mail (login of the FRN client)</label><input type="text" name="email" required></div>
             <div class="row"><label>Callsign</label><input type="text" name="callsign" required></div>
             <div class="row"><label>Name</label><input type="text" name="name"></div>
@@ -1510,14 +1510,14 @@ async function saveAccountEntry(f, close) {
         if (close) closeModal(); setRestart(r.restart_needed); toast('Saved'); loadAccounts(); } catch (e) { toast(e.message, true); }
 }
 function editAccount(a) {
-    modal(`<h2>${esc(a.callsign || a.email)}</h2><form onsubmit="event.preventDefault(); saveAccountEntry(this, true)">
+    modal(`<h2>${esc(a.callsign || a.email)}</h2><form data-submit="saveAccountEntry" data-args="[&quot;@this&quot;, true]">
         <input type="hidden" name="email" value="${esc(a.email)}">
         <div class="row"><label>Callsign</label><input type="text" name="callsign" value="${esc(a.callsign)}"></div>
         <div class="row"><label>Name</label><input type="text" name="name" value="${esc(a.name)}"></div>
         <div class="row"><label>New password (empty = keep)</label><input type="password" name="password" minlength="4" autocomplete="new-password"></div>
         <label style="display:flex;gap:8px;align-items:center" class="dim"><input type="checkbox" name="disabled" ${a.disabled ? 'checked' : ''}> Locked</label>
-        <div class="actions"><button type="button" class="btn danger" onclick="delAccount('${esc(a.email)}')">Delete</button><span style="flex:1"></span>
-        <button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">Save</button></div></form>`);
+        <div class="actions"><button type="button" class="btn danger" data-click="delAccount" ${ACT(a.email)}>Delete</button><span style="flex:1"></span>
+        <button type="button" class="btn" data-click="closeModal">Cancel</button><button class="btn primary">Save</button></div></form>`);
 }
 async function delAccount(email) { closeModal(); if (!await confirmBox({ title: `Delete ${email}?`, body: 'The station cannot log in with this account any more (after the next restart).' }, 'Delete', 'danger')) return;
     try { const r = await api('DELETE', `/api/admin/accounts/${encodeURIComponent(email)}`); setRestart(r.restart_needed); loadAccounts(); } catch (e) { toast(e.message, true); } }
@@ -1531,9 +1531,9 @@ async function loadUsers() {
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th class="hide-sm">Last login</th><th></th></tr></thead><tbody>
         ${d.users.map(u => `<tr><td><b>${esc(u.username)}</b> ${u.disabled ? '<span class="pill bad">locked</span>' : ''} ${u.mfa && u.mfa.active ? `<span class="pill ok u-mfa" title="${[u.mfa.totp ? 'App' : '', u.mfa.passkeys ? u.mfa.passkeys + ' Passkey' : ''].filter(Boolean).join(' · ')}">🛡️ 2FA</span>` : ''}<br><span class="dim">${esc(u.display_name)}</span></td>
             <td><span class="pill ${u.role === 'superadmin' ? 'warn' : u.role === 'admin' ? 'ok' : ''}">${u.role}</span></td><td class="hide-sm">${u.last_login ? fmtDate(u.last_login) : '–'}</td>
-            <td class="num">${u.role === 'superadmin' || (u.role === 'admin' && !sa) ? '' : `<button class="btn small" onclick='editUser(${JSON.stringify(u).replace(/'/g, '&#39;')})'>Edit</button>`}</td></tr>`).join('')}
+            <td class="num">${u.role === 'superadmin' || (u.role === 'admin' && !sa) ? '' : `<button class="btn small" data-click="editUser" ${ACT(u)}>Edit</button>`}</td></tr>`).join('')}
         </tbody></table></div></div>
-        <form class="tile" onsubmit="event.preventDefault(); createUser(this)"><h3>➕ New user</h3>
+        <form class="tile" data-submit="createUser" data-args="[&quot;@this&quot;]"><h3>➕ New user</h3>
             <div class="row"><label>Username</label><input type="text" name="username" required></div>
             <div class="row"><label>Name</label><input type="text" name="display_name"></div>
             <div class="row"><label>Password (min. 10)</label><input type="password" name="password" required minlength="10" autocomplete="new-password"></div>
@@ -1547,17 +1547,17 @@ async function createUser(f) {
 }
 function editUser(u) {
     const sa = S.me.role === 'superadmin';
-    modal(`<h2>Edit ${esc(u.username)}</h2><form onsubmit="event.preventDefault(); saveUser(${u.id}, this)">
+    modal(`<h2>Edit ${esc(u.username)}</h2><form data-submit="saveUser" ${ACT(u.id, '@this')}>
         <div class="row"><label>Username</label><input type="text" name="username" value="${esc(u.username)}"></div>
         <div class="row"><label>Name</label><input type="text" name="display_name" value="${esc(u.display_name)}"></div>
         <div class="row"><label>Role</label><select name="role"><option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option>${sa ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>` : ''}</select></div>
         <div class="row"><label>New password (empty = keep)</label><input type="password" name="password" minlength="10" autocomplete="new-password"></div>
         <label style="display:flex;gap:8px;align-items:center" class="dim"><input type="checkbox" name="disabled" ${u.disabled ? 'checked' : ''}> Locked</label>
         ${u.mfa && u.mfa.active ? `<div class="notice-box">🛡️ Two-factor login is on${u.mfa.totp ? ' · authenticator app' : ''}${u.mfa.passkeys ? ' · ' + u.mfa.passkeys + ' passkey(s)' : ''}${u.mfa.mail_pw_off ? ' · password locked for mail programs' : ''}.
-            <button type="button" class="btn small" onclick="adminMfaReset(${u.id}, '${esc(u.username)}')">Reset 2FA</button></div>` : ''}
+            <button type="button" class="btn small" data-click="adminMfaReset" ${ACT(u.id, u.username)}>Reset 2FA</button></div>` : ''}
         <div class="err" id="uErr"></div>
-        <div class="actions"><button type="button" class="btn danger" onclick="delUser(${u.id}, '${esc(u.username)}')">Delete</button><span style="flex:1"></span>
-        <button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">Save</button></div></form>`);
+        <div class="actions"><button type="button" class="btn danger" data-click="delUser" ${ACT(u.id, u.username)}>Delete</button><span style="flex:1"></span>
+        <button type="button" class="btn" data-click="closeModal">Cancel</button><button class="btn primary">Save</button></div></form>`);
 }
 async function saveUser(id, f) {
     const b = { username: f.username.value, display_name: f.display_name.value, role: f.role.value, disabled: f.disabled.checked };
@@ -1586,7 +1586,7 @@ async function loadSystem() {
             <div class="k">Configuration</div><div class="v mono" style="font-size:11px">${esc(d.frn_home)}</div>
             <div class="k">frn_adn</div><div class="v">${esc(d.app_version)}${d.demo ? ' (demo)' : ''} · up ${fmtDur(d.uptime, true)} · ${d.sockets} browsers</div></div>
             ${st.error ? `<div class="notice-box" style="margin-top:10px">⚠️ ${esc(st.error)}</div>` : ''}
-            <div class="actions"><button class="btn" onclick="restartApp()">♻️ Restart dashboard</button><button class="btn primary" onclick="serverCtl('restart', this)">🔄 Restart FRN server</button></div></div>
+            <div class="actions"><button class="btn" data-click="restartApp">♻️ Restart dashboard</button><button class="btn primary" data-click="serverCtl" data-args="[&quot;restart&quot;, &quot;@this&quot;]">🔄 Restart FRN server</button></div></div>
         <div class="tile"><h3>🗄️ Data (SQLite)</h3><div class="kv" style="margin-top:10px">
             <div class="k">Rooms</div><div class="v">${num(d.counts.rooms)}</div><div class="k">FRN accounts</div><div class="v">${num(d.counts.frn_accounts)}</div>
             <div class="k">Talks</div><div class="v">${num(d.counts.talks)}${d.since ? ` <span class="dim">since ${fmtDate(d.since)}</span>` : ''}</div>
@@ -1594,7 +1594,7 @@ async function loadSystem() {
             <div class="k">Logins</div><div class="v">${num(d.counts.visits)}</div><div class="k">Stations</div><div class="v">${num(d.counts.stations)}</div>
             <div class="k">Chat messages</div><div class="v">${num(d.counts.chat)}</div>
             <div class="k">Database</div><div class="v">${fmtBytes(d.db_size)} <span class="dim mono" style="font-size:11px">${esc(d.data_dir)}</span></div>
-            <div class="k">Encryption</div><div class="v">${d.dbcrypt && d.dbcrypt.encrypted ? `🔐 SQLCipher · <span class="mono">${esc(d.dbcrypt.fingerprint || '')}</span>` : `<span class="cl-bad">🔓 <span>not encrypted</span></span> <button class="btn small" onclick="showAdmin('dbcrypt')">🧭 <span>Assistant</span></button>`}</div>
+            <div class="k">Encryption</div><div class="v">${d.dbcrypt && d.dbcrypt.encrypted ? `🔐 SQLCipher · <span class="mono">${esc(d.dbcrypt.fingerprint || '')}</span>` : `<span class="cl-bad">🔓 <span>not encrypted</span></span> <button class="btn small" data-click="showAdmin" data-args="[&quot;dbcrypt&quot;]">🧭 <span>Assistant</span></button>`}</div>
             <div class="k">Statistics cache</div><div class="v">${num(d.cache.hits)} hits · ${num(d.cache.misses)} computed</div></div></div>
         <div class="tile" id="dbmaintTile"><h3>🧹 Database maintenance</h3><div class="empty">Loading …</div></div>
         <div class="tile"><h3>🖥️ Machine</h3><div class="kv" style="margin-top:10px">
@@ -1603,7 +1603,7 @@ async function loadSystem() {
             <div class="k">Memory</div><div class="v">${fmtBytes(memUsed)} of ${fmtBytes(i.mem_total)}</div>
             <div class="k">Disk</div><div class="v">${fmtBytes(i.disk_total - i.disk_free)} of ${fmtBytes(i.disk_total)}</div>
             <div class="k">Uptime</div><div class="v">${fmtDur(i.uptime, true)}</div></div>
-            ${sa ? '<div class="actions"><button class="btn" onclick="power(\'reboot\')">🔄 Reboot</button><button class="btn danger" onclick="power(\'poweroff\')">⏻ Shut down</button></div>' : ''}</div>
+            ${sa ? '<div class="actions"><button class="btn" data-click="power" data-args="[&quot;reboot&quot;]">🔄 Reboot</button><button class="btn danger" data-click="power" data-args="[&quot;poweroff&quot;]">⏻ Shut down</button></div>' : ''}</div>
         </div>
         ${sa ? '<div class="grid g2" style="margin-top:14px" id="backupTiles"><div class="tile"><div class="empty">Loading …</div></div></div>' : ''}`;
     if (sa) loadBackups();
@@ -1634,8 +1634,8 @@ async function loadDbMaint() {
             <div class="k">auto_vacuum</div><div class="v mono">${esc(i.auto_vacuum)}</div>
             <div class="k">SQLite</div><div class="v">${esc(i.sqlite)}${d.encrypted ? ' · 🔐 SQLCipher' : ''} · N8 DB-Wartung ${esc(d.version)}</div></div>
         ${(d.history || []).length > 1 ? `<details style="margin-top:8px"><summary>Earlier runs</summary><div class="kv" style="margin-top:6px">${d.history.slice(1).map(h => `<div class="k">${esc(h.actor === 'auto' ? 'automatic' : h.actor)}</div><div class="v">${dbmResult(h)}</div>`).join('')}</div></details>` : ''}
-        <div class="actions"><button class="btn primary" onclick="runDbMaint(false, this)">🧹 Optimize now</button>
-            <button class="btn" onclick="runDbMaint(true, this)">🗜️ Full VACUUM</button></div>`;
+        <div class="actions"><button class="btn primary" data-click="runDbMaint" data-args="[false, &quot;@this&quot;]">🧹 Optimize now</button>
+            <button class="btn" data-click="runDbMaint" data-args="[true, &quot;@this&quot;]">🗜️ Full VACUUM</button></div>`;
 }
 async function runDbMaint(vacuum, btn) {
     if (vacuum && !await confirmBox({ title: 'Full VACUUM?', body: 'The database is rewritten and defragmented. While it runs (a few seconds to minutes) the dashboard waits.' }, 'Start')) return;
@@ -1653,7 +1653,7 @@ async function loadBackups(manifest) {
     const el = $('backupTiles'); if (!el) return;
     let d; try { d = await api('GET', '/api/admin/backups'); } catch (e) { el.innerHTML = `<div class="tile"><div class="notice-box">⚠️ ${esc(e.message)}</div></div>`; return; }
     const lr = d.last_restore;
-    el.innerHTML = `<form class="tile" onsubmit="event.preventDefault(); createBackup(this)"><h3>💾 Backup</h3>
+    el.innerHTML = `<form class="tile" data-submit="createBackup" data-args="[&quot;@this&quot;]"><h3>💾 Backup</h3>
         <div class="subt">Everything in one encrypted file (.frnbak): settings, users, rooms, access lists, FRN accounts, statistics, chat,
         client logos, branding and the configuration of the FRN server. Choose a password – without it the backup cannot be opened, keep it in your password safe.
         The latest backups stay on the server.</div>
@@ -1662,8 +1662,8 @@ async function loadBackups(manifest) {
         <div class="actions"><button class="btn primary">💾 Create backup</button></div>
         ${d.backups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Backup</th><th class="num">Size</th><th></th></tr></thead><tbody>
             ${d.backups.map(b => `<tr><td>${fmtDate(b.created)}<br><span class="dim mono" style="font-size:11px">${esc(b.name)}</span></td><td class="num">${fmtBytes(b.size)}</td>
-            <td class="num"><a class="btn small" style="text-decoration:none" href="/api/admin/backups/${encodeURIComponent(b.name)}" download>⬇️ Download</a> <button type="button" class="btn small danger" onclick="deleteBackup('${esc(b.name)}')">✕</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No backups yet.</div>'}</form>
-      <form class="tile" onsubmit="event.preventDefault(); restoreBackup(this)"><h3>♻️ Restore</h3>
+            <td class="num"><a class="btn small" style="text-decoration:none" href="/api/admin/backups/${encodeURIComponent(b.name)}" download>⬇️ Download</a> <button type="button" class="btn small danger" data-click="deleteBackup" ${ACT(b.name)}>✕</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No backups yet.</div>'}</form>
+      <form class="tile" data-submit="restoreBackup" data-args="[&quot;@this&quot;]"><h3>♻️ Restore</h3>
         <div class="subt">Replaces database, branding and FRN configuration with the backup. The dashboard restarts, applies the backup and then
         restarts the FRN server – connected stations reconnect by themselves. The current state is kept in before-restore-… in the data directory.
         Afterwards you log in with the accounts from the backup.</div>
@@ -1672,7 +1672,7 @@ async function loadBackups(manifest) {
         <div class="row"><label>Password of the backup</label><input type="password" name="pw" autocomplete="off"></div>
         <div id="restoreInfo">${manifest ? restoreInfo(manifest) : ''}</div>
         ${manifest ? '<div class="row"><label>Type RESTORE to confirm</label><input type="text" name="confirm" autocomplete="off"></div>' : ''}
-        <div class="actions"><button type="button" class="btn" onclick="checkRestore(this.form)">🔍 Check</button>${manifest ? '<button class="btn danger">♻️ Restore now</button>' : ''}</div></form>`;
+        <div class="actions"><button type="button" class="btn" data-click="checkRestore" data-args="[&quot;@form&quot;]">🔍 Check</button>${manifest ? '<button class="btn danger">♻️ Restore now</button>' : ''}</div></form>`;
 }
 function restoreInfo(m) {
     const c = m.counts || {};
@@ -1741,9 +1741,9 @@ function renderThemeAdmin() {
                 <input type="file" id="themeSiteIconFile" accept="image/png,.ico,image/x-icon"><label class="theme-toggle"><input type="checkbox" id="resetSiteIcon"> Use default site icon</label>
             </div></div>
         </div>
-        <div class="actions"><button class="btn" onclick="N8Theme.setEditor($('themeEditor'), N8Theme.DEFAULTS); applyTheme(themeFormValue())">↺ N8 standard</button>
-            <button class="btn" onclick="loadThemeAdmin(); applyTheme(S.admin.saved)">Discard changes</button>
-            <button class="btn primary" onclick="saveBranding(this)">💾 Save colours, logo &amp; icon</button></div>
+        <div class="actions"><button class="btn" data-click="themeReset">↺ N8 standard</button>
+            <button class="btn" data-click="themeDiscard">Discard changes</button>
+            <button class="btn primary" data-click="saveBranding" data-args="[&quot;@this&quot;]">💾 Save colours, logo &amp; icon</button></div>
         <div class="dim" id="themeInfo" role="status"></div>
     </div>
     <div class="tile theme-card" id="clientLogoAdmin"></div>`;
@@ -1798,7 +1798,7 @@ function renderLinksAdmin() {
             <label>Display<select id="linksStyle"><option value="menu" ${s.style === 'menu' ? 'selected' : ''}>Dropdown menu</option><option value="bar" ${s.style === 'bar' ? 'selected' : ''}>Row of buttons</option></select></label>
         </div>
         <div id="linkRows">${S.admin.linkItems.map((x, i) => linkEditorRow(x, i)).join('') || '<div class="empty">No links added.</div>'}</div>
-        <div class="actions"><button class="btn" data-link-add>＋ Add link</button><button class="btn" onclick="loadLinksAdmin()">Reset changes</button><button class="btn" onclick="saveLinksAdmin(this, true)">Save &amp; refresh site icons</button><button class="btn primary" onclick="saveLinksAdmin(this)">Save links</button></div>
+        <div class="actions"><button class="btn" data-link-add>＋ Add link</button><button class="btn" data-click="loadLinksAdmin">Reset changes</button><button class="btn" data-click="saveLinksAdmin" data-args="[&quot;@this&quot;, true]">Save &amp; refresh site icons</button><button class="btn primary" data-click="saveLinksAdmin" data-args="[&quot;@this&quot;]">Save links</button></div>
         <div class="dim" id="linksInfo" role="status"></div>
     </div>`;
     $('admin-links').querySelectorAll('.link-row-preview img').forEach(bindSiteIcon);
@@ -1859,7 +1859,7 @@ async function loadImportAdmin() {
         <div class="import-drop">
             <label for="propertiesFile">Select the old server.properties file</label>
             <input type="file" id="propertiesFile" accept=".properties,text/plain">
-            <button class="btn primary" onclick="importProperties()">Import server.properties</button>
+            <button class="btn primary" data-click="importProperties">Import server.properties</button>
         </div>
         <div id="importInfo" class="dim" role="status" style="margin-top:12px"></div>
     </div>`;
@@ -1932,12 +1932,12 @@ async function loadLogs() {
     $('admin-logs').innerHTML = `<div class="tile" style="margin-bottom:14px"><h3>📋 Public FRN error log <span id="frnElBadge"></span></h3>
         <div class="subt">For problems always look here first: the FRN SystemManager of freeradionetwork.de writes every refused login of servers and clients there (wrong FRN password, multiple connection, port not reachable …) – the reason the FRN server itself does not tell. Shown are entries about this server address, the owner's callsign and stations refused here. New entries also appear in the events below.</div>
         <div id="frnElList"><div class="dim">loading …</div></div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn small" onclick="loadFrnErrorlog(true)">🔄 Reload</button>
+        <div class="actions" style="justify-content:flex-start"><button class="btn small" data-click="loadFrnErrorlog" data-args="[true]">🔄 Reload</button>
             <a class="btn small" href="http://log.freeradionetwork.de:60080/error_log.php" target="_blank" rel="noopener">📋 Open the complete error log ↗</a></div></div>
         <div class="tile"><h3>📜 Events (live)</h3><div class="term logview" id="logView"></div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn" onclick="loadJournal('frnlog')">🛰️ server.log of the FRN server</button>
-            <button class="btn" onclick="loadJournal('frn-server')">Journal frn-server</button><button class="btn" onclick="loadJournal('frnadn')">Journal frnadn</button>
-            <label class="acl-check" title="Stations disconnecting (end of stream), connections without FRN login (no input) – only counted"><input type="checkbox" id="jQuiet" checked onchange="S.jLast && loadJournal(S.jLast)"> Hide harmless lines</label></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn" data-click="loadJournal" data-args="[&quot;frnlog&quot;]">🛰️ server.log of the FRN server</button>
+            <button class="btn" data-click="loadJournal" data-args="[&quot;frn-server&quot;]">Journal frn-server</button><button class="btn" data-click="loadJournal" data-args="[&quot;frnadn&quot;]">Journal frnadn</button>
+            <label class="acl-check" title="Stations disconnecting (end of stream), connections without FRN login (no input) – only counted"><input type="checkbox" id="jQuiet" checked data-change="journalQuiet"> Hide harmless lines</label></div>
         <pre class="term hidden" id="jView" style="height:360px"></pre></div>
         <div class="tile" style="margin-top:14px"><h3>🚪 Logins</h3><div class="subt">With e-mail and address – only visible to admins.</div><div class="tbl-wrap" style="max-height:460px;overflow:auto"><table class="tbl">
         <thead><tr><th>Login</th><th>Station</th><th>Room</th><th class="hide-sm">E-mail</th><th class="hide-sm">Address</th><th class="num">Online</th></tr></thead><tbody>
@@ -1974,13 +1974,24 @@ async function loadAudit() {
         api_token_created: '🔌 API token', api_token_revoked: '🔌 API token revoked', acl: '🚦 Lists', backup_created: '💾 Backup created', backup_downloaded: '💾 Backup downloaded', backup_deleted: '💾 Backup deleted', backup_restore: '♻️ Restore started', backup_restored: '♻️ Backup restored' };
     $('admin-audit').innerHTML = `<div class="grid g2">
         <div class="tile"><h3>🔑 Active sessions</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>IP</th><th class="hide-sm">Since</th><th></th></tr></thead><tbody>
-        ${s.sessions.map(x => `<tr><td>${esc(x.username)}</td><td class="mono">${esc(x.ip)}</td><td class="hide-sm">${fmtDate(x.created_at)}</td><td class="num"><button class="btn small" onclick="revokeS('${x.id}')">End</button></td></tr>`).join('')}
+        ${s.sessions.map(x => `<tr><td>${esc(x.username)}</td><td class="mono">${esc(x.ip)}</td><td class="hide-sm">${fmtDate(x.created_at)}</td><td class="num"><button class="btn small" data-click="revokeS" ${ACT(String(x.id))}>End</button></td></tr>`).join('')}
         </tbody></table></div></div>
         <div class="tile"><h3>📜 Change log</h3><div class="tbl-wrap" style="max-height:520px;overflow:auto"><table class="tbl"><thead><tr><th>Time</th><th>What</th><th>Who</th><th class="hide-sm">Details</th></tr></thead><tbody>
         ${a.entries.map(x => `<tr><td>${fmtDate(x.ts)}</td><td>${lbl[x.action] || esc(x.action)}</td><td>${esc(x.username)}</td><td class="hide-sm dim" style="white-space:normal;max-width:320px">${esc(x.detail)}${x.ip ? ` · ${esc(x.ip)}` : ''}</td></tr>`).join('')}
         </tbody></table></div></div></div>`;
 }
 async function revokeS(id) { try { await api('DELETE', `/api/admin/sessions/${id}`); loadAudit(); } catch (e) { toast(e.message, true); } }
+
+// 🛡️ 2.79: früher Inline-Ausdrücke in onclick=/onchange= (Content-Security-Policy ohne 'unsafe-inline', siehe act.js)
+function pwEyeClear(btn) { const i = btn.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; if (i.value === '••••••••') i.value = ''; }
+function clusterOwnSave(btn) { return clusterOwnAccount(btn.closest('.cl-own')); }
+function copyToast(t) { if (navigator.clipboard) navigator.clipboard.writeText(t); toast('Copied'); }
+function adminModalDone() { closeModal(); showAdmin(S.admin.tab); }
+function roomSelect(id) { S.admin.room = id; loadRoomsAdmin(); }
+function themeReset() { N8Theme.setEditor($('themeEditor'), N8Theme.DEFAULTS); applyTheme(themeFormValue()); }
+function themeDiscard() { loadThemeAdmin(); applyTheme(S.admin.saved); }
+function journalQuiet() { if (S.jLast) loadJournal(S.jLast); }
+function lhMoreToggle() { S.lhAll = !S.lhAll; renderLH(); }
 
 boot();
 

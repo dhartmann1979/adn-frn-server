@@ -569,3 +569,6 @@ header { padding:7px 12px; gap:9px; }
 .chat-form select { width: auto !important; flex: 0 0 200px !important; }
 /* 2.46: station directory – role badge and N8 badge next to the callsign */
 .tbl .who b .role-badge { display: inline-grid; margin-right: 5px; vertical-align: -4px; width: 18px; height: 18px; font-size: 11px; }
+
+/* 🛡️ 2.79: Impressum und Datenschutz im Fuß mit Abstand (vorher „ImpressumDatenschutz“ zusammengeklebt) */
+footer .n8legal-links, .site-footer .n8legal-links { display: inline-flex; gap: .4em; align-items: baseline; flex-wrap: wrap; }

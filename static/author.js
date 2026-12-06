@@ -187,7 +187,7 @@
     };
     function dlEdit(d) {
         const kind = d.kind || 'link';
-        modal(`<h3>${d.id ? '✏️ ' + h(T('Edit download')) : '＋ ' + h(T('New download'))}</h3><form class="news-form dl-form" onsubmit="event.preventDefault()">
+        modal(`<h3>${d.id ? '✏️ ' + h(T('Edit download')) : '＋ ' + h(T('New download'))}</h3><form class="news-form dl-form" data-submit="">
             <div class="row"><label for="dfT">${h(T('Title'))}</label><input type="text" id="dfT" maxlength="140" value="${h(d.title || '')}" translate="no"></div>
             <div class="news-row3"><div class="row"><label for="dfV">${h(T('Version'))}</label><input type="text" id="dfV" maxlength="40" value="${h(d.version || '')}" translate="no"></div>
                 <div class="row"><label for="dfC">${h(T('Part'))}</label><select id="dfC">${DL.categories.map(([k, l]) => `<option value="${k}" ${k === (d.category || 'software') ? 'selected' : ''}>${h(T(l))}</option>`).join('')}</select></div>
@@ -198,7 +198,7 @@
             <div class="row" id="dfFileRow"><label>${h(T('File'))}</label><div class="dl-file"><label class="btn">📤 ${h(T('Choose file'))}<input type="file" id="dfF" hidden></label> <span class="dim" id="dfFN" translate="no">${h(d.filename ? d.filename + ' · ' + mb(d.size) : T('at most 50 MB – larger files as a link'))}</span></div></div>
             <label class="switch-row"><label class="switch"><input type="checkbox" id="dfP" ${d.published ? 'checked' : ''}><span></span></label> 🚀 ${h(T('Published'))}</label>
             <label class="switch-row"><label class="switch"><input type="checkbox" id="dfK" ${d.keep ? 'checked' : ''}><span></span></label> 📌 ${h(T('Always keep (not removed with older versions)'))}</label>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button type="button" class="btn primary" id="dfSave">💾 ${h(T('Save'))}</button></div></form>`, false, true);
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">${h(T('Cancel'))}</button><button type="button" class="btn primary" id="dfSave">💾 ${h(T('Save'))}</button></div></form>`, false, true);
         let k = kind, file = null;
         const paint = () => { $('dfLinkRow').hidden = k !== 'link'; $('dfFileRow').hidden = k !== 'file'; document.querySelectorAll('.dl-kind [data-k]').forEach(b => b.classList.toggle('active', b.dataset.k === k)); };
         document.querySelectorAll('.dl-kind [data-k]').forEach(b => b.onclick = () => { k = b.dataset.k; paint(); });

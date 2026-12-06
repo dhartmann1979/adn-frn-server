@@ -95,13 +95,13 @@
             <div class="kv"><div class="row"><span>${h(T('Address'))}</span><code translate="no">${h(location.origin + it.url)}</code></div>
             <div class="row"><span>${h(T('Kind'))}</span><span>${T(KIND1[it.kind])}${it.builtin ? ' · N8schicht logo set' : ''}</span></div>
             <div class="row"><span>${h(T('Size'))}</span><span>${it.width && it.height ? it.width + ' × ' + it.height + ' · ' : ''}${kb(it.bytes)} · ${h(it.mime)}</span></div></div>
-            <div class="actions"><a class="btn" href="${h(it.url)}" download="${h(it.name)}${it.mime === 'image/svg+xml' ? '.svg' : ''}">⬇️ ${h(T('Download'))}</a><span class="grow"></span><button class="btn primary" onclick="closeModal()">${h(T('Close'))}</button></div>`, false, true);
+            <div class="actions"><a class="btn" href="${h(it.url)}" download="${h(it.name)}${it.mime === 'image/svg+xml' ? '.svg' : ''}">⬇️ ${h(T('Download'))}</a><span class="grow"></span><button class="btn primary" data-click="closeModal">${h(T('Close'))}</button></div>`, false, true);
     }
     function edit(it, done) {
-        modal(`<h3>✏️ ${h(T('Rename'))}</h3><form class="news-form" onsubmit="event.preventDefault()">
+        modal(`<h3>✏️ ${h(T('Rename'))}</h3><form class="news-form" data-submit="">
             <div class="row"><label for="gEN">${h(T('Name'))}</label><input type="text" id="gEN" maxlength="120" value="${h(it.name)}"></div>
             <div class="row"><label for="gEK">${h(T('Kind'))}</label><select id="gEK">${Object.entries(KIND1).map(([k, l]) => `<option value="${k}" ${k === it.kind ? 'selected' : ''}>${h(T(l))}</option>`).join('')}</select></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">${h(T('Cancel'))}</button><button class="btn primary" id="gES">💾 ${h(T('Save'))}</button></div></form>`);
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">${h(T('Cancel'))}</button><button class="btn primary" id="gES">💾 ${h(T('Save'))}</button></div></form>`);
         $('gEN').select();
         $('gES').onclick = async () => { try { await api('POST', '/api/admin/gallery/' + it.id, { name: $('gEN').value, kind: $('gEK').value }); closeModal(); done(); } catch (e) { toast(e.message, true); } };
     }

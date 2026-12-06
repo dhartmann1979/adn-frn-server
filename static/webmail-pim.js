@@ -113,7 +113,7 @@ async function pimSync() {
         <p class="dim">${esc(wmT('For Outlook („Add calendar → From internet“), Google Calendar or a website. Whoever knows the link sees your appointments – renew it if it got out.'))}</p>
         ${d.feed ? `<div><code translate="no" class="pim-feed">${esc(d.feed)}</code></div>` : `<div class="dim">${esc(wmT('No link yet.'))}</div>`}
         <div class="actions"><button class="btn" id="pfNew">🔗 ${esc(wmT(d.feed ? 'Renew link' : 'Create link'))}</button>${d.feed ? `<button class="btn" id="pfCopy">📋 ${esc(wmT('Copy'))}</button><button class="btn danger" id="pfOff">${esc(wmT('Switch off'))}</button>` : ''}
-            <span class="grow"></span><button class="btn primary" onclick="closeModal()">${esc(wmT('Close'))}</button></div>`, false, true);
+            <span class="grow"></span><button class="btn primary" data-click="closeModal">${esc(wmT('Close'))}</button></div>`, false, true);
     paint();
     const bind = () => {
         $('pfNew').onclick = async () => { d.feed = (await api('POST', '/api/mail/dav/feed', {})).feed; paint(); bind(); };
@@ -196,13 +196,13 @@ async function bookDelete(c) {
 }
 function bookEdit(c) {
     const f = (id, label, v, type, extra) => `<div class="row"><label for="${id}">${esc(wmT(label))}</label><input type="${type || 'text'}" id="${id}" value="${esc(v || '')}" ${extra || ''}></div>`;
-    modal(`<h3>${c.uid ? '✏️ ' + esc(wmT('Edit contact')) : '➕ ' + esc(wmT('New contact'))}</h3><form class="wm-compose pim-form" onsubmit="event.preventDefault()">
+    modal(`<h3>${c.uid ? '✏️ ' + esc(wmT('Edit contact')) : '➕ ' + esc(wmT('New contact'))}</h3><form class="wm-compose pim-form" data-submit="">
         ${f('ceGiven', 'First name', c.given)}${f('ceFamily', 'Last name', c.family)}${f('ceName', 'Display name', c.name, 'text', `placeholder="${esc(wmT('(from first and last name)'))}"`)}
         ${f('ceMail', 'E-mail', (c.emails || []).join(', '), 'text', 'placeholder="name@example.org, …" translate="no"')}
         ${f('cePhone', 'Phone', (c.phones || []).join(', '))}${f('ceCall', 'Callsign', c.callsign, 'text', 'style="text-transform:uppercase"')}
         ${f('ceOrg', 'Organisation', c.org)}${f('ceAdr', 'Address', c.address)}${f('ceBday', 'Birthday', c.birthday, 'date')}${f('ceUrl', 'Website', c.url, 'url')}
         <div class="row"><label for="ceNote">${esc(wmT('Note'))}</label><textarea id="ceNote" rows="3">${esc(c.note || '')}</textarea></div>
-        <div class="actions"><span class="grow"></span><button type="button" class="btn" onclick="closeModal()">${esc(wmT('Cancel'))}</button><button type="button" class="btn primary" id="ceSave">💾 ${esc(wmT('Save'))}</button></div></form>`, false, true);
+        <div class="actions"><span class="grow"></span><button type="button" class="btn" data-click="closeModal">${esc(wmT('Cancel'))}</button><button type="button" class="btn primary" id="ceSave">💾 ${esc(wmT('Save'))}</button></div></form>`, false, true);
     $('ceSave').onclick = async () => {
         const list = id => $(id).value.split(/[,;]/).map(x => x.trim()).filter(Boolean);
         try {
@@ -360,7 +360,7 @@ function calEdit(ev) {
     const R = { '': 'Never', daily: 'Every day', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' };
     const REM = { 0: 'None', 5: '5 minutes before', 15: '15 minutes before', 30: '30 minutes before', 60: '1 hour before', 120: '2 hours before', 1440: '1 day before', 10080: '1 week before' };
     modal(`<h3>📅 ${esc(wmT(ro ? 'Invitation' : ev.uid ? 'Edit appointment' : 'New appointment'))}</h3>
-        <form class="wm-compose pim-form" onsubmit="event.preventDefault()" ${ro ? 'inert' : ''}>
+        <form class="wm-compose pim-form" data-submit="" ${ro ? 'inert' : ''}>
         ${!ev.uid && writable.length > 1 ? `<div class="row"><label for="evCal">${esc(wmT('Calendar'))}</label><select id="evCal">${writable.map(c => `<option value="${esc(c.ref)}" ${c.ref === target ? 'selected' : ''}>${esc(c.type === 'own' ? wmT('My calendar') : c.name)}</option>`).join('')}</select></div>`
             : ev.cal && calOf(ev.cal).type !== 'own' ? `<div class="row"><label>${esc(wmT('Calendar'))}</label><span translate="no">👥 ${esc(calOf(ev.cal).name)}</span></div>` : ''}
         <div class="row"><label for="evT">${esc(wmT('Title'))}</label><input type="text" id="evT" value="${esc(ev.summary || '')}" translate="no"></div>
@@ -378,7 +378,7 @@ function calEdit(ev) {
         </form>
         <div class="actions">${ev.uid && calCan(ev, 'delete') ? `<button class="btn danger" id="evDel">🗑️ ${esc(wmT('Delete'))}</button>` : ''}
             ${ro ? '' : `<label class="chk dim"><input type="checkbox" id="evNot" checked> ${esc(wmT('Send invitations (Outlook-compatible)'))}</label>`}<span class="grow"></span>
-            <button type="button" class="btn" onclick="closeModal()">${esc(wmT(ro ? 'Close' : 'Cancel'))}</button>${ro ? '' : `<button type="button" class="btn primary" id="evSave">💾 ${esc(wmT('Save'))}</button>`}</div>`, false, true);
+            <button type="button" class="btn" data-click="closeModal">${esc(wmT(ro ? 'Close' : 'Cancel'))}</button>${ro ? '' : `<button type="button" class="btn primary" id="evSave">💾 ${esc(wmT('Save'))}</button>`}</div>`, false, true);
     const sync = () => { $('evSt').hidden = $('evEt').hidden = $('evAll').checked; $('evUl').hidden = !$('evR').value; };
     $('evAll').onchange = sync; $('evR').onchange = sync; sync();
     $('evSd').onchange = () => { if ($('evEd').value < $('evSd').value) $('evEd').value = $('evSd').value; };
