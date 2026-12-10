@@ -77,19 +77,19 @@
 
     <!-- ================= LIVE ================= -->
     <section id="tab-live" class="live-page">
-        <!-- like the DMR Die N8schicht dashboard: tiles in one row, then on air and rooms, then last heard -->
-        <div class="stats-bar" data-body="today">
-            <div class="stat"><div class="k">👥 Online now</div><div class="v" id="sOnline">–</div></div>
-            <div class="stat"><div class="k">🎙️ Talks today</div><div class="v" id="sTalks">–</div></div>
-            <div class="stat"><div class="k">⏱️ Airtime today</div><div class="v" id="sAir">–</div></div>
-            <div class="stat"><div class="k">📻 Stations heard</div><div class="v" id="sSt">–</div></div>
-            <div class="stat"><div class="k">📈 Peak online</div><div class="v" id="sPeak">–</div></div>
+        <!-- 📟 2.81: Funkdisplay wie die Mini-Ansicht des N8-Clients (PoC) und die Tageszahlen in EINEM Kasten über die ganze Breite,
+             beide gleich hoch. Wer spricht, steht nur noch im Funkdisplay (früher eigener Bereich „On air“). -->
+        <div class="lv-top" data-body="today">
+            <div class="gd wait" id="gdDisplay" role="status" aria-live="polite"></div>
+            <div class="stats-bar lv-kpis">
+                <div class="stat"><div class="k">👥 Online now</div><div class="v" id="sOnline">–</div></div>
+                <div class="stat"><div class="k">🎙️ Talks today</div><div class="v" id="sTalks">–</div></div>
+                <div class="stat"><div class="k">⏱️ Airtime today</div><div class="v" id="sAir">–</div></div>
+                <div class="stat"><div class="k">📻 Stations heard</div><div class="v" id="sSt">–</div></div>
+                <div class="stat"><div class="k">📈 Peak online</div><div class="v" id="sPeak">–</div></div>
+            </div>
         </div>
 
-        <div class="lv-onair">
-            <h2 class="section-header collapsible" data-section="onair"><span class="collapse-caret">▾</span>On air</h2>
-            <div class="onair" id="onair" data-body="onair"></div>
-        </div>
         <!-- last heard and rooms side by side with the same height; each scrolls inside -->
         <div class="lv-lh">
             <h2 class="section-header collapsible" data-section="lh"><span class="collapse-caret">▾</span>Last heard <span class="seg" id="lhFilter" style="margin-left:auto"></span></h2>

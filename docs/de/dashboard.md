@@ -13,23 +13,47 @@ Das Dashboard ist eine einzige Seite mit Tabs. Die Live-Daten liest frn_adn aus 
 ## Startseite wie beim DMR-Dashboard
 
 Seit Version 2.3 ist die Live-Seite wie die Startseite von **DMR Die N8schicht** aufgebaut, ab 2.4 so, dass man am Desktop
-praktisch nicht mehr scrollen muss:
+praktisch nicht mehr scrollen muss. Seit **2.81** steht oben das **Funkdisplay** aus der Mini-Ansicht des N8-Clients:
 
-1. **Kacheln** mit den Tageszahlen
-2. **On air** über die ganze Breite – wer gerade spricht, pro Raum eine Karte; ist es still, eine schmale Zeile mit dem letzten Durchgang
-3. **Last heard** (links) und **Rooms** (rechts) **nebeneinander und gleich hoch**. Beide füllen den Rest des Fensters und rollen
-   in sich; die Höhe passt sich an, wenn On air wächst oder das Fenster sich ändert.
+1. **Funkdisplay + Kacheln** in **einem Kasten über die ganze Breite**, beide Hälften **gleich hoch** – links das Funkdisplay,
+   rechts die Tageszahlen (2 + 2 + 1)
+2. **Last heard** (links) und **Rooms** (rechts) **nebeneinander und gleich hoch**. Beide füllen den Rest des Fensters und rollen
+   in sich; die Höhe passt sich an, wenn sich das Fenster ändert.
 
 | Bereich | Inhalt |
 |---|---|
+| **Funkdisplay** | wer gerade spricht – siehe unten. Der frühere Bereich **On air** entfällt |
 | **Kacheln** | *Online now*, *Talks today*, *Airtime today*, *Stations heard*, *Peak online* mit Uhrzeit |
-| **On air** | Avatar, Rufzeichen, Name, Ort, Band und laufende Zeit |
 | **Last heard** | eine Zeile pro Durchgang: Zeit, Avatar, Rufzeichen mit Flagge, Raum, Dauer, Band; filterbar nach Raum. Am Desktop stehen alle letzten 20 Durchgänge in der Liste (sie rollt), bis 1400 px Breite ohne die Spalte *Band* |
-| **Rooms** | Raum-Chips mit Stationszahl und ● ON AIR; geöffnet ist der Raum, in dem gesprochen wird, sonst der vollste |
+| **Rooms** | Raum-Chips mit Stationszahl; geöffnet ist der Raum, in dem gesprochen wird, sonst der vollste |
+
+### 📟 Funkdisplay (seit 2.81)
+
+<p align="center"><img src="../images/live-funkdisplay.png" alt="Funkdisplay und Tageszahlen in einem Kasten" width="90%"></p>
+
+Das Funkdisplay sieht aus wie die **Mini-Ansicht des N8-Clients auf PoC-Funkgeräten** (N8-GD-88-Stil): gleiche Farben, gleiche
+Monospace-Schrift, gleicher Aufbau. **Live-Einblendungen gibt es auf der Live-Seite nur noch hier** – kein eigener Bereich
+*On air*, kein *ON AIR*-Abzeichen an den Raum-Reitern, kein grüner Rahmen um den Raum und auf der Live-Seite kein *On air* in der
+Statusleiste (auf den anderen Reitern bleibt es dort). Ein Klick auf das große Rufzeichen öffnet die Detailansicht der Station.
+
+| Zeile | Inhalt |
+|---|---|
+| **Statuszeile** (blau) | links der Zustand: **RX** (grün, jemand spricht), **zZz** (Ruhe), **AUS** (FRN-Server aus), **···** (Live-Daten getrennt oder Server startet); rechts Live-Verbindung (WLAN-Symbol, durchgestrichen wenn getrennt), 👥 Stationen online und Uhrzeit |
+| **Kanalzeile** | beim Sprechen Nummer und Name des Raums, in Ruhe der Name des Servers; rechts die Position, z. B. `2/3` |
+| **Großer Name** | beim Sprechen das Rufzeichen, in Ruhe Nummer und Name des Raums (gewählter oder vollster Raum) |
+| **Detailzeile** | Name · Ort der Station bzw. `11 online · 6 im Raum`, bei ausgeschaltetem Server *FRN-Server aus* |
+| **Kästchen** | immer zuerst **FRN** und der Zustand des Servers (**QRV** grün, **QRL** gelb beim Start, **QRT** rot); beim Sprechen Client-Art (Crosslink, Gateway, Nur PC, Parrot), Band und Länderkürzel, in Ruhe die maximale Sendezeit des Raums (`TOT 3:00`) |
+| **Zustand** | **Empfang** mit laufender Zeit, darunter die Beschreibung der Station oder `max. 180 s`; sprechen mehrere Räume gleichzeitig, steht dort *Auch auf Sendung: DL2XYZ (World)* |
+| **Zuletzt / Heute** | letzter Durchgang mit Rufzeichen, Name und *vor … min*; Durchgänge und Sprechzeit von heute |
+| **Pegelfeld** | Das Portal hört kein Audio, deshalb zeigt der Balken statt eines erfundenen Pegels die **Sendezeit**: mit `TOT` gemessen an der maximalen Sendezeit des Raums und rechts die Restzeit, ohne TOT an 3 Minuten mit der laufenden Zeit. Grün, ab 70 % gelb, ab 90 % rot |
+
+<p align="center"><img src="../images/live-funkdisplay-ruhe.png" alt="Funkdisplay in Ruhe" width="60%"></p>
+
+Das Display bleibt immer dunkel – auch im hellen Farbschema *Daylight* –, wie ein echtes Funkgerät-Display.
 
 **Comings & goings** (Logins und Logouts) steht seit 2.4 im Tab **📈 Statistics** ganz unten.
 
-Unter 1100 px Breite (Tablet, Handy) ist alles einspaltig: Kacheln, On air, Räume, Last heard (5 bzw. 8 Einträge, **Show all**).
+Unter 1100 px Breite (Tablet, Handy) ist alles einspaltig: Funkdisplay, darunter die Kacheln (Tablet 5 in einer Reihe, Handy 3 + 2), Räume, Last heard (5 bzw. 8 Einträge, **Show all**).
 
 <p align="center"><img src="../images/rooms-avatars.png" alt="Raumliste mit Client-Avataren und Rollen" width="60%"></p>
 
@@ -74,9 +98,9 @@ Portal-Seite – anhalten mit der Maus, Klick öffnet den Artikel. Ein- und auss
 | Live data | Verbindung des Browsers zum Dashboard steht; rot: *Live data offline*, wird automatisch neu aufgebaut |
 | FRN server | Der Dienst `frn-server` läuft und lauscht auf seinem Port; rot mit Grund (gestoppt, SystemManager-Fehler) |
 | n online | Stationen in allen sichtbaren Räumen (ohne Parrot) |
-| On air / Quiet (rechts) | wer gerade spricht bzw. 💤 *Quiet* |
+| On air / Quiet (rechts) | wer gerade spricht bzw. 💤 *Quiet* – nicht auf der Live-Seite, dort zeigt es das Funkdisplay |
 
-Wer gerade spricht, steht im Bereich **On air** der Live-Seite. Das Farbschema (7 Profile, darunter das helle *Daylight*, jede Farbe frei wählbar) stellt der Admin unter **Admin → Theme** ein.
+Wer gerade spricht, steht im **Funkdisplay** der Live-Seite (dort fehlt deshalb *On air* in der Statusleiste). Das Farbschema (7 Profile, darunter das helle *Daylight*, jede Farbe frei wählbar) stellt der Admin unter **Admin → Theme** ein.
 
 Unten auf jeder Seite steht die **Fußzeile** mit © Die N8schicht, der installierten Version mit Commit und deren Datum.
 
@@ -93,7 +117,7 @@ Jeder Weblink kann sein Website-Site-Icon anzeigen. Das Dashboard cached die abg
 ### Am Smartphone
 
 Oben stehen Logo, Titel sowie Links und Benutzer als Symbole, darunter die Reiter in voller Breite (*Stats* statt *Statistics*).
-Die Statusleiste bleibt eine einzige, niedrige Zeile. Die Kacheln bilden ein 3+2-Raster, alles Weitere ist einspaltig.
+Die Statusleiste bleibt eine einzige, niedrige Zeile.
 
 <p align="center"><img src="../images/header-mobile.png" alt="Kopfzeile am Smartphone" width="45%"> <img src="../images/live-mobile.png" alt="Live am Smartphone" width="30%"></p>
 
@@ -101,8 +125,8 @@ Die Statusleiste bleibt eine einzige, niedrige Zeile. Die Kacheln bilden ein 3+2
 
 Die Abschnitte lassen sich wie beim DMR-Dashboard mit **▾** zuklappen; der Browser merkt sich das.
 
-- **Today** – Online jetzt, Durchgänge, Sprechzeit, gehörte Stationen und Spitzenwert heute.
-- **On air** – pro Raum eine grüne Karte mit Client-Avatar, Rufzeichen, Name, Ort, Band und laufender Zeit; `max. 180 s` ist die maximale Sendezeit des Raums. Auch der Parrot erscheint hier, wenn er einen Durchgang abspielt.
+- **Funkdisplay** – wer gerade spricht, mit Rufzeichen, Name, Ort, Client-Art, Band und laufender Zeit (siehe oben); auch der Parrot erscheint hier, wenn er einen Durchgang abspielt.
+- **Today** – Online jetzt, Durchgänge, Sprechzeit, gehörte Stationen und Spitzenwert heute, im selben Kasten wie das Funkdisplay.
 - **Rooms** – jeder Raum mit seinen Stationen, Avatar = Client-Software (siehe oben), danach 👑/🛡️, das Rufzeichen und das N8-Abzeichen (siehe unten); rechts Band und Dauer; 🔇 stumm. Die Stationsliste sortiert Crosslinks zuerst, dann Admins/Owner, QRV, QRL und die übrigen Stationen. **PC Only steht immer am Ende.** 🔒 = auf dem Dashboard versteckt (nur nach Login).
 - **Last heard** – die letzten Durchgänge mit Dauer laut FRN-Server, filterbar nach Raum (*All* oder ein Raum); neben den Räumen, gleich hoch.
 
@@ -259,7 +283,7 @@ Die Einstellungen *💬 Raum-Chat* gelten je Server (bei Master & Backup braucht
 
 <p align="center"><img src="../images/login.png" alt="Login" width="40%"></p>
 
-Ohne Anmeldung sieht man die öffentliche Ansicht – Räume, On air, Last heard und Statistik, aber keine E-Mail- oder IP-Adressen und keine versteckten Räume:
+Ohne Anmeldung sieht man die öffentliche Ansicht – Funkdisplay, Räume, Last heard und Statistik, aber keine E-Mail- oder IP-Adressen und keine versteckten Räume:
 
 <p align="center"><img src="../images/live-public.png" alt="Öffentliche Ansicht ohne Login" width="90%"></p>
 
