@@ -139,7 +139,7 @@ async function deleteClientLogo(key) {
     try { await api('DELETE', `/api/admin/client-logos/${key}`); toast('Built-in picture again.'); await loadClientLogos(); renderClientLogoAdmin(); renderAllLive(); }
     catch (e) { toast(e.message, true); }
 }
-function renderAllLive() { try { renderRooms(); renderOnAir(); renderLH(); } catch (e) { /* not on the live tab yet */ } }
+function renderAllLive() { try { renderRooms(); renderFunk(); renderLH(); } catch (e) { /* not on the live tab yet */ } }
 const FLAGS = { germany: 'DE', deutschland: 'DE', austria: 'AT', 'österreich': 'AT', switzerland: 'CH', schweiz: 'CH', netherlands: 'NL', niederlande: 'NL',
     holland: 'NL', belgium: 'BE', belgien: 'BE', luxembourg: 'LU', luxemburg: 'LU', france: 'FR', frankreich: 'FR', italy: 'IT', italien: 'IT',
     spain: 'ES', spanien: 'ES', portugal: 'PT', poland: 'PL', polen: 'PL', 'czech republic': 'CZ', czechia: 'CZ', tschechien: 'CZ', denmark: 'DK',
@@ -418,6 +418,8 @@ function showTab(tab, sub) {
     document.querySelectorAll('#mainTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     ['live', 'stats', 'stations', 'chat', 'mail', 'admin'].forEach(t => $('tab-' + t) && $('tab-' + t).classList.toggle('hidden', t !== (tab === 'author' ? 'admin' : tab)));
     document.body.classList.toggle('author-mode', S.authorMode);
+    document.body.classList.toggle('on-live', tab === 'live');     // 📟 2.81: auf Live steht „On air“ nur im Funkdisplay
+    if (tab === 'live') renderFunk();
     if (tab === 'stats') loadStats();
     if (tab === 'mail' && window.loadWebmail) loadWebmail();
     n8MailBrand(tab === 'mail');
@@ -460,11 +462,11 @@ function onEvent(ev) {
             if (!S.live) return;
             const i = S.live.rooms.findIndex(r => r.name === ev.room.name);
             if (i >= 0) S.live.rooms[i] = ev.room; else S.live.rooms.push(ev.room);
-            renderRooms(); renderOnAir(); renderChips(); break;
+            renderRooms(); renderFunk(); renderChips(); break;
         }
         case 'rooms': if (S.live) { S.live.rooms = ev.rooms; renderLive(); } break;
         case 'heard':
-            if (S.live) { S.live.last_heard.unshift(ev.entry); S.live.last_heard.length = Math.min(S.live.last_heard.length, 40); renderLH(ev.entry.id); renderOnAir(); }
+            if (S.live) { S.live.last_heard.unshift(ev.entry); S.live.last_heard.length = Math.min(S.live.last_heard.length, 40); renderLH(ev.entry.id); renderFunk(); }
             clearTimeout(todayT); todayT = setTimeout(() => { loadToday(); if (S.tab === 'stats') loadStats(); }, 1500);
             break;
         case 'heard_update': clearTimeout(heardT); heardT = setTimeout(async () => { S.live = await api('GET', '/api/live'); renderLive(); }, 800); break;
@@ -482,7 +484,7 @@ function onEvent(ev) {
 
 // ---------------------------------------------------------------- live
 function rooms() { return (S.live && S.live.rooms) || []; }
-function renderLive() { renderChips(); renderOnAir(); renderRooms(); renderLHFilter(); renderLH(); renderFeed(); }
+function renderLive() { renderChips(); renderFunk(); renderRooms(); renderLHFilter(); renderLH(); renderFeed(); }
 function renderChips() {
     // status strip under the menu: a coloured dot says it, the text stays short
     const set = (id, cls, text) => { const e = $(id); e.className = 'n8-ss ' + cls; e.textContent = text; e.title = text; };
@@ -497,6 +499,7 @@ function renderChips() {
     const talkers = rooms().map(r => r.talking).filter(Boolean);
     set('chipAir', talkers.length ? 'ok' : 'plain', talkers.length ? `🎙️ On air: ${talkers.map(t => t.callsign || '?').join(', ')}` : '💤 Quiet');
     $('sOnline').textContent = online;
+    renderFunk();
 }
 const CL_ICON = { 0: ['🔗', 'Crosslink'], 1: ['📻', 'Gateway (radio)'], 2: ['💻', 'PC only'] };
 function clIcon(c) { if (c.parrot) return '<span title="Parrot – echo test">🦜</span>'; const x = CL_ICON[Number(c.client)] || CL_ICON[2]; return `<span title="${x[1]}">${x[0]}</span>`; }
@@ -510,21 +513,77 @@ function clientOrder(c) {
     if (Number(c.status) === 1) return 3;
     return 4;
 }
-function renderOnAir() {
-    const cards = rooms().filter(r => r.talking).map(r => ({ r, t: r.talking }));
-    if (!cards.length) {
-        const last = S.live && S.live.last_heard[0];
-        $('onair').innerHTML = `<div class="slot idle"><div class="lbl"><span>On air</span><span class="pill">Quiet</span></div>
-            <div class="idle-text">${last ? `Last: <b style="color:var(--text)">${esc(last.callsign || '?')}</b> in ${esc(last.room)} · ${fmtDur(last.duration)} · ${ago(last.ts + last.duration)}` : 'Nobody is talking right now'}</div></div>`;
-        return;
-    }
-    $('onair').innerHTML = cards.map(({ r, t }) => `<div class="slot active frn"><div class="lbl"><span>🏠 ${esc(r.name)}</span><span class="pill air">ON AIR</span></div>
-        <div class="who ${t.parrot ? '' : 'station-link'}" ${t.parrot ? '' : `onclick="openStation('${esc(t.callsign)}')"`}>${avatar(t.callsign || '?', '', t.parrot ? 'parrot' : t.sw)}
-          <div style="min-width:0"><div class="call">${clIcon(t)} ${esc(t.callsign || '?')}</div>
-          <div class="name">${esc(t.name || '')} ${flag(t.country)} ${esc(place(t))}</div></div>
-          <div class="timer" data-start="${t.start}">${fmtClock(Date.now() / 1000 - t.start)}</div></div>
-        <div class="meta">${t.band ? `<span class="pill">${esc(t.band)}</span>` : ''}${t.descr ? `<span class="pill">${esc(t.descr)}</span>` : ''}${r.tot ? `<span class="pill">max. ${r.tot} s</span>` : ''}</div></div>`).join('');
+// 📟 2.81: Funkdisplay wie die Mini-Ansicht des N8-Clients auf PoC-Geräten (N8-GD-88-Stil, lib/ui/widgets/mini_funk.dart):
+// blaue Statuszeile, Kanalzeile, großes Rufzeichen, Kästchen, Zustand mit Zeit, zuletzt gehört, Heute und unten ein Pegelfeld.
+// Hier – und nur hier – erscheint, wer gerade spricht (früher eigener Bereich „On air“).
+const GD_SEGS = 24;
+function gdClock() { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function gdIso(country) { const c = (country || '').trim(); return /^[A-Z]{2}$/.test(c) ? c : FLAGS[c.toLowerCase()] || ''; }
+function gdWifi(ok) {
+    // Punkt und drei Bögen wie SignalPainter.wifi; offline blass mit Querstrich
+    const o = ok ? 1 : .28;
+    return `<svg class="gd-ic" viewBox="0 0 18 16" aria-hidden="true"><circle cx="9" cy="14" r="1.8" fill="currentColor" opacity="${o}"/>
+        ${[5, 9, 13].map(r => `<path d="M${9 - r * .78} ${15 - r * .62} A ${r} ${r} 0 0 1 ${9 + r * .78} ${15 - r * .62}" fill="none" stroke="currentColor" stroke-width="2" opacity="${o}"/>`).join('')}
+        ${ok ? '' : '<path d="M2 2 L16 15" stroke="currentColor" stroke-width="1.8"/>'}</svg>`;
 }
+function gdHm(sec) { sec = Math.max(0, Math.floor(Number(sec) || 0)); return sec >= 3600 ? `${Math.floor(sec / 3600)}:${String(Math.floor(sec % 3600 / 60)).padStart(2, '0')} h` : fmtClock(sec); }
+function gdTalkSecs(t) { return Math.max(0, Date.now() / 1000 - Number(t.start || 0)); }
+function gdMeter(talk, tot) {
+    // Pegelfeld: das Portal hört kein Audio – statt eines erfundenen Pegels zeigt der Balken die Sendezeit,
+    // gemessen an der maximalen Sendezeit des Raums (TOT), ohne TOT an 3 Minuten
+    const max = Number(tot) > 0 ? Number(tot) : 180;
+    const sec = talk ? gdTalkSecs(talk) : 0, lit = talk ? Math.max(1, Math.min(GD_SEGS, Math.ceil(sec / max * GD_SEGS))) : 0;
+    const segs = Array.from({ length: GD_SEGS }, (_, i) => `<i class="${i < lit ? (i >= GD_SEGS * .9 ? 'r' : i >= GD_SEGS * .7 ? 'a' : 'g') : ''}"></i>`).join('');
+    const val = !talk ? '–' : Number(tot) > 0 ? fmtClock(Math.max(0, max - sec)) : fmtClock(sec);
+    return `<div class="gd-meter"><span class="gd-mk">${Number(tot) > 0 ? 'TOT' : 'TX'}</span><span class="gd-segs">${segs}</span><span class="gd-mv notranslate">${esc(val)}</span></div>`;
+}
+function renderFunk() {
+    const el = $('gdDisplay'); if (!el) return;
+    const rs = rooms(), st = S.live && S.live.server, T = S.today || null;
+    const running = !!(st && st.running), starting = !!(st && !st.running && st.service === 'active' && !st.error);
+    const talks = rs.filter(r => r.talking).map(r => ({ r, t: r.talking }));
+    const online = rs.reduce((a, r) => a + r.clients.filter(c => !c.parrot).length, 0);
+    const cur = talks[0];
+    const state = !S.wsOk ? 'wait' : cur ? 'rx' : running ? 'idle' : starting ? 'wait' : 'off';
+    const chip = { rx: 'RX', idle: 'zZz', off: 'AUS', wait: '···' }[state];
+    const q = running ? ['QRV', 'g'] : starting ? ['QRL', 'a'] : ['QRT', 'r'];
+    // Raum für Kanalzeile und großen Namen: wo gesprochen wird, sonst der in „Rooms“ gewählte bzw. vollste
+    const room = cur ? cur.r : rs.find(r => r.name === S.liveRoom) || [...rs].sort((a, b) => b.clients.length - a.clients.length)[0];
+    const ri = room ? rs.indexOf(room) + 1 : 0, pos = rs.length ? `${ri}/${rs.length}` : '';
+    const title = (S.info && S.info.title) || 'FRN';
+    const badge = (txt, cls) => `<span class="gd-b ${cls || ''}">${txt}</span>`;
+    let head, mid = [];
+    if (cur) {
+        const t = cur.t, iso = gdIso(t.country), kind = t.parrot ? 'Parrot' : (CL_ICON[Number(t.client)] || CL_ICON[2])[1];
+        head = `<div class="gd-ch"><b class="gd-n">${ri}</b><span class="gd-lbl notranslate">${esc(cur.r.name)}</span><span class="gd-pos">${pos}</span></div>
+            <div class="gd-big ${t.parrot ? '' : 'station-link'}" ${t.parrot ? '' : `data-click="openStation" ${ACT(t.callsign || '')}`}><span class="notranslate">${esc(t.callsign || '?')}</span></div>
+            <div class="gd-det notranslate">${esc([t.name, t.city].filter(Boolean).join(' · ') || ' ')}</div>
+            <div class="gd-bs">${badge('FRN', 'bl')}${badge(q[0], q[1])}${badge(`<span>${esc(kind)}</span>`)}${t.band ? badge(`<span class="notranslate">${esc(t.band.length > 18 ? t.band.slice(0, 17) + '…' : t.band)}</span>`) : ''}${iso ? badge(iso, 'dim') : ''}</div>`;
+        mid.push(`<div class="gd-st"><span class="gd-stt">Receiving</span><span class="timer" data-start="${Number(t.start) || 0}">${fmtClock(gdTalkSecs(t))}</span></div>`);
+        const more = talks.slice(1).map(x => `${esc(x.t.callsign || '?')} <span class="gd-dim">(${esc(x.r.name)})</span>`).join(', ');
+        mid.push(more ? `<div class="gd-sub"><span>Also on air</span> <span class="notranslate">${more}</span></div>`
+            : `<div class="gd-sub notranslate">${esc(t.descr || (cur.r.tot ? `max. ${cur.r.tot} s` : ''))}&nbsp;</div>`);
+    } else {
+        const n = room ? room.clients.filter(c => !c.parrot).length : 0;
+        head = `<div class="gd-ch"><span class="gd-lbl notranslate">${esc(title)}</span><span class="gd-pos">${pos}</span></div>
+            <div class="gd-big"><b class="gd-n">${ri || ''}</b> <span class="notranslate">${esc(room ? room.name : '—')}</span></div>
+            <div class="gd-det">${state === 'off' ? '<span>FRN server off</span>' : `<span class="notranslate">${online}</span> <span>online</span> · <span class="notranslate">${n}</span> <span>in the room</span>`}</div>
+            <div class="gd-bs">${badge('FRN', 'bl')}${badge(q[0], q[1])}${room && room.tot ? badge(`TOT ${fmtClock(room.tot)}`, 'dim') : ''}</div>`;
+    }
+    const last = S.live && S.live.last_heard && S.live.last_heard[0];
+    mid.push(last ? `<div class="gd-ln"><span class="gd-dim">Last</span> <b class="notranslate">${esc([last.callsign || '?', last.name || ''].join(' ').trim())}</b><span class="gd-ago">${esc(ago(last.ts + last.duration))}</span></div>`
+        : `<div class="gd-ln gd-dim">Nothing heard yet.</div>`);
+    if (T) mid.push(`<div class="gd-ln gd-dim"><span>Today</span> <span class="notranslate">${num(T.talks)}× · ${gdHm(T.duration)}</span></div>`);
+    el.className = 'gd ' + state;
+    el.innerHTML = `<div class="gd-bar"><span class="gd-chip">${chip}</span><span class="gd-r">${gdWifi(S.wsOk)}<span class="gd-on">👥 ${online}</span><span class="gd-clk">${gdClock()}</span></span></div>
+        <div class="gd-body"><div class="gd-top">${head}</div><div class="gd-mid">${mid.join('')}</div>${gdMeter(cur && cur.t, cur ? cur.r.tot : room && room.tot)}</div>`;
+}
+// Sendezeit und Uhr laufen jede Sekunde mit, ohne das Display neu zu zeichnen
+setInterval(() => {
+    const el = $('gdDisplay'); if (!el || S.tab !== 'live') return;
+    const c = el.querySelector('.gd-clk'); if (c && c.textContent !== gdClock()) c.textContent = gdClock();
+    if (el.classList.contains('rx')) { const cur = rooms().find(r => r.talking); const m = el.querySelector('.gd-meter'); if (cur && m) m.outerHTML = gdMeter(cur.talking, cur.tot); }
+}, 1000);
 setInterval(() => document.querySelectorAll('.timer[data-start]').forEach(t => t.textContent = fmtClock(Date.now() / 1000 - Number(t.dataset.start))), 1000);
 setInterval(() => { if (S.tab === 'live') document.querySelectorAll('[data-since]').forEach(e => e.textContent = since(Number(e.dataset.since))); }, 30000);
 
@@ -541,17 +600,17 @@ function renderRooms() {
     const tabs = rs.map(r => {
         const n = r.clients.filter(c => !c.parrot).length;
         return `<button type="button" class="room-tab ${r.name === selected.name ? 'active' : ''} ${r.talking ? 'is-live' : ''}" data-room="${esc(r.name)}" aria-selected="${r.name === selected.name ? 'true' : 'false'}">
-            <span class="room-tab-dot"></span><span class="room-tab-name">${r.hidden ? '🔒 ' : ''}${esc(r.name)}</span><span class="room-count ${n ? '' : 'zero'}">${n}</span>${r.talking ? '<span class="pill air">ON AIR</span>' : ''}
+            <span class="room-tab-dot"></span><span class="room-tab-name">${r.hidden ? '🔒 ' : ''}${esc(r.name)}</span><span class="room-count ${n ? '' : 'zero'}">${n}</span>
         </button>`;
     }).join('');
     const n = selected.clients.filter(c => !c.parrot).length;
-    const rows = selected.clients.map((c, i) => ({ c, i })).sort((a, b) => clientOrder(a.c) - clientOrder(b.c) || a.i - b.i).map(({ c }) => `<div class="st-row ${c.talking ? 'talk' : ''} ${c.parrot ? '' : 'station-link'}" ${c.parrot ? '' : `onclick="openStation('${esc(c.callsign)}')"`}>
+    const rows = selected.clients.map((c, i) => ({ c, i })).sort((a, b) => clientOrder(a.c) - clientOrder(b.c) || a.i - b.i).map(({ c }) => `<div class="st-row ${c.talking ? 'talk' : ''} ${c.parrot ? '' : 'station-link'}" ${c.parrot ? '' : `data-click="openStation" ${ACT(c.callsign)}`}>
         ${avatar(c.callsign, 'sm', c.parrot ? 'parrot' : c.sw)}<div class="c"><b class="st-call">${roleBadge(c)}${esc(c.callsign)}${n8Badge(c)}</b>${c.talking ? '<span class="mic"></span>' : ''}${c.muted ? ' <span title="muted">🔇</span>' : ''}
         <small>${esc(c.name)}${c.name && (c.city || c.country) ? ' · ' : ''}${flag(c.country)} ${esc(place(c))}</small></div>
         <div class="r"><span class="band" title="${esc(c.band)}">${clIcon(c)} <span class="band-txt">${esc((c.band || '').length > 22 ? c.band.slice(0, 21) + '…' : c.band || '')}</span></span>${c.since ? `<div data-since="${c.since}">${since(c.since)}</div>` : ''}</div>
     </div>`).join('');
     $('rooms').innerHTML = `<div class="room-tabs" role="tablist" aria-label="FRN rooms">${tabs}</div>
-        <div class="room ${selected.talking ? 'live' : ''}" role="tabpanel"><div class="room-head"><span class="dot ${S.live.server && S.live.server.running ? 'on' : 'off'}"></span><h3>${selected.hidden ? '🔒 ' : ''}${esc(selected.name)}</h3>
+        <div class="room" role="tabpanel"><div class="room-head"><span class="dot ${S.live.server && S.live.server.running ? 'on' : 'off'}"></span><h3>${selected.hidden ? '🔒 ' : ''}${esc(selected.name)}</h3>
         ${selected.parrot ? '<span class="pill" title="Parrot echo test is on">🦜</span>' : ''}<span class="room-count ${n ? '' : 'zero'}">${n}</span></div>
         ${rows || '<div class="none">Nobody in this room</div>'}</div>`;
 }
@@ -596,6 +655,7 @@ function renderFeed(flash) {
 async function loadToday() {
     try {
         const d = await api('GET', '/api/stats?range=today'), T = d.totals;
+        S.today = T; renderFunk();
         $('sTalks').textContent = num(T.talks); $('sAir').textContent = fmtDur(T.duration, true);
         $('sSt').textContent = T.stations; $('sPeak').innerHTML = `${T.peak_online}${T.peak_ts ? `<small>${new Date(T.peak_ts * 1000).toLocaleTimeString(N8Kit.locale(), { hour: '2-digit', minute: '2-digit' })}</small>` : ''}`;
     } catch (e) {}
@@ -1995,6 +2055,7 @@ function journalQuiet() { if (S.jLast) loadJournal(S.jLast); }
 function lhMoreToggle() { S.lhAll = !S.lhAll; renderLH(); }
 
 boot();
+document.body.classList.toggle('on-live', S.tab === 'live');
 
 // collapsible section headers (state kept per browser, like on the DMR dashboard)
 (function () {
@@ -2016,7 +2077,7 @@ boot();
         const top = box.getBoundingClientRect().top + scrollY;
         page.style.setProperty('--lv-h', Math.max(420, Math.min(1000, innerHeight - top - 16)) + 'px');
     };
-    new ResizeObserver(fit).observe(page.querySelector('.lv-onair'));
+    new ResizeObserver(fit).observe(page.querySelector('.lv-top'));
     addEventListener('resize', fit);
     setTimeout(fit, 300);
 })();

@@ -16,6 +16,8 @@ N8Kit.i18n.add({
         'On: mail programs and apps can log in with OAuth 2.0 instead of the password – IMAP and SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV and the webmail API. Issuer https://<domain>/oauth/mail, built-in client id n8mail. Users with two-factor login can lock their password for mail programs – then only OAuth and app passwords work': 'An: Mailprogramme und Apps melden sich mit OAuth 2.0 statt mit dem Passwort an – IMAP und SMTP (XOAUTH2, OAUTHBEARER), ActiveSync, EWS, CalDAV/CardDAV und die Webmail-API. Aussteller https://<domain>/oauth/mail, eingebaute Client-ID n8mail. Wer die Zwei-Faktor-Anmeldung nutzt, kann sein Passwort für Mailprogramme sperren – dann gehen nur noch OAuth und App-Passwörter',
         // 2.46: roles and N8-Client in the station list, station window and directory
         'Room owner': 'Raum-Owner', 'Owner': 'Owner', 'Server owner': 'Server-Owner', 'waiting for the server': 'wartet auf den Server',
+        // 2.81: 📟 Funkdisplay on the live page (like the Mini view of the N8-Client)
+        'Receiving': 'Empfang', 'Also on air': 'Auch auf Sendung', 'in the room': 'im Raum', 'FRN server off': 'FRN-Server aus',
         // 2.78: 🛡️ room admin from the portal, without the FRN owner
         'Admin in': 'Admin in', 'Make admin': 'Zum Admin machen', 'Take admin rights away': 'Admin-Rechte entziehen',
         'has every right in the room': 'hat im Raum ohnehin alle Rechte', 'after restart of the FRN server': 'nach Neustart des FRN-Servers',

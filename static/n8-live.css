@@ -1,29 +1,18 @@
-/* ADN FRN Server 2.3 – live page in the layout of the DMR Die N8schicht dashboard (desktop and phone). Loaded after extras.css. */
+/* ADN FRN Server 2.3 – live page in the layout of the DMR Die N8schicht dashboard (desktop and phone). Loaded after extras.css.
+   2.81: top box = Funkdisplay (like the Mini view of the N8-Client on PoC devices) + the day's tiles, one box over the full width. */
 
-/* stat tiles: one row on the desktop, 3 + 2 on the phone */
-#tab-live > .stats-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0 4px; }
-#tab-live > .stats-bar .stat { padding: 10px 14px; min-width: 0; }
-#tab-live > .stats-bar .stat .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* desktop: tiles / on air over the full width / last heard and rooms side by side with the SAME height.
+/* desktop: Funkdisplay + tiles over the full width / last heard and rooms side by side with the SAME height.
    Both lists scroll inside their card, so the page itself hardly scrolls. Narrow screens: natural order. */
 #tab-live { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 14px; align-items: stretch;
             --lv-h: clamp(420px, calc(100vh - 300px), 900px); }
 #tab-live > * { min-width: 0; }
-#tab-live > .stats-bar { grid-column: 1 / -1; grid-row: 1; }
-#tab-live > .lv-onair { grid-column: 1 / -1; grid-row: 2; }
-#tab-live > .lv-lh { grid-column: 1; grid-row: 3; }
-#tab-live > .live-rooms { grid-column: 2; grid-row: 3; }
+#tab-live > .lv-top { grid-column: 1 / -1; grid-row: 1; }
+#tab-live > .lv-lh { grid-column: 1; grid-row: 2; }
+#tab-live > .live-rooms { grid-column: 2; grid-row: 2; }
 #tab-live > .lv-lh, #tab-live > .live-rooms { display: flex; flex-direction: column; height: var(--lv-h); min-height: 0; }
 #tab-live > .lv-lh > .lh-card, #tab-live > .live-rooms > .rooms { flex: 1 1 auto; min-height: 0; overflow: auto; }
 #tab-live > .lv-lh:has(> .lh-card.hidden), #tab-live > .live-rooms:has(> .rooms.hidden) { height: auto; align-self: start; }
 #tab-live .lh-head { position: sticky; top: 0; z-index: 2; background: var(--surface-2, rgba(20, 26, 45, .9)); }
-/* on air: cards next to each other; "quiet" is one slim line */
-#tab-live .onair { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-#tab-live .onair .slot.idle { padding: 9px 16px; display: flex; align-items: center; gap: 14px; min-height: 0; }
-#tab-live .onair .slot.idle .lbl { margin: 0; gap: 10px; }
-#tab-live .onair .slot.idle .idle-text { padding: 0; text-align: left; }
-#tab-live .onair:has(.slot.idle) { grid-template-columns: 1fr; }
 .st-feed .feed { max-height: 360px; overflow: auto; }
 /* last heard gets the same frame as the rooms */
 #tab-live > .lv-lh { border: 1px solid var(--glass-border); border-radius: var(--radius-lg); padding: 12px;
@@ -31,7 +20,6 @@
 #tab-live > .lv-lh .section-header { margin: 2px 3px 9px; }
 #tab-live > .lv-lh > .lh-card { background: transparent; border: 0; box-shadow: none; padding: 0 !important; }
 #tab-live > .live-rooms > .rooms { max-height: none; align-content: start; }
-#tab-live > .lv-onair { margin-bottom: 4px; }
 .lh-l1 { display: inline-flex; align-items: center; gap: 5px; }
 
 /* last heard: compact rows */
@@ -61,7 +49,7 @@
     #tab-live .lh-head > :nth-child(5), #tab-live .lh-band { display: none; }
 }
 @media (max-width: 1100px) {
-    /* one column: tiles, on air, rooms, last heard */
+    /* one column: Funkdisplay + tiles, rooms, last heard */
     #tab-live { display: flex; flex-direction: column; }
     #tab-live > .live-rooms { order: 3; } #tab-live > .lv-lh { order: 4; margin-top: 12px; }
     #tab-live > .lv-lh .section-header { flex-wrap: wrap; row-gap: 6px; }
@@ -81,11 +69,13 @@
 /* phone: header in one row (logo, title, status dots, links, login) + tabs; tiles 3 + 2 */
 @media (max-width: 600px) {
     body { padding: 8px !important; }
-    #tab-live > .stats-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-    #tab-live > .stats-bar .stat { padding: 7px 9px; }
-    #tab-live > .stats-bar .stat .k { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #tab-live > .stats-bar .stat .v { font-size: 16px; }
-    #tab-live > .stats-bar .stat .v small { display: none; }
+    #tab-live .lv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    #tab-live .lv-kpis .stat:last-child { grid-column: auto; }
+    #tab-live .lv-kpis .stat { padding: 7px 9px; }
+    #tab-live .lv-kpis .stat .k { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #tab-live .lv-kpis .stat .v { font-size: 16px; }
+    #tab-live .lv-kpis .stat .v small { display: none; }
+    #tab-live > .lv-top { padding: 8px; gap: 8px; }
     header { flex-wrap: wrap !important; row-gap: 6px !important; padding: 7px 10px 5px !important; top: 6px !important; }
     header .brand { flex: 1 1 0 !important; min-width: 0; gap: 8px; }
     header .brand img { width: 34px !important; height: 34px !important; border-radius: 9px; }
@@ -124,3 +114,73 @@ input[type=file]::file-selector-button {
 }
 input[type=file]::file-selector-button:hover { background: rgba(var(--accent-rgb, 90,200,250), .16); }
 
+
+/* 📟 2.81: Funkdisplay + Tageszahlen – ein Kasten über die ganze Breite, beide Hälften gleich hoch.
+   Links das Display wie die Mini-Ansicht des N8-Clients (N8-GD-88-Stil, Farben GdColors aus mini_meter.dart),
+   rechts die Kacheln 2 + 2 + 1. Spalten wie Last heard / Rooms darunter. */
+#tab-live > .lv-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: stretch;
+                      margin: 14px 0 12px; padding: 12px; border: 1px solid var(--glass-border); border-radius: var(--radius-lg);
+                      background: rgba(255, 255, 255, .025); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+#tab-live .lv-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; margin: 0; min-width: 0; }
+#tab-live .lv-kpis .stat { padding: 10px 14px; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+#tab-live .lv-kpis .stat:last-child { grid-column: 1 / -1; }
+#tab-live .lv-kpis .stat .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.on-live #chipAir { display: none !important; }
+
+.gd { --gd-bg: #080C18; --gd-panel: #102441; --gd-blue: #5ACAFF; --gd-badge: #293852; --gd-green: #31CA62; --gd-dim: #9CAABD;
+      --gd-amber: #FFB200; --gd-red: #FF4040; --gd-ink: #06101E; --gd-off: #1B2537;
+      display: flex; flex-direction: column; min-width: 0; min-height: 236px; border-radius: 12px; overflow: hidden;
+      background: var(--gd-bg); color: #fff; font-family: var(--mono); line-height: 1.15;
+      border: 2px solid #1d2a44; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 0 24px rgba(90, 202, 255, .05); }
+.gd .notranslate { font: inherit; }
+.gd-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 30px; padding: 0 8px; flex: 0 0 auto;
+          background: var(--gd-blue); color: var(--gd-ink); font-weight: 800; font-size: 15px; }
+.gd-chip { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 22px; border-radius: 6px;
+           background: var(--gd-ink); color: var(--gd-blue); font-weight: 900; font-size: 14px; }
+.gd.rx .gd-chip { background: var(--gd-green); color: var(--gd-ink); }
+.gd.off .gd-chip { color: var(--gd-red); }
+.gd.wait .gd-chip { color: var(--gd-dim); }
+.gd-r { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.gd-ic { width: 18px; height: 16px; display: block; }
+.gd-on { font-size: 13px; }
+.gd-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 7px 10px 8px; min-height: 0; }
+.gd-top, .gd-mid { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gd-ch { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 600; }
+.gd-ch .gd-lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-n { color: var(--gd-blue); font-weight: 700; }
+.gd-pos { color: var(--gd-dim); }
+.gd-big { font-size: 34px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.gd-big .gd-n { font-size: 24px; }
+.gd-big.station-link { cursor: pointer; }
+.gd-big.station-link:hover { color: var(--gd-blue); }
+.gd-det { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-bs { display: flex; gap: 5px; overflow: hidden; margin-top: 2px; }
+.gd-b { flex: 0 0 auto; padding: 1px 6px; border-radius: 3px; background: var(--gd-badge); font-size: 15px; font-weight: 700; white-space: nowrap; }
+.gd-b.bl { color: var(--gd-blue); } .gd-b.g { color: var(--gd-green); } .gd-b.a { color: var(--gd-amber); } .gd-b.r { color: var(--gd-red); } .gd-b.dim { color: var(--gd-dim); }
+.gd-st { display: flex; justify-content: space-between; gap: 8px; font-size: 19px; font-weight: 800; }
+.gd-stt { color: var(--gd-green); }
+.gd-sub, .gd-ln { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-sub, .gd-dim { color: var(--gd-dim); }
+.gd-ln { display: flex; gap: 7px; align-items: baseline; font-size: 16px; }
+.gd-ln b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gd-ago { margin-left: auto; color: var(--gd-dim); font-size: 14px; flex: 0 0 auto; }
+.gd-meter { display: flex; align-items: center; gap: 8px; padding: 4px 4px 5px; margin: 0 -4px -2px;
+            background: rgba(16, 36, 65, .55); border-top: 2px solid rgba(90, 202, 255, .8); }
+.gd-mk { padding: 1px 5px; border-radius: 3px; background: var(--gd-blue); color: var(--gd-ink); font-size: 13px; font-weight: 900; }
+.gd-segs { flex: 1 1 auto; display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 14px; }
+.gd-segs i { background: var(--gd-off); border-radius: 1px; }
+.gd-segs i.g { background: var(--gd-green); } .gd-segs i.a { background: var(--gd-amber); } .gd-segs i.r { background: var(--gd-red); }
+.gd-mv { min-width: 54px; text-align: right; font-size: 17px; font-weight: 800; }
+.gd.rx .gd-mv { color: var(--gd-green); }
+@media (max-width: 1100px) {
+    #tab-live > .lv-top { grid-template-columns: minmax(0, 1fr); }
+    #tab-live .lv-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: auto; }
+    #tab-live .lv-kpis .stat:last-child { grid-column: auto; }
+}
+@media (max-width: 600px) {
+    .gd { min-height: 0; }
+    .gd-bar { height: 24px; font-size: 12px; } .gd-chip { width: 38px; height: 18px; font-size: 12px; }
+    .gd-ch { font-size: 14px; } .gd-big { font-size: 26px; } .gd-det { font-size: 14px; } .gd-b { font-size: 12px; }
+    #tab-live .lv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .gd-st { font-size: 15px; } .gd-sub, .gd-ln { font-size: 12.5px; } .gd-mv { font-size: 14px; min-width: 44px; } .gd-mk { font-size: 11px; }
+}

@@ -2,6 +2,48 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.81.0 – 2026-12-10
+
+### 📟 Live-Seite: Funkdisplay wie in der Mini-Ansicht des N8-Clients
+
+**Der Wunsch (Daniel, 10.12.2026):** „In der Live-Ansicht das Funkdisplay Mini vom PoC Mini übernehmen und mit den oberen
+Statistiken in der Live-Ansicht zu einem gleich großen Kasten über Seitenbreite bearbeiten, so dass die Live-Einblendungen nur noch
+im Funkdisplay sind.“
+
+#### 🖥️ Ein Kasten über die ganze Breite
+- Oben auf der Live-Seite steht jetzt **ein** Kasten über die ganze Breite: links das **Funkdisplay**, rechts die **Tageszahlen**
+  (*Online now*, *Talks today*, *Airtime today*, *Stations heard*, *Peak online* als 2 + 2 + 1). **Beide Hälften sind gleich hoch**,
+  die Spalten passen zu *Last heard* und *Rooms* darunter.
+- Tablet: Funkdisplay über den 5 Kacheln in einer Reihe; Handy: Funkdisplay, darunter die Kacheln 3 + 2.
+
+#### 📟 Funkdisplay im N8-GD-88-Stil
+- Aufbau, Farben (`GdColors`) und Monospace-Schrift wie die Funk-Seite der **Mini-Ansicht auf PoC-Geräten** im N8-Client
+  (`lib/ui/widgets/mini_funk.dart`): blaue Statuszeile mit **RX / zZz / AUS / ···**, Live-Verbindung, 👥 online und Uhr;
+  Kanalzeile mit Raum und Position `2/3`; großes Rufzeichen; Detailzeile; Kästchen **FRN** + **QRV/QRL/QRT** + Client-Art, Band,
+  Land; **Empfang** mit laufender Zeit; *Zuletzt* und *Heute*; unten das Pegelfeld.
+- **Pegelfeld ehrlich:** Das Portal hört kein Audio – statt eines erfundenen Pegels zeigt der Balken die **Sendezeit** gegen die
+  maximale Sendezeit des Raums (`TOT`, rechts die Restzeit; ohne TOT gegen 3 Minuten). Grün, ab 70 % gelb, ab 90 % rot.
+- Sprechen mehrere Räume gleichzeitig, steht unter *Empfang* „Auch auf Sendung: DL2XYZ (World)“.
+- In Ruhe zeigt es Server, gewählten bzw. vollsten Raum mit Stationen, `TOT 3:00` und den letzten Durchgang.
+- Klick auf das große Rufzeichen öffnet die Detailansicht der Station. Uhr und Sendezeit laufen jede Sekunde mit.
+- Das Display bleibt auch im hellen Schema *Daylight* dunkel, wie ein Funkgerät.
+
+#### 🔕 Live-Einblendungen nur noch im Funkdisplay
+- Der Bereich **On air** (Karten pro Raum bzw. die Zeile „Quiet“) ist weg.
+- Kein **ON AIR**-Abzeichen mehr an den Raum-Reitern und kein grüner Rahmen um den Raum, in dem gesprochen wird (das kleine
+  Mikrofon-Zeichen an der Station bleibt).
+- Die Statusleiste unter dem Menü blendet *On air / Quiet* **auf der Live-Seite** aus; auf den anderen Reitern bleibt es.
+
+#### 🐛 Nebenbei behoben
+- Ein Klick auf eine Station in der Raumliste öffnete seit 2.79 nichts mehr: dort stand noch ein Inline-`onclick`, das die strenge
+  Content-Security-Policy blockiert. Jetzt `data-click="openStation"` wie überall.
+
+#### 📖 Doku und Tests
+- `docs/de/dashboard.md`: neuer Abschnitt **📟 Funkdisplay** mit Tabelle aller Zeilen; neue Screenshots `live-funkdisplay.png`,
+  `live-funkdisplay-ruhe.png`, erneuert `live.png`, `live-mobile.png`, `live-public.png`; readme angepasst.
+- Neue Tests `tests/test_live_funkdisplay.py` (ein Kasten, kein On-air-Bereich, Farben der Mini-Ansicht, deutsche Texte, kein
+  Inline-`onclick`). Keine neuen Daten – am Master-Backup-Abgleich ändert sich nichts.
+
 ## 2.80.0 – 2026-12-10
 
 ### ✉️ N8M-Groupware als eigenes System – das Portal arbeitet mit ihr zusammen
