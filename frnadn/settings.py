@@ -270,6 +270,10 @@ FIELDS: List[Field] = [
     Field("mail.exchange_host", "mail", "Own Exchange host (subdomain)", "text", "",
           "Own name for Exchange – ActiveSync and Autodiscover answer there, e.g. exchange → https://exchange.<domain>/autodiscover/autodiscover.xml (or a full name like exchange.example.org). Empty = mail.<domain>. Comes onto the certificate as soon as its DNS points here",
           pattern=r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"),
+    # 2.80: ✉️ N8M-Groupware as a system of its own (repository dhartmann1979/n8m-groupware) – the portal sends its mail users there
+    Field("mail.n8m_url", "mail", "N8M-Groupware (external)", "text", "",
+          "Address of a separate N8M-Groupware server, e.g. https://mail.example.org – then /mail, /n8m, /owa and /webmail of the portal and the ✉️ Mail button lead there. Empty = the built-in N8 Mail of this server (as before)",
+          pattern=r"(https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?/?)?"),
     Field("mail.timezone", "mail", "Time zone for calendars", "text", "Europe/Berlin",
           "Time zone of all-day events for ActiveSync devices (IANA name, e.g. Europe/Berlin)", pattern=r"[A-Za-z]+(/[A-Za-z0-9_+-]+){0,2}"),
     Field("mail.max_size_mb", "mail", "Largest message (MB)", "int", 25, "", min=1, max=200),

@@ -27,6 +27,32 @@ Seit **2.25.0** bringt der ADN-FRN-Server ein eigenes **Postfachsystem** mit: **
 
 <p align="center"><img src="../images/n8mail.png" alt="N8 Mail in Outlook-Optik" width="95%"></p>
 
+## ✉️ N8M-Groupware auf eigenem Server (seit 2.80)
+
+Die Groupware gibt es jetzt auch **ausgekoppelt** als eigenes System:
+**[N8M-Groupware](https://github.com/dhartmann1979/n8m-groupware)** – derselbe Web-Client N8M, ActiveSync, EWS, Autodiscover,
+CalDAV/CardDAV, Regeln, Abwesenheit, 2FA, Passkeys und App-Passwörter, aber mit eigener Installation, eigenem Admin-Center,
+eigenen Benutzern und eigenen Paketen (DEB/RPM/Arch/TAR.GZ, amd64 und arm64). Installation: [N8-Software → N8M-Groupware](software.md#%EF%B8%8F-n8m-groupware-seit-280).
+
+**Das eingebaute N8 Mail bleibt** – bestehende Installationen laufen unverändert weiter. Wer umziehen will:
+
+1. N8M-Groupware auf einer **eigenen Maschine** installieren (auf einem Rechner läuft immer nur ein Mailserver).
+2. Dort im Admin-Center **📦 Umzug aus dem Portal**: die Sicherung dieses Portals (`.frnbak`, ⚙️ Admin → 💾 Backup) hochladen – Benutzer, Postfach-
+   Einstellungen, Freigaben, Regeln, Kalender und Kontakte, 2FA, App-Passwörter und Geräte werden übernommen. Mails und DKIM-Schlüssel
+   kommen per `rsync` mit (Anleitung im Handbuch der Groupware).
+3. DNS (`mail.<domain>`, MX, `autodiscover.<domain>`) auf die neue Maschine umstellen.
+4. Hier **✉️ E-Mail → 📮 Mailserver → ✉️ N8M-Groupware auf eigenem Server** die Adresse eintragen, z. B. `https://mail.example.org`.
+   Ab dann leiten `/mail`, `/n8m`, `/owa`, `/webmail` und der Knopf **✉️ Mail** im Dashboard dorthin.
+5. Den Mailserver dieses Portals mit **⏻ Ausschalten** stilllegen.
+
+<p align="center"><img src="../images/mail-n8m-extern.png" alt="Adresse der externen N8M-Groupware eintragen" width="60%"></p>
+
+Die Groupware kann außerdem eine **Live-Box** auf der Portal-Seite füllen: **📰 Portal → 🧩 Widgets → ＋ ✉️ N8M-Groupware**, Adresse
+und Sync-Schlüssel eintragen; in der Groupware *Admin-Center → 📰 N8-Portal → Dem N8-Portal antworten* einschalten und denselben
+Schlüssel einfügen. Darüber bekommt sie auch den 🆘 Notzugang und den News-Ticker; Impressum und Datenschutz übernimmt sie
+wie alle N8-Systeme standardmäßig vom Portal.
+Die Einstellung wird im Master-Backup-Betrieb mit abgeglichen.
+
 ## Einrichten – Reihenfolge
 
 1. **DNS:** `mail.<domain>` (A, ggf. AAAA) auf diesen Server; MX der Domain auf `mail.<domain>`.

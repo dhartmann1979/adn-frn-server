@@ -82,6 +82,15 @@ PRODUCTS: List[Dict[str, Any]] = [
      "families": ["deb", "rpm", "arch", "tar", "windows", "macos"],
      "docs": "https://github.com/dhartmann1979/N8-Gateway/blob/main/docs/IMAGE.md",
      "hero": "/static/software/gateway/ib-logo.webp", "builder": True},
+    {"id": "groupware", "title": "N8M-Groupware", "repo": "dhartmann1979/n8m-groupware", "pkg": "n8m-groupware", "cmd": "n8m",
+     "app": "N8M-Groupware", "tagline": "Mail, Kalender und Kontakte auf dem eigenen Server",
+     "intro": "**N8M-Groupware** ist der eigene Mailserver der N8schicht zum Selbst-Installieren: Web-Client **N8M** im Stil "
+              "von Outlook im Web, Kalender und Kontakte (CalDAV/CardDAV), Exchange ActiveSync, EWS und Autodiscover für Handy "
+              "und Outlook, freigegebene Postfächer, Regeln und Abwesenheit, 2FA, Passkeys und App-Passwörter. Läuft auf "
+              "Debian, Ubuntu, Raspberry Pi OS, Fedora und Arch – auch auf ARM64.",
+     "families": ["deb", "rpm", "arch", "tar"],
+     "docs": "https://github.com/dhartmann1979/n8m-groupware/blob/main/docs/de/installation.md",
+     "hero": "/static/software/groupware/n8m.webp"},
     {"id": "walkitalki", "title": "N8 WalkiTalki", "repo": "dhartmann1979/N8-WalkiTalki", "pkg": "", "cmd": "", "app": "N8 WalkiTalki",
      "tagline": "FRN als Handfunkgerät auf ESP32-Geräten",
      "intro": "Das **N8 WalkiTalki** bringt FRN auf kleine ESP32-Geräte mit Display: LilyGO T-Deck, T-Deck Plus, T-Deck Pro, "
@@ -118,6 +127,11 @@ ASSETS: Dict[str, Dict[str, str]] = {
                 "tar@arm64": r"^N8-Gateway-Image-Builder-Linux-arm64\.tar\.gz$",
                 "windows@arm64": r"^N8-Gateway-Image-Builder-Windows-arm64\.zip$",
                 "cli_linux@arm64": r"^n8image-Linux-arm64$", "cli_windows@arm64": r"^n8image-Windows-arm64\.exe$"},
+    "groupware": {"deb": r"^n8m-groupware_[\d.]+-\d+_amd64\.deb$", "rpm": r"^n8m-groupware-[\d.]+-\d+\.x86_64\.rpm$",
+                  "arch": r"^n8m-groupware-[\d.]+-\d+-x86_64\.pkg\.tar\.zst$", "tar": r"^n8m-groupware-[\d.]+\.tar\.gz$",
+                  "sums": r"SHA256SUMS",
+                  "deb@arm64": r"^n8m-groupware_[\d.]+-\d+_arm64\.deb$", "rpm@arm64": r"^n8m-groupware-[\d.]+-\d+\.aarch64\.rpm$",
+                  "arch@arm64": r"^n8m-groupware-[\d.]+-\d+-aarch64\.pkg\.tar\.zst$"},
     "walkitalki": {"manual": r"Handbuch\.pdf$", "guide": r"Anleitung\.pdf$"},
 }
 # 📟 WalkiTalki: Geräte und ihre Firmware (Name in der Datei n8-walkitalki-<id>.bin), Chip für esptool, Download-Modus
@@ -489,6 +503,46 @@ def _server_guide(pid: str) -> Dict[str, Any]:
     return {}
 
 
+GW_ARCH = ("**Welche Datei?** Server oder PC mit Intel/AMD: **x86_64**, Raspberry Pi 4/5 mit 64-Bit-System und ARM-Server "
+           "(z. B. Ampere, Graviton): **ARM64** – `uname -m` verrät es. Der Inhalt ist gleich, das Programm ist reines Python.")
+
+
+def _groupware_guide(fam: str, f: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
+    """✉️ N8M-Groupware (seit 2.80): ein Server-Programm – Paket installieren, Superadmin setzen, im Browser weiter."""
+    v = (f.get("deb") or f.get("tar") or {}).get("version") or "1.0.0"
+    before = _s("Vorher klären", "Ein eigener Rechner oder VPS mit fester IP, ein DNS-Name (z. B. `mail.example.org`, MX-Eintrag "
+                                 "darauf) und offene Ports **25, 80, 443, 465, 587, 993**. Auf einem Rechner läuft immer nur **ein** "
+                                 "Mailserver – läuft N8-Mail schon im Portal, zuerst umziehen (Admin-Center → 📦 Umzug aus dem Portal).")
+    admin = _s("Superadmin festlegen und anmelden", "Dann im Browser `http://<rechner>:8090/admin` öffnen, mit diesem Konto anmelden "
+                                                     "und dem Rundgang im Admin-Center folgen: Mail-Domains, Mailserver anwerfen, DNS-Vorlage, HTTPS.",
+               "sudo n8m set-superadmin chef", img="/static/software/groupware/admin.webp", alt="Admin-Center der N8M-Groupware")
+    web = _s("N8M im Browser", "Postfächer öffnen ihre Mails unter `https://<domain>/n8m` – Handys und Outlook richten das Konto per "
+                               "Autodiscover selbst ein.", img="/static/software/groupware/n8m.webp", alt="Web-Client N8M")
+    if fam == "deb":
+        deb = f"n8m-groupware_{v}-1_$(dpkg --print-architecture).deb"
+        return [before, _s("Paket laden", "Für Debian 12/13, Ubuntu 22.04+ und Raspberry Pi OS (64 Bit). " + GW_ARCH, dl="deb"),
+                _s("Installieren", "`apt` holt Python, certbot und Co.; die Einrichtung legt Dienst `n8m`, Benutzer und venv an.",
+                   f"cd ~/Downloads\nsudo apt install ./{deb}"), admin, web,
+                _s("Updates", "Mit der Paketquelle (oben) kommen Updates mit `sudo apt upgrade`.")]
+    if fam == "rpm":
+        rpm = f"n8m-groupware-{v}-1.$(uname -m).rpm"
+        return [before, _s("Paket laden", "Für Fedora, AlmaLinux/Rocky 9 und openSUSE. " + GW_ARCH, dl="rpm"),
+                _s("Installieren", "", f"cd ~/Downloads\nsudo dnf install ./{rpm}"), admin, web]
+    if fam == "arch":
+        zst = f"n8m-groupware-{v}-1-$(uname -m).pkg.tar.zst"
+        return [before, _s("Paket laden", "Für Arch Linux, Manjaro und Arch Linux ARM. " + GW_ARCH, dl="arch"),
+                _s("Installieren", "", f"cd ~/Downloads\nsudo pacman -U {zst}"), admin, web]
+    if fam == "tar":
+        tar = _name(f, "tar", f"n8m-groupware-{v}.tar.gz")
+        return [before, _s("Archiv laden", "Läuft auf jeder Distribution mit systemd und Python 3.9+; für amd64 und arm64 gleich.", dl="tar"),
+                _s("Installieren", "Der Installer fragt Superadmin und Mail-Domain ab, legt `/opt/n8m-groupware` an und "
+                                   "wird später mit `sudo /opt/n8m-groupware/scripts/update.sh` aktualisiert.",
+                   f"cd ~/Downloads\ntar xzf {tar}\nsudo ./n8m-groupware/scripts/install.sh"), web,
+                _s("Oder direkt aus Git", "", "sudo git clone https://github.com/dhartmann1979/n8m-groupware /opt/n8m-groupware\n"
+                                              "sudo /opt/n8m-groupware/scripts/install.sh")]
+    return []
+
+
 def _walki_guide(fam: str, f: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
     pick = _s("Firmware wählen", "Unten in der Geräte-Tabelle die Datei für dein Gerät laden: **Erstinstallation** = volles Image "
                                  "(Adresse `0x0`), **Update ohne Datenverlust** = `…-ota.bin` (Adresse `0x10000`).")
@@ -537,6 +591,8 @@ def page(cache: ReleaseCache, dl_items: List[Dict[str, Any]], repo_url: str) -> 
                 steps = _client_guide(fam, files, repo_url)
             elif p["id"] == "walkitalki":
                 steps = _walki_guide(fam, files)
+            elif p["id"] == "groupware":
+                steps = _groupware_guide(fam, files)
             else:
                 steps = _builder_guide(p, fam, files)
             g = {"steps": steps}
@@ -583,6 +639,12 @@ def demo_seed(cache: ReleaseCache, repo_url: str) -> None:
         names += ["N8-Image-Builder-SHA256SUMS.txt"] if repo == "N8-HotSpot" else \
             ["n8image-Linux-x64", "n8image-Linux-arm64", "n8image-Windows-x64.exe", "n8image-Windows-arm64.exe", "n8image-macOS-arm64"]
         cache.put(f"rel:dhartmann1979/{repo}", rel(f"dhartmann1979/{repo}", "v" + ver, names), 10 ** 9)
+    m = "1.0.0"
+    cache.put("rel:dhartmann1979/n8m-groupware", rel("dhartmann1979/n8m-groupware", "v" + m,
+                                                    [f"n8m-groupware_{m}-1_{d}.deb" for d in ("amd64", "arm64")]
+                                                    + [f"n8m-groupware-{m}-1.{a}.rpm" for a in ("x86_64", "aarch64")]
+                                                    + [f"n8m-groupware-{m}-1-{a}.pkg.tar.zst" for a in ("x86_64", "aarch64")]
+                                                    + [f"n8m-groupware-{m}.tar.gz", "SHA256SUMS"]), 10 ** 9)
     cache.put("rel:dhartmann1979/N8-WalkiTalki", rel("dhartmann1979/N8-WalkiTalki", "v0.4.15",
                                                     [f"n8-walkitalki-{d}{s}.bin" for d, *_ in DEVICES for s in ("", "-ota")]
                                                     + ["N8-WalkiTalki-Handbuch.pdf", "N8-WalkiTalki-Anleitung.pdf"]), 10 ** 9)

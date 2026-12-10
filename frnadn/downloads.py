@@ -29,9 +29,9 @@ MAX_FILE = 50 * 1024 * 1024
 CATEGORIES = [("software", "💾 Software"), ("docs", "📘 Manual"), ("firmware", "🔧 Firmware"), ("image", "💿 System image"),
               ("config", "⚙️ Configuration"), ("media", "🖼️ Pictures & media"), ("other", "📦 Other")]
 CAT_IDS = {c for c, _ in CATEGORIES}
-SYSTEMS = ("", "n8schicht", "frn", "hblink4", "crosslink", "hotspot", "gateway", "mail", "portal", "client", "walkitalki", "aprs", "stats")
+SYSTEMS = ("", "n8schicht", "frn", "hblink4", "crosslink", "hotspot", "gateway", "mail", "groupware", "portal", "client", "walkitalki", "aprs", "stats")
 # 2.62: the projects (main categories) – titles as in the N8schicht logo set (static/n8logos/set.json), "" = general
-PROJECTS = {"frn": "ADN-FRN-Server", "mail": "N8 Mail", "portal": "N8 Portal", "hblink4": "HBlink4 DMR", "crosslink": "N8 Crosslink",
+PROJECTS = {"frn": "ADN-FRN-Server", "mail": "N8 Mail", "groupware": "N8M-Groupware", "portal": "N8 Portal", "hblink4": "HBlink4 DMR", "crosslink": "N8 Crosslink",
             "hotspot": "N8 Hotspot", "gateway": "N8 Gateway", "client": "N8 Client", "walkitalki": "N8 WalkiTalki", "aprs": "N8 APRS",
             "stats": "N8 Statistik", "n8schicht": "Die N8schicht", "": "General"}
 KEEP_DEFAULT = 5

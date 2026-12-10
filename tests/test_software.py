@@ -68,7 +68,7 @@ def test_guides_for_every_family_and_the_package_source():
     c = sw.ReleaseCache(lambda u: None)
     sw.demo_seed(c, sw.REPO_URL_DEFAULT)
     d = sw.page(c, [], sw.REPO_URL_DEFAULT)
-    assert [p["id"] for p in d["products"]] == ["client", "hotspot", "gateway", "walkitalki"]
+    assert [p["id"] for p in d["products"]] == ["client", "hotspot", "gateway", "groupware", "walkitalki"]
     fpr = d["repo"]["fingerprint"]
     assert re.fullmatch(r"[0-9A-F]{40}", fpr)
     for p in d["products"]:
@@ -94,7 +94,7 @@ def test_guides_for_every_family_and_the_package_source():
     hs = d["products"][1]
     assert len(hs["imagebuilder"]["steps"]) >= 7 and all(s.get("img") for s in hs["imagebuilder"]["steps"][:6])
     assert len(d["products"][2]["imagebuilder"]["steps"]) >= 8
-    assert len(d["products"][3]["devices"]) == len(sw.DEVICES)
+    assert len(d["products"][4]["devices"]) == len(sw.DEVICES)
 
 
 def test_unknown_fingerprint_is_not_shown():
@@ -203,7 +203,7 @@ def test_commands_fit_both_architectures():
     assert "N8-Client-1.28.0-linux-*.tar.gz" in code("tar")
     assert "uname -m" in cl["guides"]["deb"]["steps"][0]["text"] and "ARM64" in cl["guides"]["windows"]["steps"][0]["text"]
     assert "x64" not in code("deb") + code("rpm") + code("arch") + code("tar")
-    assert cl["arm64"] is True and d["products"][3]["arm64"] is False                # WalkiTalki: firmware, no ARM desktop build
+    assert cl["arm64"] is True and d["products"][4]["arm64"] is False                # WalkiTalki: firmware, no ARM desktop build
 
 
 def test_package_source_keeps_architectures_apart():
@@ -215,3 +215,37 @@ def test_package_source_keeps_architectures_apart():
     assert {v["deb"] for v in pq.ARCHES.values()} == {"amd64", "arm64"}
     src = (ROOT / "paketquelle/build.py").read_text()
     assert '"--arch", da' in src and "binary-{da}" in src                                 # one Packages list per architecture
+
+
+def test_groupware_product_packages_and_guides():
+    """✉️ 2.80: N8M-Groupware steht auf der Software-Seite und in der Paketquelle – mit DEB/RPM/Arch/TAR.GZ und ARM64."""
+    names = [f"n8m-groupware_1.0.0-1_{d}.deb" for d in ("amd64", "arm64")] + \
+        [f"n8m-groupware-1.0.0-1.{a}.rpm" for a in ("x86_64", "aarch64")] + \
+        [f"n8m-groupware-1.0.0-1-{a}.pkg.tar.zst" for a in ("x86_64", "aarch64")] + ["n8m-groupware-1.0.0.tar.gz", "SHA256SUMS"]
+    f = sw.resolve("groupware", {"tag_name": "v1.0.0", "assets": [{"name": n, "browser_download_url": "u"} for n in names]}, [])
+    assert set(f) == {"deb", "rpm", "arch", "tar", "sums", "deb@arm64", "rpm@arm64", "arch@arm64"}
+    p = sw.product("groupware")
+    assert p["pkg"] == "n8m-groupware" and p["repo"] == "dhartmann1979/n8m-groupware"
+    for fam in p["families"]:
+        steps = sw._groupware_guide(fam, f)
+        assert steps and any("set-superadmin" in s.get("code", "") or "install.sh" in s.get("code", "") for s in steps)
+    assert "sudo apt install ./n8m-groupware_1.0.0-1_$(dpkg --print-architecture).deb" in sw._groupware_guide("deb", f)[2]["code"]
+    sys.path.insert(0, str(ROOT / "paketquelle"))
+    import build  # noqa: E402
+    assert ("n8m-groupware", "dhartmann1979/n8m-groupware") in [(a, b) for a, b, _ in build.PACKAGES]
+    assert build.pkg_of("n8m-groupware_1.0.0-1_arm64.deb") == "n8m-groupware"
+    assert (ROOT / "static/n8logos/groupware.svg").exists() and (ROOT / "static/software/groupware/n8m.webp").exists()
+
+
+def test_external_groupware_takes_over_the_mail_addresses(client):  # noqa: F811
+    """✉️ 2.80: mit mail.n8m_url leiten /mail, /n8m, /owa, /webmail zur eigenen N8M-Groupware – ohne Eintrag bleibt alles wie bisher."""
+    assert client.get("/n8m").status_code == 200 and client.get("/owa", follow_redirects=False).headers["location"] == "/n8m"
+    assert client.post("/api/admin/settings", json={"changes": {"mail.n8m_url": "https://mail.example.org/"}}, headers=H).status_code == 200
+    for path in ("/mail", "/n8m", "/owa", "/webmail"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 302 and r.headers["location"] == "https://mail.example.org/n8m", path
+    assert client.get("/api/info").json()["mail"] == {"webmail": False, "external": "https://mail.example.org/n8m"}
+    r = client.post("/api/admin/settings", json={"changes": {"mail.n8m_url": "javascript:alert(1)"}}, headers=H)
+    assert r.status_code == 400
+    assert client.post("/api/admin/settings", json={"changes": {"mail.n8m_url": ""}}, headers=H).status_code == 200
+    assert client.get("/n8m", follow_redirects=False).status_code == 200

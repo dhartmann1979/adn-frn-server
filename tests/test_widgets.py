@@ -148,3 +148,11 @@ def test_link_order_partner_first_then_widget_order(client, monkeypatch):
     assert labels() == ["FRN Backup", "XL", "DMR"]
     sent = widgets.network(client.A.ctx.db, client.A._portal_self(), a["id"])
     assert [x["title"] for x in sent][1:] == ["FRN Backup", "XL"] and sent[0]["system"] == "frn"
+
+
+def test_groupware_is_a_remote_system():
+    """✉️ 2.80: die ausgekoppelte N8M-Groupware liefert ihre Live-Box wie die anderen N8-Systeme (nicht nur im LAN)."""
+    from frnadn import n8feed, widgets
+    assert "groupware" in widgets.REMOTE and "groupware" not in widgets.LOCAL_ONLY
+    assert "groupware" in n8feed.SYSTEMS and n8feed.NET_ICONS["groupware"] == "✉️"
+    assert n8feed.links_from({"links": [{"system": "groupware", "title": "Mail", "url": "https://mail.example.org"}]})[0]["system"] == "groupware"

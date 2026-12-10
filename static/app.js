@@ -255,7 +255,7 @@ async function boot() {
         loadToday();
         const h = location.hash.replace('#', '');
         if (document.body.dataset.app === 'mail' && S.info.mail && !h) showTab('mail');      // ✉️ 2.49: /mail opens N8 Mail
-        if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail)) showTab(t); else if ((t === 'admin' || t === 'author') && isAdmin()) showTab(t, a); else if (t === 'account' && S.me) { history.replaceState(null, '', location.pathname); openAccount(); } }
+        if (h) { const [t, a] = h.split('/'); if (['stats', 'stations', 'chat'].includes(t) || (t === 'mail' && S.info.mail && !S.info.mail.external)) showTab(t); else if ((t === 'admin' || t === 'author') && isAdmin()) showTab(t, a); else if (t === 'account' && S.me) { history.replaceState(null, '', location.pathname); openAccount(); } }
     } catch (e) { console.error(e); setTimeout(boot, 3000); }
 }
 function renderHeader() {
@@ -274,6 +274,7 @@ function renderHeader() {
     if ($('tabAuthorBtn')) $('tabAuthorBtn').classList.toggle('hidden', !isAdmin());
     $('tabChatBtn').classList.toggle('hidden', !i.chat);
     if ($('tabMailBtn')) $('tabMailBtn').classList.toggle('hidden', !i.mail);
+    if ($('tabMailBtn')) $('tabMailBtn').dataset.ext = (i.mail && i.mail.external) || '';       // 2.80: ✉️ N8M-Groupware elsewhere
     if ($('tabNewsLink')) { $('tabNewsLink').classList.toggle('hidden', !i.portal); if (i.portal) $('tabNewsLink').href = i.portal.url; }
     if ($('tabDownloadsLink')) { $('tabDownloadsLink').classList.toggle('hidden', !i.portal); if (i.portal) $('tabDownloadsLink').href = i.portal.downloads_url || '/downloads'; }   // 2.69
     $('setupBanner').classList.toggle('hidden', !i.setup_needed);
@@ -298,7 +299,7 @@ function renderUser() {
         items: [
             { icon: '🔑', label: 'My account', onClick: openAccount },
             { icon: '🛡️', label: 'Security & login', onClick: () => window.openSecurity && openSecurity() },
-            { icon: '✉️', label: 'Webmail', onClick: () => showTab('mail'), hidden: !(S.info && S.info.mail) },
+            { icon: '✉️', label: 'Webmail', onClick: () => { if (S.info.mail.external) location.href = S.info.mail.external; else showTab('mail'); }, hidden: !(S.info && S.info.mail) },
             { icon: '⚙️', label: 'Admin', onClick: () => showTab('admin'), hidden: !isAdmin(), sep: true },
         ],
     });
@@ -441,7 +442,7 @@ function n8MailBrand(on) {
     if (on) { if (!document.title.startsWith('N8 Mail')) { document.body.dataset.title = document.title; document.title = 'N8 Mail · ' + document.title; } }
     else if (document.title.startsWith('N8 Mail · ')) document.title = document.title.slice(10);
 }
-$('mainTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+$('mainTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b && b.dataset.ext) { location.href = b.dataset.ext; return; } if (b) showTab(b.dataset.tab); });
 
 // ---------------------------------------------------------------- websocket
 function connectWS() {

@@ -440,6 +440,15 @@ N8Kit.i18n.add({
         "key of the database encryption of this machine": "Schlüssel der Datenbank-Verschlüsselung dieser Maschine",
         "crashes of this machine": "Abstürze dieser Maschine", "keep-alive of this machine": "Keep-Alive dieser Maschine",
         "parts updated": "Teile aktualisiert", "files": "Dateien", "download files": "Download-Dateien",
+        // 2.80: ✉️ N8M-Groupware as a system of its own
+        "N8M-Groupware on its own server": "N8M-Groupware auf eigenem Server", "N8M-Groupware (external)": "N8M-Groupware (extern)",
+        "Since 2.80 the groupware is also available as a system of its own (": "Seit 2.80 gibt es die Groupware auch als eigenes System (",
+        ") – install it on its own machine and move the mailboxes there with 📦 Move from the portal (it imports the backup of this portal). Then enter its address here: /mail, /n8m, /owa and the ✉️ Mail button lead there. Afterwards switch the mail server of this portal off.":
+            ") – auf einer eigenen Maschine installieren und die Postfächer mit 📦 Umzug aus dem Portal dorthin holen (sie liest die Sicherung dieses Portals ein). Dann hier ihre Adresse eintragen: /mail, /n8m, /owa und der Knopf ✉️ Mail führen dorthin. Danach den Mailserver dieses Portals ausschalten.",
+        "Installation guide": "Installationsanleitung",
+        "Address of a separate N8M-Groupware server, e.g. https://mail.example.org – then /mail, /n8m, /owa and /webmail of the portal and the ✉️ Mail button lead there. Empty = the built-in N8 Mail of this server (as before)":
+            "Adresse eines eigenen N8M-Groupware-Servers, z. B. https://mail.example.org – dann führen /mail, /n8m, /owa und /webmail des Portals und der Knopf ✉️ Mail dorthin. Leer = das eingebaute N8 Mail dieses Servers (wie bisher)",
+        "N8M-Groupware: Admin-Center → 📰 N8-Portal → “Answer the N8-Portal” on, paste the sync key.": "N8M-Groupware: Admin-Center → 📰 N8-Portal → „Dem N8-Portal antworten“ an, Sync-Schlüssel einfügen.",
         "Own Exchange host (subdomain)": "Eigener Exchange-Host (Subdomain)", "Exchange host": "Exchange-Host",
         "Own name for Exchange – ActiveSync and Autodiscover answer there, e.g. exchange → https://exchange.<domain>/autodiscover/autodiscover.xml (or a full name like exchange.example.org). Empty = mail.<domain>. Comes onto the certificate as soon as its DNS points here": "Eigener Name für Exchange – ActiveSync und Autodiscover antworten dort, z. B. exchange → https://exchange.<domain>/autodiscover/autodiscover.xml (oder ein voller Name wie exchange.example.org). Leer = mail.<domain>. Kommt aufs Zertifikat, sobald sein DNS hierher zeigt",
         "Exchange: ActiveSync and Autodiscover under the own name": "Exchange: ActiveSync und Autodiscover unter dem eigenen Namen", "Exchange over IPv6": "Exchange über IPv6",

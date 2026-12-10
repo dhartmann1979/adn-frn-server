@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 from . import emergency, n8feed
 
 BUILTIN = {"frn": "📻 FRN", "frn_today": "📊 Today", "frn_rooms": "🎙️ Rooms", "frn_connect": "📻 Connect", "downloads": "⬇️ Downloads"}
-REMOTE = {"hblink4": "📡 HBlink4 DMR", "crosslink": "🔀 N8 Crosslink", "hotspot": "📶 N8 Hotspot", "gateway": "🛰️ N8 Gateway"}
+REMOTE = {"hblink4": "📡 HBlink4 DMR", "crosslink": "🔀 N8 Crosslink", "hotspot": "📶 N8 Hotspot", "gateway": "🛰️ N8 Gateway", "groupware": "✉️ N8M-Groupware"}
 LOCAL_ONLY = ("hotspot", "gateway")
 KINDS = {**BUILTIN, **REMOTE}
 STALE = 3                                   # missed answers (× interval) until a widget counts as stale

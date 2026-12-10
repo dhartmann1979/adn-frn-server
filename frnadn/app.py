@@ -439,7 +439,8 @@ def info_for(u, host: str = "") -> Dict[str, Any]:
             # jeden FRN-Client) – damit sie nach einem Ausfall von selbst zum Master zurückkehren
             "cluster": _cluster_public(s),
             # ✉️ N8 Mail: webmail tab for every logged-in user
-            "mail": ({"webmail": True, "address": _mail_address(u)} if u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u) else None),
+            "mail": ({"webmail": False, "external": _n8m_ext(s) + "/n8m"} if u and _n8m_ext(s) else
+                     {"webmail": True, "address": _mail_address(u)} if u and s["mail.enabled"] and mailcfg.domains(s) and _mail_address(u) else None),
             # 📰 portal page (news) – the tab in the menu leads there
             # 📰 2.36: on an address whose / is the portal (www…, IP) the News tab leads to / of the same address – menu and
             # login stay there; on a live address (frn…) to the first portal domain
@@ -462,6 +463,18 @@ def refresh_sockets() -> None:
 
 
 # ---------------------------------------------------------------- pages & public API
+def _n8m_ext(s: Optional[Dict[str, Any]] = None) -> str:
+    """2.80: address of a separate ✉️ N8M-Groupware server (setting mail.n8m_url) – empty = the built-in N8 Mail."""
+    s = s or ctx.settings.all()
+    u = str(s.get("mail.n8m_url") or "").strip().rstrip("/")
+    return u if re.match(r"^https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?$", u) else ""
+
+
+def _n8m_away() -> Optional[Response]:
+    ext = _n8m_ext()
+    return RedirectResponse(ext + "/n8m", status_code=302) if ext else None
+
+
 def _page(name: str) -> Response:
     html = (STATIC / name).read_text(encoding="utf-8").replace("{{V}}", __version__)
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
@@ -540,7 +553,7 @@ async def index(request: Request):
     if t == "portal":
         return _page("portal.html")
     if t == "n8m":
-        return _page("n8m.html")
+        return _n8m_away() or _page("n8m.html")
     return _page("index.html")
 
 
@@ -554,7 +567,10 @@ MAIL_ICONS = "/static/n8logos/icons/mail/"
 
 
 @app.get("/mail")
+@app.get("/webmail")
 async def mail_app_page():
+    if (away := _n8m_away()):
+        return away                                      # 2.80: ✉️ the groupware runs on a server of its own
     html = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{V}}", __version__)
     for old, new in (("/branding/site-icon?v=", f"{MAIL_ICONS}favicon.ico?v="), ("/branding/icon-32.png?v=", f"{MAIL_ICONS}favicon-32.png?v="),
                      ("/branding/icon-16.png?v=", f"{MAIL_ICONS}favicon-16.png?v="), ("/branding/icon-180.png?v=", f"{MAIL_ICONS}apple-touch-icon.png?v="),
@@ -577,13 +593,13 @@ async def mail_webmanifest():
 # its own (🔒 Domains & HTTPS → „N8M web client“; n8m.…, webmail.… and owa.… show it by their name)
 @app.get("/n8m")
 async def n8m_page():
-    return _page("n8m.html")
+    return _n8m_away() or _page("n8m.html")
 
 
 @app.get("/owa")
 @app.get("/owa/")
 async def owa_redirect():
-    return RedirectResponse("/n8m", status_code=302)
+    return _n8m_away() or RedirectResponse("/n8m", status_code=302)
 
 
 @app.get("/n8m.webmanifest")
@@ -2012,6 +2028,7 @@ async def admin_mail_devices(request: Request):
             for d in mailcfg.domains(s)]
     return {"activesync": _eas_on(), "autodiscover": _ad_on(), "domains": doms, "fields": [f for f in ctx.settings.describe_section("mail")
             if f["key"] in ("mail.activesync", "mail.ews", "mail.autodiscover", "mail.exchange_host", "mail.timezone")],
+            "n8m_url": _n8m_ext(s),
             "items": await asyncio.to_thread(feas.devices, ctx.db)}
 
 
