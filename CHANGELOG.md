@@ -2,6 +2,42 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.80.0 – 2026-12-10
+
+### ✉️ N8M-Groupware als eigenes System – das Portal arbeitet mit ihr zusammen
+
+Die Groupware (N8 Mail mit Web-Client N8M, ActiveSync, EWS, Autodiscover, CalDAV/CardDAV, Ordner, Regeln, Abwesenheit, Mail-OAuth,
+App-Passwörtern, 2FA und Passkeys) gibt es jetzt **ausgekoppelt** zum Selbst-Installieren:
+**[N8M-Groupware](https://github.com/dhartmann1979/n8m-groupware)** 1.0.0 mit eigenem Installer, eigenem Admin-Center, eigenen
+Benutzern und Paketen. **Im Portal bleibt N8 Mail eingebaut** – bestehende Installationen laufen unverändert weiter.
+
+#### 🔀 Externe Groupware eintragen
+- Neue Einstellung **`mail.n8m_url`** („N8M-Groupware (extern)“) unter *✉️ E-Mail → 📮 Mailserver* in einer eigenen Kachel
+  **✉️ N8M-Groupware auf eigenem Server**, mit Knopf zur Installationsanleitung.
+- Ist sie gesetzt, leiten **`/mail`, `/n8m`, `/owa` und `/webmail`** (neu) sowie Domains mit dem Ziel *N8M* auf `<adresse>/n8m`
+  weiter; der Reiter **✉️ Mail** und der Menüpunkt *Webmail* im Dashboard öffnen die Groupware. `/api/info` meldet dann
+  `mail: {"webmail": false, "external": "…/n8m"}`.
+- Nur `http(s)://host[:port]` wird angenommen (kein Pfad, kein `javascript:`). Die Einstellung geht im Master-Backup-Betrieb mit
+  zum Backup (kein lokaler Schlüssel).
+
+#### 🧩 Live-Box und N8-Netz
+- Neue Widget-Art **✉️ N8M-Groupware** (auch übers Internet, nicht nur im LAN) mit Hilfetext für die Einrichtung in der Groupware.
+- `n8feed`: `groupware` in `SYSTEMS`, in den Links des N8-Netzes und mit Symbol ✉️ – die Groupware bekommt darüber
+  🆘 Notzugang, News-Ticker und Links wie die anderen N8-Systeme. `n8feed.py` ist in beiden Repos wieder identisch.
+- Symbole in Portal-Seite (`portal.js`) und Notzugang-Admin (`admin-emergency.js`).
+
+#### 📦 N8-Software und Paketquelle
+- Neues Produkt **N8M-Groupware** auf `/software/groupware`: Anleitungen für DEB, RPM, Arch und TAR.GZ (Befehle passen für x86_64
+  und ARM64), Download-Knöpfe für beide Architekturen, Bilder aus dem Web-Client und dem Admin-Center.
+- Paketquelle: Paket **`n8m-groupware`** (apt, dnf, pacman; amd64/arm64).
+- Logo-Set `groupware` (Logo, Mini, Symbol, Banner) in `static/n8logos/`, Eintrag in `set.json`; Download-Center und MCP kennen das
+  System `groupware`.
+
+#### 📖 Doku und Tests
+- `docs/de/email.md`: Umzug ins eigene System Schritt für Schritt; `docs/de/software.md`: Rubrik N8M-Groupware; neue Screenshots
+  `software-groupware.png`, `software-groupware-deb.png`, `mail-n8m-extern.png`.
+- Tests: Produkt, Pakete und Anleitungen, Paketquelle, Weiterleitungen samt ungültiger Adresse, Widget-Art.
+
 ## 2.79.0 – 2026-12-06
 
 ### 🛡️ Härtung wie im N8-HotSpot 3.0–3.5: strenge CSP, WebSocket-Schutz, kleinere Anfragen

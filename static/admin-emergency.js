@@ -5,7 +5,7 @@
 'use strict';
 
 const AEM = { d: null, busy: false };
-const AEM_ICONS = { hblink4: '📡', crosslink: '🔀', hotspot: '📶', gateway: '🛰️' };
+const AEM_ICONS = { hblink4: '📡', crosslink: '🔀', hotspot: '📶', gateway: '🛰️', groupware: '✉️' };
 const AEM_STATE = {
     current: ['ok', '✅ aktuell'], old: ['warn', '⏳ alter Stand'], unknown: ['', '– noch keine Rückmeldung'],
     refused: ['bad', '🚫 abgelehnt (am System ausgeschaltet)'], off: ['', '–'],

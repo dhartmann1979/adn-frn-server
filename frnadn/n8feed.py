@@ -32,7 +32,7 @@ System auf zu schicken.
 
 Zusammenfassung (``summary()``):
 
-    {"feed": 1, "system": "hblink4" | "crosslink" | "hotspot" | "gateway", "title", "version", "time",
+    {"feed": 1, "system": "hblink4" | "crosslink" | "hotspot" | "gateway" | "groupware", "title", "version", "time",
      "status": "ok" | "warn" | "down", "status_text",
      "kpis":       [{"label", "value"}]                                   – höchstens 4
      "on_air":     [{"call", "name", "where"}]                            – wer gerade spricht
@@ -62,7 +62,7 @@ CTYPE = "application/x-n8-feed"
 MAX_AGE = 300
 MIN_KEY = 24
 CHUNK = 1 << 20
-SYSTEMS = ("hblink4", "crosslink", "hotspot", "gateway")
+SYSTEMS = ("hblink4", "crosslink", "hotspot", "gateway", "groupware")
 PUSH_PATH = "/api/n8/feed/push"
 PUSH_HEADER = "X-N8-Feed-Widget"
 PUSH_MIN = 1.0           # seconds between two pushes at least
@@ -299,8 +299,8 @@ def open_push(blob: bytes, key: str, replay: Replay) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- 🔗 links of the N8 network (across, like Master & Backup)
-NET_SYSTEMS = ("frn", "hblink4", "crosslink", "hotspot", "gateway")
-NET_ICONS = {"frn": "🎙️", "hblink4": "📡", "crosslink": "🔀", "hotspot": "📶", "gateway": "🛰️"}
+NET_SYSTEMS = ("frn", "hblink4", "crosslink", "hotspot", "gateway", "groupware")
+NET_ICONS = {"frn": "🎙️", "hblink4": "📡", "crosslink": "🔀", "hotspot": "📶", "gateway": "🛰️", "groupware": "✉️"}
 NET_MAX_AGE = 24 * 3600
 
 

@@ -77,6 +77,12 @@ function renderMailSrv() {
         <div class="actions"><button class="btn primary">Save</button></div>
       </form>
       <div class="tile" id="mailDirectTile">${mailDirectTile()}</div>
+      <form class="tile" id="mailN8mForm" data-submit="mailFormSubmit" data-args="[&quot;@this&quot;, &quot;renderMailSrv&quot;]">
+        <h3>✉️ N8M-Groupware on its own server</h3>
+        <div class="subt">Since 2.80 the groupware is also available as a system of its own (<a href="https://github.com/dhartmann1979/n8m-groupware" target="_blank" rel="noopener">N8M-Groupware</a>) – install it on its own machine and move the mailboxes there with 📦 Move from the portal (it imports the backup of this portal). Then enter its address here: /mail, /n8m, /owa and the ✉️ Mail button lead there. Afterwards switch the mail server of this portal off.</div>
+        ${mailFields(['mail.n8m_url']).map(fieldHtml).join('')}
+        <div class="actions"><a class="btn small" href="/software/groupware">📦 Installation guide</a><button class="btn primary">Save</button></div>
+      </form>
       <div class="tile">
         <h3>📱 Mail programs</h3>
         <div class="subt">Thunderbird, Outlook, Apple Mail, K-9/FairEmail … – user name is the e-mail address (or the dashboard user name), the password the dashboard password.</div>

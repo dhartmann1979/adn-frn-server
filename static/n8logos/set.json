@@ -45,6 +45,12 @@
    "pill": "MAIL"
   },
   {
+   "id": "groupware",
+   "title": "N8M-Groupware",
+   "tagline": "Mail · Kalender · Kontakte · Exchange",
+   "pill": "GROUPWARE"
+  },
+  {
    "id": "portal",
    "title": "N8 Portal",
    "tagline": "News · Live · Widgets",

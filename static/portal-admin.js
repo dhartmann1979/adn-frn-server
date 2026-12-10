@@ -191,6 +191,7 @@ const W_HELP = {
     crosslink: 'N8 Crosslink: Admin → 🏠 Allgemein → “📰 Live-Daten für die Portal-Seite” on, paste the key.',
     hotspot: 'N8 Hotspot: Admin → Settings → 🌐 Dashboard → “Live data for the ADN portal page” on, paste the key. Only in the local network.',
     gateway: 'N8 Gateway: switch on the portal feed there and paste the key (as soon as N8 Gateway offers it). Only in the local network.',
+    groupware: 'N8M-Groupware: Admin-Center → 📰 N8-Portal → “Answer the N8-Portal” on, paste the sync key.',
 };
 async function loadWidgetsAdmin() {
     const d = await api('GET', '/api/admin/portal/widgets');

@@ -35,6 +35,7 @@ PACKAGES = [
     ("n8-client", "dhartmann1979/N8-Client", "N8 Client – FRN-Client"),
     ("n8-hotspot-imagebuilder", "dhartmann1979/N8-HotSpot", "N8 Image-Builder für den N8-Hotspot"),
     ("n8-gateway-imagebuilder", "dhartmann1979/N8-Gateway", "N8 Gateway Image-Builder (mit n8image)"),
+    ("n8m-groupware", "dhartmann1979/n8m-groupware", "N8M-Groupware – Mail, Kalender, Kontakte (Server)"),
     ("n8-opengd77-cps", "dhartmann1979/N8-OpenGD77", "N8 OpenGD77 CPS – Codeplug und Firmware für GD-77, DM-1801, RD-5R"),
 ]
 KEEP = 2                      # so viele Versionen je Paket bleiben in der Quelle (Zurückgehen mit apt/dnf/pacman möglich)

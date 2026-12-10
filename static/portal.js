@@ -240,7 +240,7 @@ function frnCard(i, w) {
 
 // 🧩 widgets at the side: order and choice from the admin area (📰 Portal → 🧩 Widgets), live data of other N8 systems cached
 const BUILTIN_BOX = { frn: 'frnBox', frn_today: 'todayBox', frn_rooms: 'liveBox', frn_connect: 'connectBox', downloads: 'dlBox' };
-const W_ICON = { hblink4: '📡', crosslink: '🔀', hotspot: '📶', gateway: '🛰️' };
+const W_ICON = { hblink4: '📡', crosslink: '🔀', hotspot: '📶', gateway: '🛰️', groupware: '✉️' };
 function ago(ts) {
     const s = Math.max(0, Date.now() / 1000 - (ts || 0));
     return s < 60 ? t('just now') : s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : fmtDate(ts);

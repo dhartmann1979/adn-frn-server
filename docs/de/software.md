@@ -113,6 +113,20 @@ Der Knopf **💿 Direkt zum Image-Builder** im Kopf springt dorthin (`/software/
 
 <p align="center"><img src="../images/software-gateway-deb.png" alt="N8 Gateway Image-Builder unter Debian" width="70%"></p>
 
+## ✉️ N8M-Groupware (seit 2.80)
+
+<p align="center"><img src="../images/software-groupware.png" alt="N8M-Groupware auf der N8-Software-Seite" width="90%"></p>
+
+Die **N8M-Groupware** – Mailserver, Web-Client N8M, Kalender, Kontakte, ActiveSync und EWS – gibt es seit 2.80 als **eigenes
+System** zum Selbst-Installieren ([Repository](https://github.com/dhartmann1979/n8m-groupware)). Die Rubrik `/software/groupware`
+zeigt sie wie die anderen Programme: Paketquelle (`sudo apt install n8m-groupware`), einzelne Pakete für **DEB, RPM und Arch**
+jeweils für **x86_64 und ARM64**, und das **TAR.GZ** mit Installer. Anders als bei den Desktop-Programmen geht es nach der
+Installation im Browser weiter: `sudo n8m set-superadmin <name>` legt den Superadmin an, dann `http://<rechner>:8090/admin`.
+
+<p align="center"><img src="../images/software-groupware-deb.png" alt="Anleitung N8M-Groupware unter Debian/Ubuntu" width="70%"></p>
+
+Wie die Postfächer aus dem Portal dorthin umziehen, steht in [E-Mail → N8M-Groupware auf eigenem Server](email.md#-n8m-groupware-auf-eigenem-server-seit-280).
+
 ## 📟 WalkiTalki
 
 <p align="center"><img src="../images/software-walkitalki-geraete.png" alt="Geräte und Firmware des N8 WalkiTalki" width="85%"></p>

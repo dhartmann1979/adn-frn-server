@@ -47,7 +47,7 @@ DEFAULT_SCOPES = ("news.read", "news.write", "gallery.read", "gallery.write", "d
 FULL_SCOPES = tuple(SCOPES)   # 2.49: „Vollzugriff Autorensystem“ – everything an author can do in the dashboard
 RATE = 64                     # calls per minute and token
 MAX_BODY = 12 * 1024 * 1024
-SYSTEMS = ("n8schicht", "frn", "hblink4", "crosslink", "hotspot", "gateway", "mail", "portal", "client", "walkitalki", "aprs", "stats")
+SYSTEMS = ("n8schicht", "frn", "hblink4", "crosslink", "hotspot", "gateway", "mail", "groupware", "portal", "client", "walkitalki", "aprs", "stats")
 
 
 class McpError(Exception):
