@@ -17,7 +17,7 @@ N8Kit.i18n.add({
         // 2.46: roles and N8-Client in the station list, station window and directory
         'Room owner': 'Raum-Owner', 'Owner': 'Owner', 'Server owner': 'Server-Owner', 'waiting for the server': 'wartet auf den Server',
         // 2.81: 📟 Funkdisplay on the live page (like the Mini view of the N8-Client)
-        'Receiving': 'Empfang', 'Also on air': 'Auch auf Sendung', 'in the room': 'im Raum', 'FRN server off': 'FRN-Server aus',
+        'Receiving': 'Empfang', 'Also on air': 'Auch auf Sendung', 'in the room': 'im Raum', 'On air in': 'Auf Sendung in', 'Room for the live page': 'Raum für die Live-Seite', 'FRN server off': 'FRN-Server aus',
         // 2.78: 🛡️ room admin from the portal, without the FRN owner
         'Admin in': 'Admin in', 'Make admin': 'Zum Admin machen', 'Take admin rights away': 'Admin-Rechte entziehen',
         'has every right in the room': 'hat im Raum ohnehin alle Rechte', 'after restart of the FRN server': 'nach Neustart des FRN-Servers',

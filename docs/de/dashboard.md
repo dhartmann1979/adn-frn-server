@@ -13,19 +13,39 @@ Das Dashboard ist eine einzige Seite mit Tabs. Die Live-Daten liest frn_adn aus 
 ## Startseite wie beim DMR-Dashboard
 
 Seit Version 2.3 ist die Live-Seite wie die Startseite von **DMR Die N8schicht** aufgebaut, ab 2.4 so, dass man am Desktop
-praktisch nicht mehr scrollen muss. Seit **2.81** steht oben das **Funkdisplay** aus der Mini-Ansicht des N8-Clients:
+praktisch nicht mehr scrollen muss. Seit **2.81** steht oben das **Funkdisplay** aus der Mini-Ansicht des N8-Clients,
+seit **2.82** gibt es **eine einzige Raum-Leiste** für die ganze Seite:
 
-1. **Funkdisplay + Kacheln** in **einem Kasten über die ganze Breite**, beide Hälften **gleich hoch** – links das Funkdisplay,
+1. **Raum-Leiste** – *Alle* und jeder Raum mit seiner Stationszahl (siehe unten)
+2. **Funkdisplay + Kacheln** in **einem Kasten über die ganze Breite**, beide Hälften **gleich hoch** – links das Funkdisplay,
    rechts die Tageszahlen (2 + 2 + 1)
-2. **Last heard** (links) und **Rooms** (rechts) **nebeneinander und gleich hoch**. Beide füllen den Rest des Fensters und rollen
+3. **Last heard** (links) und **Rooms** (rechts) **nebeneinander und gleich hoch**. Beide füllen den Rest des Fensters und rollen
    in sich; die Höhe passt sich an, wenn sich das Fenster ändert.
 
 | Bereich | Inhalt |
 |---|---|
 | **Funkdisplay** | wer gerade spricht – siehe unten. Der frühere Bereich **On air** entfällt |
 | **Kacheln** | *Online now*, *Talks today*, *Airtime today*, *Stations heard*, *Peak online* mit Uhrzeit |
-| **Last heard** | eine Zeile pro Durchgang: Zeit, Avatar, Rufzeichen mit Flagge, Raum, Dauer, Band; filterbar nach Raum. Am Desktop stehen alle letzten 20 Durchgänge in der Liste (sie rollt), bis 1400 px Breite ohne die Spalte *Band* |
-| **Rooms** | Raum-Chips mit Stationszahl; geöffnet ist der Raum, in dem gesprochen wird, sonst der vollste |
+| **Last heard** | eine Zeile pro Durchgang: Zeit, Avatar, Rufzeichen mit Flagge, Raum, Dauer, Band; nur der in der Raum-Leiste gewählte Raum. Am Desktop stehen alle letzten 20 Durchgänge in der Liste (sie rollt), bis 1400 px Breite ohne die Spalte *Band* |
+| **Rooms** | bei *Alle* jeder Raum mit seinen Stationen untereinander, sonst nur der gewählte Raum |
+
+### 🗂️ Eine Raum-Leiste für alles (seit 2.82)
+
+<p align="center"><img src="../images/live-raum.png" alt="Live-Seite mit gewähltem Raum World" width="90%"></p>
+
+Über dem Funkdisplay steht **eine** Reiterleiste: **Alle** und dann jeder Raum mit der Zahl seiner Stationen. Ein Klick schaltet
+**alle Bereiche der Live-Seite** auf diesen Raum um – früher hatten *Rooms* eigene Raum-Reiter und *Last heard* einen eigenen Filter,
+beide sind weg.
+
+| Bereich | *Alle* | ein Raum gewählt |
+|---|---|---|
+| **Funkdisplay** | wer irgendwo spricht | nur wer in diesem Raum spricht, in Ruhe dieser Raum; spricht jemand in einem anderen Raum, steht darunter *Auf Sendung in Nachtschicht: DB0NAC*. *Zuletzt* und *Heute* gelten für den Raum |
+| **Kacheln** | Zahlen des ganzen Servers | Stationen im Raum, Durchgänge, Sprechzeit, gehörte Stationen und Spitze online **dieses Raums** heute |
+| **Last heard** | alle Durchgänge | nur Durchgänge in diesem Raum |
+| **Rooms** | alle Räume untereinander | nur dieser Raum |
+
+Der Browser merkt sich die Wahl. Verschwindet der Raum (geschlossen oder versteckt), gilt wieder *Alle*. Am Handy rollt die Leiste
+waagrecht.
 
 ### 📟 Funkdisplay (seit 2.81)
 
@@ -128,7 +148,7 @@ Die Abschnitte lassen sich wie beim DMR-Dashboard mit **▾** zuklappen; der Bro
 - **Funkdisplay** – wer gerade spricht, mit Rufzeichen, Name, Ort, Client-Art, Band und laufender Zeit (siehe oben); auch der Parrot erscheint hier, wenn er einen Durchgang abspielt.
 - **Today** – Online jetzt, Durchgänge, Sprechzeit, gehörte Stationen und Spitzenwert heute, im selben Kasten wie das Funkdisplay.
 - **Rooms** – jeder Raum mit seinen Stationen, Avatar = Client-Software (siehe oben), danach 👑/🛡️, das Rufzeichen und das N8-Abzeichen (siehe unten); rechts Band und Dauer; 🔇 stumm. Die Stationsliste sortiert Crosslinks zuerst, dann Admins/Owner, QRV, QRL und die übrigen Stationen. **PC Only steht immer am Ende.** 🔒 = auf dem Dashboard versteckt (nur nach Login).
-- **Last heard** – die letzten Durchgänge mit Dauer laut FRN-Server, filterbar nach Raum (*All* oder ein Raum); neben den Räumen, gleich hoch.
+- **Last heard** – die letzten Durchgänge mit Dauer laut FRN-Server, für den in der Raum-Leiste gewählten Raum; neben den Räumen, gleich hoch.
 
 Ein Klick auf eine Station öffnet ihre Detailansicht. Moderiert wird – wie bei FRN üblich – im FRN-Client als Owner oder Admin (Rechtsklick auf die Station); das Dashboard zeigt das Ergebnis sofort an.
 

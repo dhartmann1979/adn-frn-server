@@ -2,7 +2,7 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const S = { info: null, me: null, live: null, ws: null, wsOk: false, services: {}, lhRoom: 'all', liveRoom: '', tab: 'live',
+const S = { info: null, me: null, live: null, ws: null, wsOk: false, services: {}, liveRoom: (() => { try { return localStorage.getItem('frnadn.liveRoom') || 'all'; } catch (e) { return 'all'; } })(), tab: 'live',
             stats: { range: 'today', metric: 'duration', data: null, slots: {} },
             admin: { tab: 'server', frn: null, room: null, logs: [], aclClients: [], linkItems: [], linkSettings: null, palettes: {} }, chat: { room: 'all', entries: [] } };
 
@@ -484,7 +484,7 @@ function onEvent(ev) {
 
 // ---------------------------------------------------------------- live
 function rooms() { return (S.live && S.live.rooms) || []; }
-function renderLive() { renderChips(); renderFunk(); renderRooms(); renderLHFilter(); renderLH(); renderFeed(); }
+function renderLive() { renderRoomBar(); renderChips(); renderFunk(); renderRooms(); renderLH(); renderFeed(); renderTiles(); }
 function renderChips() {
     // status strip under the menu: a coloured dot says it, the text stays short
     const set = (id, cls, text) => { const e = $(id); e.className = 'n8-ss ' + cls; e.textContent = text; e.title = text; };
@@ -498,8 +498,7 @@ function renderChips() {
     $('chipOnline').innerHTML = `<b>${online}</b>&nbsp;online`;
     const talkers = rooms().map(r => r.talking).filter(Boolean);
     set('chipAir', talkers.length ? 'ok' : 'plain', talkers.length ? `🎙️ On air: ${talkers.map(t => t.callsign || '?').join(', ')}` : '💤 Quiet');
-    $('sOnline').textContent = online;
-    renderFunk();
+    renderTiles(); renderFunk();
 }
 const CL_ICON = { 0: ['🔗', 'Crosslink'], 1: ['📻', 'Gateway (radio)'], 2: ['💻', 'PC only'] };
 function clIcon(c) { if (c.parrot) return '<span title="Parrot – echo test">🦜</span>'; const x = CL_ICON[Number(c.client)] || CL_ICON[2]; return `<span title="${x[1]}">${x[0]}</span>`; }
@@ -539,16 +538,19 @@ function gdMeter(talk, tot) {
 }
 function renderFunk() {
     const el = $('gdDisplay'); if (!el) return;
-    const rs = rooms(), st = S.live && S.live.server, T = S.today || null;
+    const rs = rooms(), st = S.live && S.live.server, sel = liveSel(), D = S.todayData;
+    const T = !D ? null : sel === 'all' ? D.totals : (D.rooms || []).find(r => r.name === sel) || { talks: 0, duration: 0 };
     const running = !!(st && st.running), starting = !!(st && !st.running && st.service === 'active' && !st.error);
-    const talks = rs.filter(r => r.talking).map(r => ({ r, t: r.talking }));
+    // 2.82: mit gewähltem Raum (Raum-Leiste) zeigt das Display nur diesen Raum; Sprecher in anderen Räumen stehen als Hinweis darunter
+    const all = rs.filter(r => r.talking).map(r => ({ r, t: r.talking }));
+    const talks = sel === 'all' ? all : all.filter(x => x.r.name === sel), elsewhere = sel === 'all' ? [] : all.filter(x => x.r.name !== sel);
     const online = rs.reduce((a, r) => a + r.clients.filter(c => !c.parrot).length, 0);
     const cur = talks[0];
     const state = !S.wsOk ? 'wait' : cur ? 'rx' : running ? 'idle' : starting ? 'wait' : 'off';
     const chip = { rx: 'RX', idle: 'zZz', off: 'AUS', wait: '···' }[state];
     const q = running ? ['QRV', 'g'] : starting ? ['QRL', 'a'] : ['QRT', 'r'];
-    // Raum für Kanalzeile und großen Namen: wo gesprochen wird, sonst der in „Rooms“ gewählte bzw. vollste
-    const room = cur ? cur.r : rs.find(r => r.name === S.liveRoom) || [...rs].sort((a, b) => b.clients.length - a.clients.length)[0];
+    // Raum für Kanalzeile und großen Namen: wo gesprochen wird, sonst der in der Raum-Leiste gewählte bzw. vollste
+    const room = cur ? cur.r : rs.find(r => r.name === sel) || [...rs].sort((a, b) => b.clients.length - a.clients.length)[0];
     const ri = room ? rs.indexOf(room) + 1 : 0, pos = rs.length ? `${ri}/${rs.length}` : '';
     const title = (S.info && S.info.title) || 'FRN';
     const badge = (txt, cls) => `<span class="gd-b ${cls || ''}">${txt}</span>`;
@@ -570,7 +572,8 @@ function renderFunk() {
             <div class="gd-det">${state === 'off' ? '<span>FRN server off</span>' : `<span class="notranslate">${online}</span> <span>online</span> · <span class="notranslate">${n}</span> <span>in the room</span>`}</div>
             <div class="gd-bs">${badge('FRN', 'bl')}${badge(q[0], q[1])}${room && room.tot ? badge(`TOT ${fmtClock(room.tot)}`, 'dim') : ''}</div>`;
     }
-    const last = S.live && S.live.last_heard && S.live.last_heard[0];
+    if (elsewhere.length) mid.push(`<div class="gd-sub"><span>On air in</span> <span class="notranslate">${elsewhere.map(x => `${esc(x.r.name)}: ${esc(x.t.callsign || '?')}`).join(', ')}</span></div>`);
+    const last = S.live && (S.live.last_heard || []).find(e => sel === 'all' || e.room === sel);
     mid.push(last ? `<div class="gd-ln"><span class="gd-dim">Last</span> <b class="notranslate">${esc([last.callsign || '?', last.name || ''].join(' ').trim())}</b><span class="gd-ago">${esc(ago(last.ts + last.duration))}</span></div>`
         : `<div class="gd-ln gd-dim">Nothing heard yet.</div>`);
     if (T) mid.push(`<div class="gd-ln gd-dim"><span>Today</span> <span class="notranslate">${num(T.talks)}× · ${gdHm(T.duration)}</span></div>`);
@@ -582,56 +585,63 @@ function renderFunk() {
 setInterval(() => {
     const el = $('gdDisplay'); if (!el || S.tab !== 'live') return;
     const c = el.querySelector('.gd-clk'); if (c && c.textContent !== gdClock()) c.textContent = gdClock();
-    if (el.classList.contains('rx')) { const cur = rooms().find(r => r.talking); const m = el.querySelector('.gd-meter'); if (cur && m) m.outerHTML = gdMeter(cur.talking, cur.tot); }
+    if (el.classList.contains('rx')) { const cur = rooms().find(r => r.talking && (liveSel() === 'all' || r.name === liveSel())); const m = el.querySelector('.gd-meter'); if (cur && m) m.outerHTML = gdMeter(cur.talking, cur.tot); }
 }, 1000);
 setInterval(() => document.querySelectorAll('.timer[data-start]').forEach(t => t.textContent = fmtClock(Date.now() / 1000 - Number(t.dataset.start))), 1000);
 setInterval(() => { if (S.tab === 'live') document.querySelectorAll('[data-since]').forEach(e => e.textContent = since(Number(e.dataset.since))); }, 30000);
 
-function renderRooms() {
-    const rs = rooms();
-    $('roomCount').textContent = rs.length;
-    if (!rs.length) { $('rooms').innerHTML = '<div class="card empty">No open rooms.</div>'; return; }
-    // first look: the room where someone talks, otherwise the fullest one
-    if (!rs.some(r => r.name === S.liveRoom)) {
-        const busy = rs.find(r => r.talking) || [...rs].sort((a, b) => b.clients.filter(c => !c.parrot).length - a.clients.filter(c => !c.parrot).length)[0];
-        S.liveRoom = busy.name;
-    }
-    const selected = rs.find(r => r.name === S.liveRoom) || rs[0];
-    const tabs = rs.map(r => {
-        const n = r.clients.filter(c => !c.parrot).length;
-        return `<button type="button" class="room-tab ${r.name === selected.name ? 'active' : ''} ${r.talking ? 'is-live' : ''}" data-room="${esc(r.name)}" aria-selected="${r.name === selected.name ? 'true' : 'false'}">
-            <span class="room-tab-dot"></span><span class="room-tab-name">${r.hidden ? '🔒 ' : ''}${esc(r.name)}</span><span class="room-count ${n ? '' : 'zero'}">${n}</span>
-        </button>`;
-    }).join('');
-    const n = selected.clients.filter(c => !c.parrot).length;
-    const rows = selected.clients.map((c, i) => ({ c, i })).sort((a, b) => clientOrder(a.c) - clientOrder(b.c) || a.i - b.i).map(({ c }) => `<div class="st-row ${c.talking ? 'talk' : ''} ${c.parrot ? '' : 'station-link'}" ${c.parrot ? '' : `data-click="openStation" ${ACT(c.callsign)}`}>
+// 🗂️ 2.82: EINE Raum-Leiste oben auf der Live-Seite schaltet alle Bereiche um – Funkdisplay, Kacheln, Last heard und Rooms
+// (früher eigene Raum-Reiter in „Rooms“ und ein eigener Filter bei „Last heard“). „All“ = alle Räume.
+function liveSel() { const r = S.liveRoom; return r !== 'all' && rooms().some(x => x.name === r) ? r : 'all'; }
+function setLiveRoom(name) {
+    S.liveRoom = name || 'all';
+    try { localStorage.setItem('frnadn.liveRoom', S.liveRoom); } catch (e) {}
+    renderRoomBar(); renderFunk(); renderRooms(); renderLH(); renderTiles();
+}
+function renderRoomBar() {
+    const bar = $('liveRoomBar'); if (!bar) return;
+    const rs = rooms(), sel = liveSel(), total = rs.reduce((a, r) => a + r.clients.filter(c => !c.parrot).length, 0);
+    const tab = (v, label, n) => `<button type="button" class="room-tab ${sel === v ? 'active' : ''}" role="tab" data-room="${esc(v)}" aria-selected="${sel === v}">
+        <span class="room-tab-name">${label}</span><span class="room-count ${n ? '' : 'zero'}">${n}</span></button>`;
+    bar.innerHTML = `<div class="room-tabs" role="tablist" aria-label="FRN rooms">${tab('all', '<span>All</span>', total)}${rs.map(r =>
+        tab(r.name, `${r.hidden ? '🔒 ' : ''}<span class="notranslate">${esc(r.name)}</span>`, r.clients.filter(c => !c.parrot).length)).join('')}</div>`;
+}
+$('liveRoomBar').addEventListener('click', e => { const b = e.target.closest('.room-tab'); if (b && b.dataset.room !== liveSel()) setLiveRoom(b.dataset.room); });
+function roomBlock(r) {
+    const n = r.clients.filter(c => !c.parrot).length;
+    const rows = r.clients.map((c, i) => ({ c, i })).sort((a, b) => clientOrder(a.c) - clientOrder(b.c) || a.i - b.i).map(({ c }) => `<div class="st-row ${c.talking ? 'talk' : ''} ${c.parrot ? '' : 'station-link'}" ${c.parrot ? '' : `data-click="openStation" ${ACT(c.callsign)}`}>
         ${avatar(c.callsign, 'sm', c.parrot ? 'parrot' : c.sw)}<div class="c"><b class="st-call">${roleBadge(c)}${esc(c.callsign)}${n8Badge(c)}</b>${c.talking ? '<span class="mic"></span>' : ''}${c.muted ? ' <span title="muted">🔇</span>' : ''}
         <small>${esc(c.name)}${c.name && (c.city || c.country) ? ' · ' : ''}${flag(c.country)} ${esc(place(c))}</small></div>
         <div class="r"><span class="band" title="${esc(c.band)}">${clIcon(c)} <span class="band-txt">${esc((c.band || '').length > 22 ? c.band.slice(0, 21) + '…' : c.band || '')}</span></span>${c.since ? `<div data-since="${c.since}">${since(c.since)}</div>` : ''}</div>
     </div>`).join('');
-    $('rooms').innerHTML = `<div class="room-tabs" role="tablist" aria-label="FRN rooms">${tabs}</div>
-        <div class="room" role="tabpanel"><div class="room-head"><span class="dot ${S.live.server && S.live.server.running ? 'on' : 'off'}"></span><h3>${selected.hidden ? '🔒 ' : ''}${esc(selected.name)}</h3>
-        ${selected.parrot ? '<span class="pill" title="Parrot echo test is on">🦜</span>' : ''}<span class="room-count ${n ? '' : 'zero'}">${n}</span></div>
+    return `<div class="room"><div class="room-head"><span class="dot ${S.live.server && S.live.server.running ? 'on' : 'off'}"></span><h3>${r.hidden ? '🔒 ' : ''}${esc(r.name)}</h3>
+        ${r.parrot ? '<span class="pill" title="Parrot echo test is on">🦜</span>' : ''}<span class="room-count ${n ? '' : 'zero'}">${n}</span></div>
         ${rows || '<div class="none">Nobody in this room</div>'}</div>`;
 }
-$('rooms').addEventListener('click', e => {
-    const tab = e.target.closest('.room-tab');
-    if (!tab || !tab.dataset.room || tab.dataset.room === S.liveRoom) return;
-    S.liveRoom = tab.dataset.room;
-    renderRooms();
-});
-function renderLHFilter() {
-    const names = rooms().map(r => r.name);
-    if (S.lhRoom !== 'all' && !names.includes(S.lhRoom)) S.lhRoom = 'all';
-    $('lhFilter').innerHTML = [['all', 'All'], ...names.slice(0, 5).map(n => [n, n])].map(([v, l]) => `<button data-v="${esc(v)}" class="${S.lhRoom === v ? 'active' : ''}">${esc(l)}</button>`).join('');
+function renderRooms() {
+    const rs = rooms(), sel = liveSel();
+    $('roomCount').textContent = sel === 'all' ? rs.length : '';
+    if (!rs.length) { $('rooms').innerHTML = '<div class="card empty">No open rooms.</div>'; return; }
+    $('rooms').innerHTML = (sel === 'all' ? rs : rs.filter(r => r.name === sel)).map(roomBlock).join('');
 }
-$('lhFilter').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; S.lhRoom = b.dataset.v; renderLHFilter(); renderLH(); });
+// Kacheln: alle Räume oder nur der gewählte (Zahlen von heute je Raum aus /api/stats)
+function renderTiles() {
+    const D = S.todayData; if (!D || !$('sTalks')) return;
+    const sel = liveSel(), T = D.totals;
+    const R = sel === 'all' ? null : (D.rooms || []).find(r => r.name === sel) || { talks: 0, duration: 0, stations: 0 };
+    const P = sel === 'all' ? T : (D.room_peaks || {})[sel] || { peak_online: 0, peak_ts: null };
+    const room = sel === 'all' ? null : rooms().find(r => r.name === sel);
+    $('sOnline').textContent = room ? room.clients.filter(c => !c.parrot).length : rooms().reduce((a, r) => a + r.clients.filter(c => !c.parrot).length, 0);
+    $('sTalks').textContent = num((R || T).talks); $('sAir').textContent = fmtDur((R || T).duration, true);
+    $('sSt').textContent = (R || T).stations;
+    $('sPeak').innerHTML = `${P.peak_online || 0}${P.peak_ts ? `<small>${new Date(P.peak_ts * 1000).toLocaleTimeString(N8Kit.locale(), { hour: '2-digit', minute: '2-digit' })}</small>` : ''}`;
+}
 // Last heard: compact rows like the DMR dashboard – desktop one line, phone two short lines.
 // The first 8 (phone 5) entries are shown, "Show all" shows the rest.
 function renderLH(newId) {
     if (!S.live) return;
     let rows = S.live.last_heard || [];
-    if (S.lhRoom !== 'all') rows = rows.filter(e => e.room === S.lhRoom);
+    if (liveSel() !== 'all') rows = rows.filter(e => e.room === liveSel());
     rows = rows.slice(0, 20);
     const more = $('lhMore');
     if (!rows.length) { $('lhBody').innerHTML = '<div class="lh-empty">Nothing heard yet.</div>'; if (more) more.hidden = true; return; }
@@ -654,10 +664,8 @@ function renderFeed(flash) {
 }
 async function loadToday() {
     try {
-        const d = await api('GET', '/api/stats?range=today'), T = d.totals;
-        S.today = T; renderFunk();
-        $('sTalks').textContent = num(T.talks); $('sAir').textContent = fmtDur(T.duration, true);
-        $('sSt').textContent = T.stations; $('sPeak').innerHTML = `${T.peak_online}${T.peak_ts ? `<small>${new Date(T.peak_ts * 1000).toLocaleTimeString(N8Kit.locale(), { hour: '2-digit', minute: '2-digit' })}</small>` : ''}`;
+        const d = await api('GET', '/api/stats?range=today');
+        S.todayData = d; renderTiles(); renderFunk();
     } catch (e) {}
 }
 setInterval(loadToday, 5 * 60 * 1000);

@@ -193,6 +193,12 @@ class Stats:
             if r["c"] > peak:
                 peak, peak_ts = r["c"], r["ts"]
 
+        # 2.82: Spitzenwert je Raum (Live-Seite: Kacheln für den in der Raum-Leiste gewählten Raum)
+        room_peaks: Dict[str, Any] = {}
+        if not (rng in ("90d", "1y") and not hidden):
+            for r in self.db.q("SELECT net, MAX(clients) AS c, ts FROM samples WHERE ts >= ?" + hide + " GROUP BY net", [start] + hargs):
+                room_peaks[r["net"]] = {"peak_online": r["c"], "peak_ts": r["ts"]}
+
         # logins
         v = self.db.q("SELECT COUNT(*) AS n, COUNT(DISTINCT callsign) AS u FROM visits WHERE login_ts >= ?" + hide, [start] + hargs)[0]
 
@@ -206,7 +212,7 @@ class Stats:
             "range": rng, "bucket": kind, "buckets": buckets, "generated": now,
             "totals": {"talks": int(tot_t), "duration": round(tot_d, 1), "stations": len(stations), "rooms": len(rooms),
                        "peak_online": peak, "peak_ts": peak_ts, "logins": v["n"], "visitors": v["u"]},
-            "rooms": room_list, "series": series, "stations": st_list, "online": online,
+            "rooms": room_list, "room_peaks": room_peaks, "series": series, "stations": st_list, "online": online,
             "heat": [[round(x) for x in row] for row in heat], "heat_days": round((now - hstart) / 86400, 1),
         }
 

@@ -79,6 +79,8 @@
     <section id="tab-live" class="live-page">
         <!-- 📟 2.81: Funkdisplay wie die Mini-Ansicht des N8-Clients (PoC) und die Tageszahlen in EINEM Kasten über die ganze Breite,
              beide gleich hoch. Wer spricht, steht nur noch im Funkdisplay (früher eigener Bereich „On air“). -->
+        <!-- 🗂️ 2.82: EINE Raum-Leiste für die ganze Live-Seite – schaltet Funkdisplay, Kacheln, Last heard und Rooms um -->
+        <nav class="lv-roombar" id="liveRoomBar" aria-label="Room for the live page"></nav>
         <div class="lv-top" data-body="today">
             <div class="gd wait" id="gdDisplay" role="status" aria-live="polite"></div>
             <div class="stats-bar lv-kpis">
@@ -92,7 +94,7 @@
 
         <!-- last heard and rooms side by side with the same height; each scrolls inside -->
         <div class="lv-lh">
-            <h2 class="section-header collapsible" data-section="lh"><span class="collapse-caret">▾</span>Last heard <span class="seg" id="lhFilter" style="margin-left:auto"></span></h2>
+            <h2 class="section-header collapsible" data-section="lh"><span class="collapse-caret">▾</span>Last heard</h2>
             <div class="card lh-card" data-body="lh">
                 <div class="lh-head" aria-hidden="true"><span>Time</span><span>Station</span><span>Room</span><span class="r">Duration</span><span>Band</span></div>
                 <div class="lh-list" id="lhBody" role="list"><div class="lh-empty">Nothing heard yet.</div></div>

@@ -54,3 +54,38 @@ def test_no_inline_onclick_left_in_live_markup():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert 'onclick="' not in js
     assert js.count('data-click="openStation"') >= 3
+
+
+# ------------------------------------------------------------------ 2.82: eine Raum-Leiste für die ganze Live-Seite
+def test_one_room_bar_for_the_whole_live_page():
+    sec = _live_section()
+    assert sec.count('id="liveRoomBar"') == 1
+    assert sec.index('id="liveRoomBar"') < sec.index('class="lv-top"'), "Leiste über Funkdisplay und Kacheln"
+    assert 'id="lhFilter"' not in sec, "kein eigener Raumfilter mehr bei Last heard"
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "lhRoom" not in js and "renderLHFilter" not in js
+    rooms_fn = js[js.index("function renderRooms()"):js.index("function renderTiles()")]
+    assert "room-tabs" not in rooms_fn, "keine Raum-Reiter mehr im Bereich Rooms"
+    # die Leiste schaltet alles um
+    set_fn = js[js.index("function setLiveRoom("):js.index("function renderRoomBar()")]
+    for f in ("renderFunk()", "renderRooms()", "renderLH()", "renderTiles()"):
+        assert f in set_fn, f
+    assert "localStorage.setItem('frnadn.liveRoom'" in set_fn
+    funk = js[js.index("function renderFunk()"):js.index("// Sendezeit und Uhr laufen")]
+    assert "liveSel()" in funk and "elsewhere" in funk
+    assert "liveSel() !== 'all') rows = rows.filter(e => e.room === liveSel())" in js
+
+
+def test_today_stats_per_room(tmp_path):
+    import time
+    from frnadn.db import DB
+    from frnadn.stats import Stats
+    db = DB(tmp_path / "t.db")
+    now = time.time()
+    db.x("INSERT INTO samples (ts, net, clients) VALUES (?, ?, ?)", (now - 60, "World", 4))
+    db.x("INSERT INTO samples (ts, net, clients) VALUES (?, ?, ?)", (now - 30, "World", 7))
+    db.x("INSERT INTO samples (ts, net, clients) VALUES (?, ?, ?)", (now - 30, "Test", 2))
+    d = Stats(db).summary("today")
+    assert d["room_peaks"]["World"]["peak_online"] == 7
+    assert d["room_peaks"]["Test"]["peak_online"] == 2
+    assert d["totals"]["peak_online"] == 9

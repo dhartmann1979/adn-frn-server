@@ -6,9 +6,10 @@
 #tab-live { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 14px; align-items: stretch;
             --lv-h: clamp(420px, calc(100vh - 300px), 900px); }
 #tab-live > * { min-width: 0; }
-#tab-live > .lv-top { grid-column: 1 / -1; grid-row: 1; }
-#tab-live > .lv-lh { grid-column: 1; grid-row: 2; }
-#tab-live > .live-rooms { grid-column: 2; grid-row: 2; }
+#tab-live > .lv-roombar { grid-column: 1 / -1; grid-row: 1; }
+#tab-live > .lv-top { grid-column: 1 / -1; grid-row: 2; }
+#tab-live > .lv-lh { grid-column: 1; grid-row: 3; }
+#tab-live > .live-rooms { grid-column: 2; grid-row: 3; }
 #tab-live > .lv-lh, #tab-live > .live-rooms { display: flex; flex-direction: column; height: var(--lv-h); min-height: 0; }
 #tab-live > .lv-lh > .lh-card, #tab-live > .live-rooms > .rooms { flex: 1 1 auto; min-height: 0; overflow: auto; }
 #tab-live > .lv-lh:has(> .lh-card.hidden), #tab-live > .live-rooms:has(> .rooms.hidden) { height: auto; align-self: start; }
@@ -40,6 +41,7 @@
 .lh-st .who { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; }
 .lh-band { color: var(--text-dim); font-size: 12.5px; }
 .lh-empty { padding: 14px; text-align: center; color: var(--text-dim); }
+.lh-more[hidden] { display: none; }
 .lh-more { display: block; margin: 6px auto 2px; padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: 650; cursor: pointer;
            color: var(--text); background: rgba(127, 127, 127, .1); border: 1px solid var(--glass-border); }
 
@@ -183,4 +185,13 @@ body.on-live #chipAir { display: none !important; }
     .gd-ch { font-size: 14px; } .gd-big { font-size: 26px; } .gd-det { font-size: 14px; } .gd-b { font-size: 12px; }
     #tab-live .lv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .gd-st { font-size: 15px; } .gd-sub, .gd-ln { font-size: 12.5px; } .gd-mv { font-size: 14px; min-width: 44px; } .gd-mk { font-size: 11px; }
+}
+
+/* 🗂️ 2.82: eine Raum-Leiste für die ganze Live-Seite (Reiter wie früher in „Rooms“), auf dem Handy waagrecht rollbar */
+#tab-live > .lv-roombar { margin: 14px 0 0; }
+#tab-live > .lv-roombar .room-tabs { margin: 0; padding: 0; border: 0; }
+#tab-live > .lv-roombar + .lv-top { margin-top: 10px; }
+@media (max-width: 600px) {
+    #tab-live > .lv-roombar .room-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #tab-live > .lv-roombar .room-tab { flex: 0 0 auto; }
 }
