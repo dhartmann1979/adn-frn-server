@@ -2,6 +2,26 @@
 
 Format: neueste Version zuerst. Die Versionsnummer steht in `frnadn/__init__.py`.
 
+## 2.82.0 – 2026-12-10
+
+### 🗂️ Live-Seite: eine Raum-Leiste für alle Bereiche
+
+**Der Wunsch (Daniel, 10.12.2026):** „Nur noch eine Tableiste zum Umschalten der Räume für alle Widgets der Live-Ansicht.“
+
+- Über Funkdisplay und Kacheln steht jetzt **eine** Reiterleiste: **Alle** und jeder Raum mit seiner Stationszahl. Sie schaltet
+  **Funkdisplay, Kacheln, Last heard und Rooms** zusammen um.
+- Weg sind die eigenen Raum-Reiter in *Rooms* und der Raumfilter bei *Last heard*.
+- **Funkdisplay** mit gewähltem Raum: nur wer dort spricht, in Ruhe dieser Raum; *Zuletzt* und *Heute* gelten für den Raum. Spricht
+  jemand in einem anderen Raum, steht darunter „Auf Sendung in Nachtschicht: DB0NAC“.
+- **Kacheln** mit gewähltem Raum: Stationen im Raum, Durchgänge, Sprechzeit, gehörte Stationen und Spitze online **dieses Raums**
+  heute. Dafür liefert `/api/stats` neu `room_peaks` (Spitze online je Raum aus den 5-Minuten-Proben).
+- **Rooms** bei *Alle*: alle Räume untereinander; mit gewähltem Raum nur dieser.
+- Die Wahl merkt sich der Browser (`frnadn.liveRoom`); fällt der Raum weg, gilt wieder *Alle*. Am Handy rollt die Leiste waagrecht.
+- Raumnamen werden nicht mehr übersetzt (aus „Test“ wurde vorher „Testen“).
+- Behoben: Der Knopf „Alle … anzeigen“ unter *Last heard* stand am Desktop als leere Pille da, obwohl er versteckt sein sollte.
+- Doku `docs/de/dashboard.md` (Abschnitt **🗂️ Eine Raum-Leiste für alles**), neuer Screenshot `live-raum.png`, alle Live-Bilder
+  erneuert; Tests für die Leiste und `room_peaks`. Keine neuen Daten – Master-Backup-Abgleich unverändert.
+
 ## 2.81.0 – 2026-12-10
 
 ### 📟 Live-Seite: Funkdisplay wie in der Mini-Ansicht des N8-Clients
